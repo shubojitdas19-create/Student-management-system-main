@@ -1,20 +1,52 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Plus, Search, RefreshCw, Users, GraduationCap, Clock,
-  CalendarDays, BookOpen, UserRound, MapPin, IndianRupee,
-  Pencil, Trash2, Eye, X, UserPlus, CheckCircle2,
-  XCircle, Filter, ClipboardCheck, Layers, Settings2,
+  AlertCircle,
+  BookOpen,
+  CalendarDays,
+  CheckCircle2,
+  ClipboardCheck,
+  Clock,
+  GraduationCap,
+  IndianRupee,
+  Layers,
+  MapPin,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  UserPlus,
+  UserRound,
+  Users,
+  X,
+  XCircle,
 } from "lucide-react";
-import {
-  readRecords,
-  upsertRecord,
-  removeRecord,
-} from "@/lib/store";
+
+import { readRecords, removeRecord, upsertRecord } from "@/lib/store";
 import type { DataRecord } from "@/lib/store";
-import styles from "./batches-classrooms.module.css";
+
+import {
+  ActionButton,
+  AdaptiveSheet,
+  AdminTabPanel,
+  AdminWorkspace,
+  EmptyState,
+  FilterBar,
+  KpiStrip,
+  PageToolbar,
+  SegmentedTabs,
+  StatusIndicator,
+  UnderlineTabs,
+  useAdminConfirm,
+  useAdminToast,
+} from "@/components/admin/ui";
+import type { KpiItem, TabOption } from "@/components/admin/ui";
+
+/* =====================================================
+   TYPES
+===================================================== */
 
 type Student = DataRecord & {
   name?: string;
@@ -57,7 +89,7 @@ type Batch = DataRecord & {
   startTime?: string;
   endTime?: string;
   days?: string;
-  weeklySchedule?: Record<string, { startTime?: string; endTime?: string }> ;
+  weeklySchedule?: Record<string, { startTime?: string; endTime?: string }>;
   classroom?: string;
   capacity?: number | string;
   studentIds?: string[];
@@ -105,6 +137,19 @@ type BatchForm = {
   status: string;
 };
 
+type StatusFilter = "All" | "Active" | "Inactive" | "Completed";
+type DetailTab = "overview" | "students" | "attendance";
+
+const WEEK_DAYS = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+] as const;
+
 const emptyForm: BatchForm = {
   batchName: "",
   batchCode: "",
@@ -130,23 +175,33 @@ const emptyForm: BatchForm = {
   status: "Active",
 };
 
+const INPUT_CLASS =
+  "h-[42px] w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-3 text-[13.5px] text-[var(--sa-text)] placeholder:text-[var(--sa-text-muted)] outline-none transition-all focus:border-[var(--sa-accent)] focus:bg-[var(--sa-surface)] focus:ring-2 focus:ring-[var(--sa-accent-ring)] md:h-[38px]";
+
+const LABEL_CLASS =
+  "flex flex-col gap-1.5 text-[12.5px] font-medium text-[var(--sa-text-secondary)]";
+
+/* =====================================================
+   HELPERS
+===================================================== */
+
 function studentName(student: Student): string {
   const direct = student.name || student.studentName;
   if (direct) return String(direct);
 
-  return [
-    student.firstName,
-    student.middleName,
-    student.lastName,
-  ].filter(Boolean).join(" ") || "Unnamed Student";
+  return (
+    [student.firstName, student.middleName, student.lastName]
+      .filter(Boolean)
+      .join(" ") || "Unnamed Student"
+  );
 }
 
 function staffName(staff: Staff): string {
   return String(
     staff.name ||
-    staff.employeeName ||
-    [staff.firstName, staff.lastName].filter(Boolean).join(" ") ||
-    "Staff Member"
+      staff.employeeName ||
+      [staff.firstName, staff.lastName].filter(Boolean).join(" ") ||
+      "Staff Member"
   );
 }
 
@@ -177,12 +232,52 @@ function dateLabel(value?: string): string {
 function localDate(): string {
   const now = new Date();
   const offset = now.getTimezoneOffset();
-  return new Date(now.getTime() - offset * 60000)
-    .toISOString()
-    .slice(0, 10);
+  return new Date(now.getTime() - offset * 60000).toISOString().slice(0, 10);
 }
 
+function getBatchStatusTone(
+  status?: string
+): "success" | "info" | "neutral" {
+  if (status === "Completed") return "info";
+  if (status === "Inactive") return "neutral";
+  return "success";
+}
+
+function formatScheduleSummary(batch: Batch): {
+  primary: string;
+  secondary?: string;
+} {
+  const entries = Object.entries(batch.weeklySchedule || {}).filter(
+    ([, slot]) => slot?.startTime || slot?.endTime
+  );
+  if (entries.length > 0) {
+    const shortDays = entries.map(([day]) => day.slice(0, 3)).join(", ");
+    const firstSlot = entries[0][1];
+    const timeRange =
+      firstSlot?.startTime || firstSlot?.endTime
+        ? `${firstSlot.startTime || "—"}–${firstSlot.endTime || "—"}`
+        : undefined;
+    return { primary: shortDays, secondary: timeRange };
+  }
+
+  if (batch.timing || batch.days) {
+    return {
+      primary: batch.timing || batch.days || "Schedule not set",
+      secondary: batch.timing && batch.days ? batch.days : undefined,
+    };
+  }
+
+  return { primary: "Schedule not set" };
+}
+
+/* =====================================================
+   MAIN PAGE
+===================================================== */
+
 export default function BatchesClassroomsPage() {
+  const toast = useAdminToast();
+  const confirm = useAdminConfirm();
+
   const [batches, setBatches] = useState<Batch[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [staff, setStaff] = useState<Staff[]>([]);
@@ -190,20 +285,21 @@ export default function BatchesClassroomsPage() {
 
   const [loaded, setLoaded] = useState(false);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("All");
 
   const [showBatchForm, setShowBatchForm] = useState(false);
   const [editingBatch, setEditingBatch] = useState<Batch | null>(null);
   const [form, setForm] = useState<BatchForm>(emptyForm);
+  const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null);
+  const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
+  const [detailTab, setDetailTab] = useState<DetailTab>("overview");
   const [showStudentPicker, setShowStudentPicker] = useState(false);
   const [studentSearch, setStudentSearch] = useState("");
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
 
-  const [attendanceDate, setAttendanceDate] = useState(localDate());
-  const [message, setMessage] = useState("");
+  const [attendanceDate, setAttendanceDate] = useState(localDate);
 
   const loadData = useCallback(() => {
     setBatches(readRecords("batches") as Batch[]);
@@ -215,22 +311,95 @@ export default function BatchesClassroomsPage() {
 
   useEffect(() => {
     loadData();
-
     const refresh = () => loadData();
     window.addEventListener("studentflow-data", refresh);
-
     return () => {
       window.removeEventListener("studentflow-data", refresh);
     };
   }, [loadData]);
 
-  const activeBatches = batches.filter(
-    (batch) => (batch.status || "Active") === "Active"
+  const selectedBatch = useMemo(
+    () => batches.find((b) => b.id === selectedBatchId) || null,
+    [batches, selectedBatchId]
   );
 
-  const totalAssigned = batches.reduce(
-    (sum, batch) => sum + (batch.studentIds?.length || 0),
-    0
+  const stats = useMemo(() => {
+    const active = batches.filter(
+      (b) => (b.status || "Active") === "Active"
+    ).length;
+    const inactive = batches.filter((b) => b.status === "Inactive").length;
+    const completed = batches.filter((b) => b.status === "Completed").length;
+    const assigned = batches.reduce(
+      (sum, b) => sum + (b.studentIds?.length || 0),
+      0
+    );
+    const totalCapacity = batches.reduce(
+      (sum, b) => sum + (Number(b.capacity) || 0),
+      0
+    );
+    return {
+      total: batches.length,
+      active,
+      inactive,
+      completed,
+      assigned,
+      totalCapacity,
+    };
+  }, [batches]);
+
+  const kpiItems: KpiItem[] = useMemo(() => {
+    const fillPct =
+      stats.totalCapacity > 0
+        ? Math.min(100, Math.round((stats.assigned / stats.totalCapacity) * 100))
+        : 0;
+
+    return [
+      {
+        id: "total",
+        label: "Total batches",
+        value: stats.total,
+        hint: `${stats.completed} completed · ${stats.inactive} inactive`,
+        icon: <Layers className="h-4 w-4" />,
+        tone: "default",
+      },
+      {
+        id: "active",
+        label: "Active batches",
+        value: stats.active,
+        hint: "Running cohorts",
+        icon: <GraduationCap className="h-4 w-4" />,
+        tone: "accent",
+      },
+      {
+        id: "registered",
+        label: "Registered students",
+        value: students.length,
+        hint: "Institute directory",
+        icon: <Users className="h-4 w-4" />,
+        tone: "default",
+      },
+      {
+        id: "assigned",
+        label: "Assigned students",
+        value: stats.assigned,
+        hint:
+          stats.totalCapacity > 0
+            ? `${fillPct}% of ${stats.totalCapacity} seats filled`
+            : "Enrolled in batches",
+        icon: <ClipboardCheck className="h-4 w-4" />,
+        tone: "success",
+      },
+    ];
+  }, [stats, students.length]);
+
+  const statusTabs: TabOption<StatusFilter>[] = useMemo(
+    () => [
+      { id: "All", label: "All", count: stats.total },
+      { id: "Active", label: "Active", count: stats.active },
+      { id: "Inactive", label: "Inactive", count: stats.inactive },
+      { id: "Completed", label: "Completed", count: stats.completed },
+    ],
+    [stats]
   );
 
   const filteredBatches = useMemo(() => {
@@ -244,7 +413,10 @@ export default function BatchesClassroomsPage() {
         batch.className || "",
         batch.subject || "",
         batch.teacherName || "",
-      ].join(" ").toLowerCase();
+        batch.classroom || "",
+      ]
+        .join(" ")
+        .toLowerCase();
 
       return (
         (!query || text.includes(query)) &&
@@ -255,14 +427,12 @@ export default function BatchesClassroomsPage() {
 
   const selectedStudents = useMemo(() => {
     if (!selectedBatch) return [];
-
     const ids = selectedBatch.studentIds || [];
     return students.filter((student) => ids.includes(student.id));
   }, [selectedBatch, students]);
 
   const availableStudents = useMemo(() => {
     if (!selectedBatch) return [];
-
     const assigned = selectedBatch.studentIds || [];
     const query = studentSearch.toLowerCase().trim();
 
@@ -277,19 +447,65 @@ export default function BatchesClassroomsPage() {
     });
   }, [students, selectedBatch, studentSearch]);
 
-  function updateForm<K extends keyof BatchForm>(
-    key: K,
-    value: BatchForm[K]
-  ) {
+  const getAttendanceStatus = useCallback(
+    (studentId: string): string => {
+      const row = attendance.find(
+        (item) =>
+          item.batchId === selectedBatch?.id &&
+          item.studentId === studentId &&
+          item.date === attendanceDate
+      );
+      return row?.status || "";
+    },
+    [attendance, selectedBatch?.id, attendanceDate]
+  );
+
+  const presentCount = useMemo(
+    () =>
+      selectedStudents.filter(
+        (student) => getAttendanceStatus(student.id) === "Present"
+      ).length,
+    [selectedStudents, getAttendanceStatus]
+  );
+
+  const absentCount = useMemo(
+    () =>
+      selectedStudents.filter(
+        (student) => getAttendanceStatus(student.id) === "Absent"
+      ).length,
+    [selectedStudents, getAttendanceStatus]
+  );
+
+  const detailTabs: TabOption<DetailTab>[] = useMemo(
+    () => [
+      { id: "overview", label: "Overview & Schedule" },
+      { id: "students", label: "Enrolled Students", count: selectedStudents.length },
+      { id: "attendance", label: "Daily Attendance", count: presentCount },
+    ],
+    [selectedStudents.length, presentCount]
+  );
+
+  /* =====================================================
+     FORM & CRUD HANDLERS
+  ===================================================== */
+
+  function updateForm<K extends keyof BatchForm>(key: K, value: BatchForm[K]) {
     setForm((old) => ({ ...old, [key]: value }));
   }
 
-  function updateDaySchedule(day: string, field: "startTime" | "endTime", value: string) {
+  function updateDaySchedule(
+    day: string,
+    field: "startTime" | "endTime",
+    value: string
+  ) {
     setForm((old) => ({
       ...old,
       weeklySchedule: {
         ...old.weeklySchedule,
-        [day]: { ...(old.weeklySchedule?.[day] || { startTime: "", endTime: "" }), [field]: value },
+        [day]: {
+          ...(old.weeklySchedule?.[day] || { startTime: "", endTime: "" }),
+          [field]: value,
+        },
       },
     }));
   }
@@ -297,11 +513,13 @@ export default function BatchesClassroomsPage() {
   function openAddBatch() {
     setEditingBatch(null);
     setForm(emptyForm);
+    setFormError("");
     setShowBatchForm(true);
   }
 
   function openEditBatch(batch: Batch) {
     setEditingBatch(batch);
+    setFormError("");
 
     setForm({
       ...emptyForm,
@@ -345,36 +563,35 @@ export default function BatchesClassroomsPage() {
     if (saving) return;
 
     if (!form.batchName.trim()) {
-      setMessage("Please enter a batch name.");
+      setFormError("Please enter a batch name.");
       return;
     }
 
     if (Number(form.capacity) < (editingBatch?.studentIds?.length || 0)) {
-      setMessage("Capacity cannot be less than assigned students.");
+      setFormError("Capacity cannot be less than assigned students.");
       return;
     }
 
-    if (
-      form.startDate &&
-      form.endDate &&
-      form.endDate < form.startDate
-    ) {
-      setMessage("End date cannot be before start date.");
+    if (form.startDate && form.endDate && form.endDate < form.startDate) {
+      setFormError("End date cannot be before start date.");
       return;
     }
 
     setSaving(true);
+    setFormError("");
 
     try {
       const teacher = staff.find((item) => item.id === form.teacherId);
 
+      const activeScheduleEntries = Object.entries(
+        form.weeklySchedule || {}
+      ).filter(([, slot]) => slot?.startTime || slot?.endTime);
+
       const values: Record<string, unknown> = {
         ...form,
         batchName: form.batchName.trim(),
-        weeklySchedule: Object.fromEntries(
-          Object.entries(form.weeklySchedule || {}).filter(([, slot]) => slot?.startTime || slot?.endTime)
-        ),
-        days: Object.entries(form.weeklySchedule || {}).filter(([, slot]) => slot?.startTime || slot?.endTime).map(([day]) => day).join(", "),
+        weeklySchedule: Object.fromEntries(activeScheduleEntries),
+        days: activeScheduleEntries.map(([day]) => day).join(", "),
         timing: "",
         teacherName: teacher ? staffName(teacher) : form.teacherName,
         capacity: Number(form.capacity) || 0,
@@ -386,43 +603,55 @@ export default function BatchesClassroomsPage() {
         studentIds: editingBatch?.studentIds || [],
       };
 
-      upsertRecord(
-        "batches",
-        values,
-        editingBatch?.id
-      );
+      upsertRecord("batches", values, editingBatch?.id);
 
       setShowBatchForm(false);
       setEditingBatch(null);
-      setMessage(editingBatch ? "Batch updated successfully." : "Batch created successfully.");
+      toast.success(
+        editingBatch ? "Batch updated" : "Batch created",
+        `"${form.batchName.trim()}" saved successfully.`
+      );
       loadData();
-    } catch (error) {
-      console.error(error);
-      setMessage("Unable to save batch. Please try again.");
+    } catch {
+      setFormError("Unable to save batch. Please try again.");
+      toast.error("Save failed", "Unable to save batch. Please try again.");
     } finally {
       setSaving(false);
     }
   }
 
-  function deleteBatch(batch: Batch) {
+  async function deleteBatch(batch: Batch) {
     if ((batch.studentIds || []).length > 0) {
-      setMessage("Remove assigned students before deleting this batch.");
+      toast.warning(
+        "Batch has assigned students",
+        "Remove assigned students before deleting this batch."
+      );
       return;
     }
 
-    if (!window.confirm(`Delete ${batchName(batch)}?`)) return;
+    const confirmed = await confirm({
+      title: `Delete ${batchName(batch)}?`,
+      description: "This batch configuration will be permanently removed.",
+      confirmLabel: "Delete Batch",
+      cancelLabel: "Cancel",
+      tone: "danger",
+    });
+
+    if (!confirmed) return;
 
     removeRecord("batches", batch.id);
-    setSelectedBatch(null);
-    setMessage("Batch deleted successfully.");
+    if (selectedBatchId === batch.id) setSelectedBatchId(null);
+    toast.success("Batch deleted", `"${batchName(batch)}" was removed.`);
     loadData();
   }
 
-  function openBatchDetails(batch: Batch) {
-    setSelectedBatch(batch);
+  function openBatchDetails(batch: Batch, initialTab: DetailTab = "overview") {
+    setSelectedBatchId(batch.id);
+    setDetailTab(initialTab);
     setAttendanceDate(localDate());
     setShowStudentPicker(false);
     setStudentSearch("");
+    setSelectedStudentIds([]);
   }
 
   function openStudentPicker() {
@@ -434,9 +663,7 @@ export default function BatchesClassroomsPage() {
 
   function toggleStudent(id: string) {
     setSelectedStudentIds((old) =>
-      old.includes(id)
-        ? old.filter((item) => item !== id)
-        : [...old, id]
+      old.includes(id) ? old.filter((item) => item !== id) : [...old, id]
     );
   }
 
@@ -446,8 +673,14 @@ export default function BatchesClassroomsPage() {
     const currentIds = selectedBatch.studentIds || [];
     const capacity = Number(selectedBatch.capacity) || 0;
 
-    if (capacity > 0 && currentIds.length + selectedStudentIds.length > capacity) {
-      setMessage("Selected students exceed this batch's capacity.");
+    if (
+      capacity > 0 &&
+      currentIds.length + selectedStudentIds.length > capacity
+    ) {
+      toast.warning(
+        "Capacity exceeded",
+        "Selected students exceed this batch's capacity."
+      );
       return;
     }
 
@@ -455,19 +688,27 @@ export default function BatchesClassroomsPage() {
 
     upsertRecord("batches", { studentIds: nextIds }, selectedBatch.id);
 
-    setSelectedBatch({ ...selectedBatch, studentIds: nextIds });
     setShowStudentPicker(false);
+    toast.success(
+      "Students assigned",
+      `${selectedStudentIds.length} student(s) added to ${batchName(selectedBatch)}.`
+    );
     setSelectedStudentIds([]);
-    setMessage(`${selectedStudentIds.length} student(s) assigned to batch.`);
     loadData();
   }
 
-  function removeStudentFromBatch(student: Student) {
+  async function removeStudentFromBatch(student: Student) {
     if (!selectedBatch) return;
 
-    if (!window.confirm(`Remove ${studentName(student)} from this batch?`)) {
-      return;
-    }
+    const confirmed = await confirm({
+      title: `Remove ${studentName(student)}?`,
+      description: `Remove this student from ${batchName(selectedBatch)}? Their student profile will remain intact.`,
+      confirmLabel: "Remove",
+      cancelLabel: "Cancel",
+      tone: "danger",
+    });
+
+    if (!confirmed) return;
 
     const nextIds = (selectedBatch.studentIds || []).filter(
       (id) => id !== student.id
@@ -485,14 +726,20 @@ export default function BatchesClassroomsPage() {
       (currentStudent.batchId === selectedBatch.id ||
         currentStudent.classBatch === batchName(selectedBatch))
     ) {
-      upsertRecord("students", {
-        batchId: "",
-        classBatch: "",
-      }, student.id);
+      upsertRecord(
+        "students",
+        {
+          batchId: "",
+          classBatch: "",
+        },
+        student.id
+      );
     }
 
-    setSelectedBatch({ ...selectedBatch, studentIds: nextIds });
-    setMessage("Student removed from batch.");
+    toast.success(
+      "Student removed",
+      `${studentName(student)} removed from ${batchName(selectedBatch)}.`
+    );
     loadData();
   }
 
@@ -500,7 +747,6 @@ export default function BatchesClassroomsPage() {
     if (!selectedBatch) return;
 
     const existing = readRecords("attendance") as AttendanceRecord[];
-
     const match = existing.find(
       (item) =>
         item.batchId === selectedBatch.id &&
@@ -522,25 +768,6 @@ export default function BatchesClassroomsPage() {
     setAttendance(readRecords("attendance") as AttendanceRecord[]);
   }
 
-  function getAttendanceStatus(studentId: string): string {
-    const row = attendance.find(
-      (item) =>
-        item.batchId === selectedBatch?.id &&
-        item.studentId === studentId &&
-        item.date === attendanceDate
-    );
-
-    return row?.status || "";
-  }
-
-  const presentCount = selectedStudents.filter(
-    (student) => getAttendanceStatus(student.id) === "Present"
-  ).length;
-
-  const absentCount = selectedStudents.filter(
-    (student) => getAttendanceStatus(student.id) === "Absent"
-  ).length;
-
   const lateFeeDescription = (batch: Batch) => {
     const amount = Number(batch.lateFeeAmount) || 0;
     const grace = Number(batch.graceDays) || 0;
@@ -548,484 +775,1313 @@ export default function BatchesClassroomsPage() {
     if (!amount) return "No late fee";
 
     return batch.lateFeeType === "daily"
-      ? `${money(amount)} per day after ${grace} grace day(s)`
+      ? `${money(amount)} / day after ${grace} grace day(s)`
       : `${money(amount)} fixed after ${grace} grace day(s)`;
   };
 
+  const hasActiveFilters = Boolean(search.trim()) || statusFilter !== "All";
+
   return (
-    <main className={styles.page}>
-      <header className={styles.hero}>
-        <div>
-          <div className={styles.breadcrumb}>
-            STUDY ARENA / ACADEMIC OPERATIONS / BATCHES
+    <AdminWorkspace>
+      <PageToolbar
+        title="Batches & Classrooms"
+        subtitle="Organise cohorts, assign teachers and students, configure fees, and track daily attendance."
+        actions={
+          <>
+            <ActionButton
+              variant="secondary"
+              type="button"
+              onClick={loadData}
+              icon={<RefreshCw className="h-3.5 w-3.5" />}
+            >
+              Refresh
+            </ActionButton>
+            <ActionButton
+              variant="primary"
+              type="button"
+              onClick={openAddBatch}
+              icon={<Plus className="h-4 w-4" />}
+            >
+              Add Batch
+            </ActionButton>
+          </>
+        }
+      />
+
+      <KpiStrip items={kpiItems} columns={4} />
+
+      <FilterBar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search batch, code, course, teacher..."
+        filters={
+          <SegmentedTabs
+            options={statusTabs}
+            value={statusFilter}
+            onChange={setStatusFilter}
+            layoutId="sa-batch-status-filter"
+          />
+        }
+        rightSlot={
+          <div className="flex items-center gap-3">
+            <span>
+              <strong className="sa-num font-semibold text-[var(--sa-text)]">
+                {filteredBatches.length}
+              </strong>{" "}
+              {filteredBatches.length === 1 ? "batch" : "batches"}
+            </span>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  setStatusFilter("All");
+                }}
+                className="border-0 bg-transparent p-0 text-[12.5px] font-medium text-[var(--sa-accent)] transition-opacity hover:opacity-80"
+              >
+                Clear
+              </button>
+            )}
           </div>
-          <h1>Batches & Classroom <em>Management</em></h1>
-          <p>
-            Manage batches, assign registered students, configure teachers,
-            class schedules, fees and daily attendance in one workspace.
-          </p>
-        </div>
+        }
+      />
 
-        <div className={styles.heroActions}>
-          <button type="button" className={styles.refreshButton} onClick={loadData}>
-            <RefreshCw size={16} /> Refresh
-          </button>
-          <button type="button" className={styles.primaryButton} onClick={openAddBatch}>
-            <Plus size={18} /> Add Batch
-          </button>
-        </div>
-      </header>
-
-      {message && (
-        <div className={styles.notice}>
-          <CheckCircle2 size={17} />
-          <span>{message}</span>
-          <button type="button" onClick={() => setMessage("")}><X size={16} /></button>
-        </div>
-      )}
-
-      <section className={styles.stats}>
-        <div className={styles.statCard}>
-          <span className={styles.statIcon}><Layers size={22} /></span>
-          <div><small>Total Batches</small><strong>{batches.length}</strong></div>
-        </div>
-        <div className={styles.statCard}>
-          <span className={styles.statIconBlue}><GraduationCap size={22} /></span>
-          <div><small>Active Batches</small><strong>{activeBatches.length}</strong></div>
-        </div>
-        <div className={styles.statCard}>
-          <span className={styles.statIconGreen}><Users size={22} /></span>
-          <div><small>Registered Students</small><strong>{students.length}</strong></div>
-        </div>
-        <div className={styles.statCard}>
-          <span className={styles.statIconOrange}><ClipboardCheck size={22} /></span>
-          <div><small>Assigned Students</small><strong>{totalAssigned}</strong></div>
-        </div>
-      </section>
-
-      <section className={styles.workspace}>
-        <div className={styles.sectionHeader}>
-          <div>
-            <span className={styles.eyebrow}>BATCH DIRECTORY</span>
-            <h2>Manage Your Batches</h2>
-            <p>Select a batch to assign students, view details and mark attendance.</p>
-          </div>
-          <button type="button" className={styles.addSmall} onClick={openAddBatch}>
-            <Plus size={16} /> Add Batch
-          </button>
-        </div>
-
-        <div className={styles.filters}>
-          <label className={styles.search}>
-            <Search size={18} />
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search batch, course, teacher..."
+      <div className="flex-1 bg-[var(--sa-surface)]">
+        <AdminTabPanel tabKey={statusFilter}>
+          {!loaded ? (
+            <div className="divide-y divide-[var(--sa-border)]">
+              {Array.from({ length: 5 }).map((_, index) => (
+                <div
+                  key={index}
+                  className="flex items-center justify-between gap-4 px-4 py-3.5 md:px-5"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <div className="sa-skeleton h-9 w-9 shrink-0 rounded-lg" />
+                    <div className="space-y-2">
+                      <div className="sa-skeleton h-3.5 w-44 rounded" />
+                      <div className="sa-skeleton h-3 w-28 rounded" />
+                    </div>
+                  </div>
+                  <div className="sa-skeleton hidden h-3.5 w-32 rounded md:block" />
+                  <div className="sa-skeleton hidden h-3.5 w-24 rounded lg:block" />
+                  <div className="sa-skeleton h-8 w-24 rounded-lg" />
+                </div>
+              ))}
+            </div>
+          ) : filteredBatches.length === 0 ? (
+            <EmptyState
+              icon={<Layers className="h-5 w-5" />}
+              title={
+                hasActiveFilters ? "No matching batches" : "No batches created yet"
+              }
+              description={
+                hasActiveFilters
+                  ? "Try adjusting your search or switching status filters."
+                  : "Create your first batch to assign teachers, set fee rules, and enroll registered students."
+              }
+              action={
+                hasActiveFilters ? (
+                  <ActionButton
+                    variant="secondary"
+                    type="button"
+                    onClick={() => {
+                      setSearch("");
+                      setStatusFilter("All");
+                    }}
+                  >
+                    Clear filters
+                  </ActionButton>
+                ) : (
+                  <ActionButton
+                    variant="primary"
+                    type="button"
+                    onClick={openAddBatch}
+                    icon={<Plus className="h-4 w-4" />}
+                  >
+                    Create First Batch
+                  </ActionButton>
+                )
+              }
             />
-          </label>
+          ) : (
+            <>
+              {/* Desktop Full-Width Directory Table */}
+              <div className="hidden w-full overflow-x-auto md:block">
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] text-[11.5px] font-semibold text-[var(--sa-text-muted)]">
+                      <th className="py-2.5 pl-5 pr-3">Batch</th>
+                      <th className="px-3 py-2.5">Teacher & room</th>
+                      <th className="px-3 py-2.5">Schedule</th>
+                      <th className="px-3 py-2.5">Capacity</th>
+                      <th className="px-3 py-2.5 text-right">Fee</th>
+                      <th className="px-3 py-2.5">Status</th>
+                      <th className="py-2.5 pl-3 pr-5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--sa-border)]">
+                    {filteredBatches.map((batch) => {
+                      const count = batch.studentIds?.length || 0;
+                      const capacity = Number(batch.capacity) || 0;
+                      const fillPct = capacity
+                        ? Math.min(100, Math.round((count / capacity) * 100))
+                        : 0;
+                      const schedule = formatScheduleSummary(batch);
 
-          <label className={styles.filterSelect}>
-            <Filter size={16} />
-            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-              <option value="All">All Batches</option>
-              <option value="Active">Active</option>
-              <option value="Inactive">Inactive</option>
-              <option value="Completed">Completed</option>
-            </select>
-          </label>
+                      return (
+                        <tr
+                          key={batch.id}
+                          onClick={() => openBatchDetails(batch, "overview")}
+                          className="cursor-pointer transition-colors hover:bg-[var(--sa-surface-hover)]"
+                        >
+                          <td className="py-3 pl-5 pr-3">
+                            <div className="flex items-start gap-3">
+                              <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] text-[var(--sa-text-secondary)]">
+                                <GraduationCap className="h-4 w-4" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="truncate text-[13.5px] font-semibold text-[var(--sa-text)]">
+                                  {batchName(batch)}
+                                </div>
+                                <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[var(--sa-text-muted)]">
+                                  <span className="sa-num">
+                                    {batch.batchCode || batch.id}
+                                  </span>
+                                  {batch.course && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="truncate">
+                                        {batch.course}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
 
-          <span className={styles.resultCount}>{filteredBatches.length} batches</span>
-        </div>
+                          <td className="px-3 py-3 text-[13px]">
+                            <div className="font-medium text-[var(--sa-text)]">
+                              {batch.teacherName || "Unassigned"}
+                            </div>
+                            <div className="text-[12px] text-[var(--sa-text-muted)]">
+                              {batch.classroom || "No room assigned"}
+                            </div>
+                          </td>
 
-        {!loaded ? (
-          <div className={styles.emptyState}>Loading batches...</div>
-        ) : filteredBatches.length === 0 ? (
-          <div className={styles.emptyState}>
-            <div className={styles.emptyIcon}><Layers size={35} /></div>
-            <h3>No batches found</h3>
-            <p>Create your first batch and start assigning registered students.</p>
-            <button type="button" className={styles.primaryButton} onClick={openAddBatch}>
-              <Plus size={17} /> Create First Batch
-            </button>
-          </div>
-        ) : (
-          <div className={styles.batchGrid}>
-            {filteredBatches.map((batch) => {
-              const count = batch.studentIds?.length || 0;
-              const capacity = Number(batch.capacity) || 0;
+                          <td className="px-3 py-3 text-[12.5px]">
+                            <div className="font-medium text-[var(--sa-text)]">
+                              {schedule.primary}
+                            </div>
+                            {schedule.secondary && (
+                              <div className="sa-num text-[11.5px] text-[var(--sa-text-muted)]">
+                                {schedule.secondary}
+                              </div>
+                            )}
+                          </td>
 
-              return (
-                <article className={styles.batchCard} key={batch.id}>
-                  <div className={styles.batchCardTop}>
-                    <div className={styles.batchSymbol}><GraduationCap size={23} /></div>
-                    <span className={`${styles.status} ${
-                      batch.status === "Inactive" ? styles.inactive :
-                      batch.status === "Completed" ? styles.completed : styles.active
-                    }`}>
-                      {batch.status || "Active"}
-                    </span>
-                  </div>
+                          <td className="px-3 py-3">
+                            <div className="flex w-[132px] flex-col gap-1">
+                              <div className="sa-num flex items-center justify-between text-[12px] font-medium text-[var(--sa-text)]">
+                                <span>
+                                  {count} / {capacity || "∞"}
+                                </span>
+                                {capacity > 0 && (
+                                  <span className="text-[11px] text-[var(--sa-text-muted)]">
+                                    {fillPct}%
+                                  </span>
+                                )}
+                              </div>
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--sa-surface-subtle)]">
+                                <div
+                                  className="h-full rounded-full transition-all"
+                                  style={{
+                                    width: `${fillPct}%`,
+                                    backgroundColor:
+                                      fillPct >= 95
+                                        ? "var(--sa-warning)"
+                                        : "var(--sa-accent)",
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          </td>
 
-                  <div className={styles.batchIdentity}>
-                    <h3>{batchName(batch)}</h3>
-                    <span>{batch.batchCode || batch.id}</span>
-                  </div>
+                          <td className="px-3 py-3 text-right">
+                            <div className="sa-num text-[13px] font-semibold text-[var(--sa-text)]">
+                              {money(batch.fee)}
+                            </div>
+                            <div className="sa-num text-[11.5px] text-[var(--sa-text-muted)]">
+                              Due day {batch.dueDay || 10}
+                            </div>
+                          </td>
 
-                  <div className={styles.batchInfo}>
-                    <span><BookOpen size={15} /> {batch.course || "Course not set"}</span>
-                    <span><UserRound size={15} /> {batch.teacherName || "Teacher not assigned"}</span>
-                    <span><Clock size={15} /> {batch.timing || "Timing not set"}</span>
-                    <span><MapPin size={15} /> {batch.classroom || "Room not assigned"}</span>
-                  </div>
+                          <td className="px-3 py-3">
+                            <StatusIndicator
+                              label={batch.status || "Active"}
+                              tone={getBatchStatusTone(batch.status)}
+                            />
+                          </td>
 
-                  <div className={styles.capacityBlock}>
-                    <div><span>Students</span><strong>{count} / {capacity || "∞"}</strong></div>
-                    <div className={styles.progressTrack}>
-                      <span style={{ width: `${capacity ? Math.min(100, count / capacity * 100) : 0}%` }} />
-                    </div>
-                  </div>
-
-                  <div className={styles.batchFee}>
-                    <span>Monthly / Batch Fee</span>
-                    <strong>{money(batch.fee)}</strong>
-                  </div>
-
-                  <div className={styles.batchActions}>
-                    <button type="button" className={styles.detailsButton} onClick={() => openBatchDetails(batch)}>
-                      <Eye size={16} /> Batch Details
-                    </button>
-                    <button type="button" title="Edit Batch" onClick={() => openEditBatch(batch)}>
-                      <Pencil size={16} />
-                    </button>
-                    <button type="button" title="Delete Batch" className={styles.deleteButton} onClick={() => deleteBatch(batch)}>
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* ADD / EDIT BATCH MODAL */}
-
-      {showBatchForm && (
-        <div className={styles.overlay} onMouseDown={(event) => {
-          if (event.target === event.currentTarget && !saving) setShowBatchForm(false);
-        }}>
-          <section className={styles.modal}>
-            <div className={styles.modalHeader}>
-              <div>
-                <span className={styles.eyebrow}>{editingBatch ? "UPDATE BATCH" : "NEW BATCH"}</span>
-                <h2>{editingBatch ? "Edit Batch" : "Create New Batch"}</h2>
-                <p>Configure batch details, teacher, schedule and fee rules.</p>
+                          <td
+                            className="py-3 pl-3 pr-5 text-right"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              <ActionButton
+                                variant="secondary"
+                                type="button"
+                                onClick={() =>
+                                  openBatchDetails(batch, "attendance")
+                                }
+                                icon={<ClipboardCheck className="h-3.5 w-3.5" />}
+                              >
+                                Attendance
+                              </ActionButton>
+                              <button
+                                type="button"
+                                title="Edit batch"
+                                aria-label={`Edit ${batchName(batch)}`}
+                                onClick={() => openEditBatch(batch)}
+                                className="flex h-8 w-8 items-center justify-center rounded-lg border-0 bg-transparent text-[var(--sa-text-secondary)] transition-colors hover:bg-[var(--sa-surface-subtle)] hover:text-[var(--sa-text)]"
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                title="Delete batch"
+                                aria-label={`Delete ${batchName(batch)}`}
+                                onClick={() => void deleteBatch(batch)}
+                                className="flex h-8 w-8 items-center justify-center rounded-lg border-0 bg-transparent text-[var(--sa-text-muted)] transition-colors hover:bg-[var(--sa-danger-soft)] hover:text-[var(--sa-danger)]"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-              <button type="button" className={styles.closeButton} onClick={() => setShowBatchForm(false)}><X /></button>
-            </div>
 
-            <form onSubmit={saveBatch}>
-              <div className={styles.formGrid}>
-                <label>Batch Name *
-                  <input required value={form.batchName} onChange={(e) => updateForm("batchName", e.target.value)} placeholder="e.g. Primary III - Morning" />
-                </label>
-                <label>Batch Code
-                  <input value={form.batchCode} onChange={(e) => updateForm("batchCode", e.target.value)} placeholder="e.g. PRI-III-A" />
-                </label>
-                <label>Course
-                  <input value={form.course} onChange={(e) => updateForm("course", e.target.value)} placeholder="Drawing / Music / Dance" />
-                </label>
-                <label>Class / Grade
-                  <input value={form.className} onChange={(e) => updateForm("className", e.target.value)} placeholder="Primary III" />
-                </label>
-                <label>Subject
-                  <input value={form.subject} onChange={(e) => updateForm("subject", e.target.value)} placeholder="Drawing" />
-                </label>
-                <label>Assigned Teacher
-                  <select value={form.teacherId} onChange={(e) => {
-                    const selected = staff.find((item) => item.id === e.target.value);
-                    updateForm("teacherId", e.target.value);
-                    updateForm("teacherName", selected ? staffName(selected) : "");
-                  }}>
-                    <option value="">Select teacher</option>
-                    {staff.map((person) => (
-                      <option key={person.id} value={person.id}>{staffName(person)}</option>
-                    ))}
-                  </select>
-                </label>
-                <div className={styles.weeklyScheduleEditor}>
-                  <div className={styles.weeklyScheduleHeading}>
-                    <strong>WEEKLY CLASS SCHEDULE</strong>
-                    <span>Set a separate start and end time for each class day.</span>
-                  </div>
-                  {[
-                    "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
-                  ].map((day) => (
-                    <div className={styles.weeklyScheduleRow} key={day}>
-                      <label className={styles.weeklyDayToggle}>
-                        <input
-                          type="checkbox"
-                          checked={Boolean(form.weeklySchedule?.[day]?.startTime || form.weeklySchedule?.[day]?.endTime)}
-                          onChange={(event) => {
-                            if (!event.target.checked) {
-                              setForm((old) => {
-                                const next = { ...old.weeklySchedule };
-                                delete next[day];
-                                return { ...old, weeklySchedule: next };
-                              });
-                            } else {
-                              setForm((old) => ({ ...old, weeklySchedule: { ...old.weeklySchedule, [day]: { startTime: "08:00", endTime: "09:30" } } }));
-                            }
-                          }}
+              {/* Mobile Stacked Batch Cards */}
+              <div className="divide-y divide-[var(--sa-border)] md:hidden">
+                {filteredBatches.map((batch) => {
+                  const count = batch.studentIds?.length || 0;
+                  const capacity = Number(batch.capacity) || 0;
+                  const fillPct = capacity
+                    ? Math.min(100, Math.round((count / capacity) * 100))
+                    : 0;
+                  const schedule = formatScheduleSummary(batch);
+
+                  return (
+                    <article
+                      key={batch.id}
+                      onClick={() => openBatchDetails(batch, "overview")}
+                      className="flex flex-col gap-3 px-4 py-3.5 transition-colors active:bg-[var(--sa-surface-hover)]"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-start gap-2.5">
+                          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] text-[var(--sa-text-secondary)]">
+                            <GraduationCap className="h-4 w-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <h3 className="truncate text-[14.5px] font-semibold text-[var(--sa-text)]">
+                              {batchName(batch)}
+                            </h3>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-[var(--sa-text-muted)]">
+                              <span className="sa-num">
+                                {batch.batchCode || batch.id}
+                              </span>
+                              {batch.course && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span>{batch.course}</span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <StatusIndicator
+                          label={batch.status || "Active"}
+                          tone={getBatchStatusTone(batch.status)}
                         />
-                        <b>{day}</b>
-                      </label>
-                      <label>From
-                        <input type="time" disabled={!form.weeklySchedule?.[day]} value={form.weeklySchedule?.[day]?.startTime || ""} onChange={(e) => updateDaySchedule(day, "startTime", e.target.value)} />
-                      </label>
-                      <label>To
-                        <input type="time" disabled={!form.weeklySchedule?.[day]} value={form.weeklySchedule?.[day]?.endTime || ""} onChange={(e) => updateDaySchedule(day, "endTime", e.target.value)} />
-                      </label>
-                    </div>
-                  ))}
-                </div>
-                <label>Classroom / Room
-                  <input value={form.classroom} onChange={(e) => updateForm("classroom", e.target.value)} placeholder="Room 01" />
-                </label>
-                <label>Student Capacity
-                  <input type="number" min="1" value={form.capacity} onChange={(e) => updateForm("capacity", e.target.value)} />
-                </label>
-                <label>Batch Fee (₹)
-                  <input type="number" min="0" value={form.fee} onChange={(e) => updateForm("fee", e.target.value)} />
-                </label>
-                <label>Admission Fee (₹)
-                  <input type="number" min="0" value={form.admissionFee} onChange={(e) => updateForm("admissionFee", e.target.value)} />
-                </label>
+                      </div>
 
-                <div className={styles.formDivider}>LATE FEE CONFIGURATION</div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[var(--sa-text-secondary)]">
+                        <span className="inline-flex items-center gap-1">
+                          <UserRound className="h-3.5 w-3.5 text-[var(--sa-text-muted)]" />
+                          {batch.teacherName || "No teacher"}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="h-3.5 w-3.5 text-[var(--sa-text-muted)]" />
+                          {batch.classroom || "No room"}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="h-3.5 w-3.5 text-[var(--sa-text-muted)]" />
+                          {schedule.primary}
+                        </span>
+                      </div>
 
-                <label>Late Fee Type
-                  <select value={form.lateFeeType} onChange={(e) => updateForm("lateFeeType", e.target.value as "fixed" | "daily")}>
-                    <option value="fixed">Fixed One-time Fine</option>
-                    <option value="daily">Daily Fine</option>
-                  </select>
-                </label>
-                <label>{form.lateFeeType === "daily" ? "Late Fee Per Day (₹)" : "Fixed Late Fee (₹)"}
-                  <input type="number" min="0" value={form.lateFeeAmount} onChange={(e) => updateForm("lateFeeAmount", e.target.value)} />
-                </label>
-                <label>Grace Period (Days)
-                  <input type="number" min="0" value={form.graceDays} onChange={(e) => updateForm("graceDays", e.target.value)} />
-                </label>
-                <label>Monthly Fee Due Day
-                  <input type="number" min="1" max="31" value={form.dueDay} onChange={(e) => updateForm("dueDay", e.target.value)} />
-                </label>
-
-                <div className={styles.formDivider}>BATCH DURATION & STATUS</div>
-
-                <label>Start Date
-                  <input type="date" value={form.startDate} onChange={(e) => updateForm("startDate", e.target.value)} />
-                </label>
-                <label>End Date
-                  <input type="date" value={form.endDate} onChange={(e) => updateForm("endDate", e.target.value)} />
-                </label>
-                <label>Academic Year
-                  <input value={form.academicYear} onChange={(e) => updateForm("academicYear", e.target.value)} placeholder="2026-2027" />
-                </label>
-                <label>Batch Status
-                  <select value={form.status} onChange={(e) => updateForm("status", e.target.value)}>
-                    <option>Active</option>
-                    <option>Inactive</option>
-                    <option>Completed</option>
-                  </select>
-                </label>
-              </div>
-
-              <div className={styles.modalFooter}>
-                <button type="button" className={styles.cancelButton} onClick={() => setShowBatchForm(false)}>Cancel</button>
-                <button type="submit" className={styles.primaryButton} disabled={saving}>
-                  <CheckCircle2 size={17} /> {saving ? "Saving..." : editingBatch ? "Update Batch" : "Create Batch"}
-                </button>
-              </div>
-            </form>
-          </section>
-        </div>
-      )}
-
-      {/* BATCH DETAILS */}
-
-      {selectedBatch && (
-        <div className={styles.overlay} onMouseDown={(event) => {
-          if (event.target === event.currentTarget) {
-            setSelectedBatch(null);
-            setShowStudentPicker(false);
-          }
-        }}>
-          <section className={`${styles.modal} ${styles.detailsModal}`}>
-            <div className={styles.modalHeader}>
-              <div>
-                <span className={styles.eyebrow}>BATCH PROFILE</span>
-                <h2>{batchName(selectedBatch)}</h2>
-                <p>{selectedBatch.batchCode || selectedBatch.id} · {selectedBatch.course || "Course not set"}</p>
-              </div>
-              <button type="button" className={styles.closeButton} onClick={() => {
-                setSelectedBatch(null);
-                setShowStudentPicker(false);
-              }}><X /></button>
-            </div>
-
-            <div className={styles.detailStats}>
-              <div><Users size={19} /><strong>{selectedStudents.length}</strong><span>Students</span></div>
-              <div><CheckCircle2 size={19} /><strong>{presentCount}</strong><span>Present today</span></div>
-              <div><XCircle size={19} /><strong>{absentCount}</strong><span>Absent today</span></div>
-              <div><IndianRupee size={19} /><strong>{money(selectedBatch.fee)}</strong><span>Batch fee</span></div>
-            </div>
-
-            <div className={styles.detailsGrid}>
-              <div><span>Teacher</span><strong>{selectedBatch.teacherName || "Not assigned"}</strong></div>
-              <div><span>Class / Grade</span><strong>{selectedBatch.className || "—"}</strong></div>
-              <div><span>Subject</span><strong>{selectedBatch.subject || "—"}</strong></div>
-              <div><span>Timing</span><strong>{selectedBatch.timing || "—"}</strong></div>
-              <div><span>Days</span><strong>{selectedBatch.days || "—"}</strong></div>
-              <div><span>Classroom</span><strong>{selectedBatch.classroom || "—"}</strong></div>
-              <div><span>Admission Fee</span><strong>{money(selectedBatch.admissionFee)}</strong></div>
-              <div><span>Monthly / Batch Fee</span><strong>{money(selectedBatch.fee)}</strong></div>
-              <div><span>Late Fee Rule</span><strong>{lateFeeDescription(selectedBatch)}</strong></div>
-              <div><span>Due Day</span><strong>{selectedBatch.dueDay || 10} of every month</strong></div>
-              <div><span>Grace Period</span><strong>{selectedBatch.graceDays || 0} day(s)</strong></div>
-              <div><span>Academic Year</span><strong>{selectedBatch.academicYear || "—"}</strong></div>
-            </div>
-
-            <div className={styles.studentSection}>
-              <div className={styles.studentHeader}>
-                <div>
-                  <span className={styles.eyebrow}>BATCH ROSTER</span>
-                  <h3>Assigned Students ({selectedStudents.length})</h3>
-                </div>
-                <button type="button" className={styles.primaryButton} onClick={openStudentPicker}>
-                  <UserPlus size={16} /> Add Students
-                </button>
-              </div>
-
-              <div className={styles.attendanceToolbar}>
-                <label>
-                  <CalendarDays size={16} />
-                  Attendance Date
-                  <input type="date" value={attendanceDate} onChange={(e) => setAttendanceDate(e.target.value)} />
-                </label>
-                <span>{presentCount} Present · {absentCount} Absent</span>
-              </div>
-
-              {selectedStudents.length === 0 ? (
-                <div className={styles.noStudents}>
-                  <Users size={30} />
-                  <strong>No students assigned</strong>
-                  <span>Use Add Students to select registered students.</span>
-                </div>
-              ) : (
-                <div className={styles.studentList}>
-                  {selectedStudents.map((student, index) => {
-                    const status = getAttendanceStatus(student.id);
-
-                    return (
-                      <div className={styles.studentRow} key={student.id}>
-                        <div className={styles.studentNumber}>{index + 1}</div>
-                        <div className={styles.studentIdentity}>
-                          <strong>{studentName(student)}</strong>
-                          <span>
-                            {student.admissionNo || student.admissionNumber || "No admission no."}
-                            {" · "}
-                            {student.class || student.classBatch || selectedBatch.className || "Class not set"}
-                          </span>
-                          <small>{student.course || selectedBatch.course || "Course not set"} · {selectedBatch.subject || student.subject || "Subject not set"}</small>
+                      <div className="flex items-center justify-between gap-4">
+                        <div className="flex flex-1 flex-col gap-1">
+                          <div className="sa-num flex items-center justify-between text-[12px] text-[var(--sa-text-secondary)]">
+                            <span>Capacity</span>
+                            <strong className="font-semibold text-[var(--sa-text)]">
+                              {count} / {capacity || "∞"}
+                            </strong>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--sa-surface-subtle)]">
+                            <div
+                              className="h-full rounded-full"
+                              style={{
+                                width: `${fillPct}%`,
+                                backgroundColor: "var(--sa-accent)",
+                              }}
+                            />
+                          </div>
                         </div>
-
-                        <div className={styles.attendanceButtons}>
-                          <button
-                            type="button"
-                            title="Mark Present"
-                            aria-pressed={status === "Present"}
-                            className={status === "Present" ? styles.presentSelected : styles.presentButton}
-                            onClick={() => markAttendance(student, "Present")}
-                          >P</button>
-                          <button
-                            type="button"
-                            title="Mark Absent"
-                            aria-pressed={status === "Absent"}
-                            className={status === "Absent" ? styles.absentSelected : styles.absentButton}
-                            onClick={() => markAttendance(student, "Absent")}
-                          >A</button>
+                        <div className="shrink-0 text-right">
+                          <div className="text-[11px] text-[var(--sa-text-muted)]">
+                            Monthly fee
+                          </div>
+                          <div className="sa-num text-[14px] font-bold text-[var(--sa-text)]">
+                            {money(batch.fee)}
+                          </div>
                         </div>
+                      </div>
 
+                      <div
+                        className="flex items-center gap-2 pt-0.5"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <ActionButton
+                          variant="secondary"
+                          type="button"
+                          onClick={() => openBatchDetails(batch, "overview")}
+                          className="min-h-[44px] flex-1"
+                        >
+                          Manage
+                        </ActionButton>
+                        <ActionButton
+                          variant="primary"
+                          type="button"
+                          onClick={() => openBatchDetails(batch, "attendance")}
+                          icon={<ClipboardCheck className="h-4 w-4" />}
+                          className="min-h-[44px] flex-1"
+                        >
+                          Roll call
+                        </ActionButton>
                         <button
                           type="button"
-                          className={styles.removeStudent}
-                          title="Remove from batch"
-                          onClick={() => removeStudentFromBatch(student)}
+                          aria-label="Edit batch"
+                          onClick={() => openEditBatch(batch)}
+                          className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-text-secondary)] active:scale-[0.98]"
                         >
-                          <X size={15} />
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Delete batch"
+                          onClick={() => void deleteBatch(batch)}
+                          className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-danger)] active:scale-[0.98]"
+                        >
+                          <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
-                    );
-                  })}
-                </div>
-              )}
+                    </article>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </AdminTabPanel>
+      </div>
+
+      {/* ADD / EDIT BATCH ADAPTIVE SHEET */}
+      <AdaptiveSheet
+        open={showBatchForm}
+        onClose={() => {
+          if (!saving) setShowBatchForm(false);
+        }}
+        title={editingBatch ? "Edit Batch" : "Create New Batch"}
+        subtitle="Configure batch identity, teacher, weekly schedule, and fee rules."
+        width="lg"
+        footer={
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <ActionButton
+              variant="secondary"
+              type="button"
+              onClick={() => setShowBatchForm(false)}
+              disabled={saving}
+              className="min-h-[44px] sm:min-h-[36px]"
+            >
+              Cancel
+            </ActionButton>
+            <ActionButton
+              variant="primary"
+              type="submit"
+              form="batch-editor-form"
+              loading={saving}
+              icon={<CheckCircle2 className="h-4 w-4" />}
+              className="min-h-[44px] sm:min-h-[36px]"
+            >
+              {saving
+                ? "Saving..."
+                : editingBatch
+                  ? "Update Batch"
+                  : "Create Batch"}
+            </ActionButton>
+          </div>
+        }
+      >
+        <form
+          id="batch-editor-form"
+          onSubmit={saveBatch}
+          className="flex flex-col gap-5"
+        >
+          {formError && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-danger-soft)] px-3.5 py-3 text-[13px] text-[var(--sa-danger)]">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{formError}</span>
+            </div>
+          )}
+
+          {/* Section 1: Batch Details */}
+          <section className="flex flex-col gap-3.5">
+            <div className="flex items-center gap-2 border-b border-[var(--sa-border)] pb-2 text-[13.5px] font-semibold text-[var(--sa-text)]">
+              <GraduationCap className="h-4 w-4 text-[var(--sa-text-muted)]" />
+              <span>Batch identity & assignment</span>
             </div>
 
-            {showStudentPicker && (
-              <div className={styles.picker}>
-                <div className={styles.pickerHeader}>
-                  <div>
-                    <h3>Add Registered Students</h3>
-                    <p>Select existing student records. No duplicate student will be created.</p>
-                  </div>
-                  <button type="button" className={styles.closeButton} onClick={() => setShowStudentPicker(false)}><X /></button>
-                </div>
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <label className={LABEL_CLASS}>
+                <span>
+                  Batch name <span className="text-[var(--sa-danger)]">*</span>
+                </span>
+                <input
+                  required
+                  value={form.batchName}
+                  onChange={(e) => updateForm("batchName", e.target.value)}
+                  placeholder="e.g. Primary III - Morning"
+                  className={INPUT_CLASS}
+                />
+              </label>
 
-                <label className={styles.search}>
-                  <Search size={17} />
-                  <input value={studentSearch} onChange={(e) => setStudentSearch(e.target.value)} placeholder="Search student name or admission number..." />
-                </label>
+              <label className={LABEL_CLASS}>
+                <span>Batch code</span>
+                <input
+                  value={form.batchCode}
+                  onChange={(e) => updateForm("batchCode", e.target.value)}
+                  placeholder="e.g. PRI-III-A"
+                  className={`${INPUT_CLASS} sa-num`}
+                />
+              </label>
 
-                <div className={styles.pickerList}>
-                  {availableStudents.length === 0 ? (
-                    <p className={styles.noAvailable}>No unassigned matching students found.</p>
-                  ) : availableStudents.map((student) => (
-                    <label className={styles.pickerStudent} key={student.id}>
-                      <input
-                        type="checkbox"
-                        checked={selectedStudentIds.includes(student.id)}
-                        onChange={() => toggleStudent(student.id)}
-                      />
-                      <span>
-                        <strong>{studentName(student)}</strong>
-                        <small>{student.admissionNo || student.admissionNumber || "No admission number"} · {student.class || student.classBatch || "Class not set"}</small>
-                      </span>
-                    </label>
+              <label className={LABEL_CLASS}>
+                <span>Course</span>
+                <input
+                  value={form.course}
+                  onChange={(e) => updateForm("course", e.target.value)}
+                  placeholder="Drawing / Music / Dance"
+                  className={INPUT_CLASS}
+                />
+              </label>
+
+              <label className={LABEL_CLASS}>
+                <span>Class / grade</span>
+                <input
+                  value={form.className}
+                  onChange={(e) => updateForm("className", e.target.value)}
+                  placeholder="Primary III"
+                  className={INPUT_CLASS}
+                />
+              </label>
+
+              <label className={LABEL_CLASS}>
+                <span>Subject</span>
+                <input
+                  value={form.subject}
+                  onChange={(e) => updateForm("subject", e.target.value)}
+                  placeholder="Drawing"
+                  className={INPUT_CLASS}
+                />
+              </label>
+
+              <label className={LABEL_CLASS}>
+                <span>Assigned teacher</span>
+                <select
+                  value={form.teacherId}
+                  onChange={(e) => {
+                    const selected = staff.find(
+                      (item) => item.id === e.target.value
+                    );
+                    updateForm("teacherId", e.target.value);
+                    updateForm("teacherName", selected ? staffName(selected) : "");
+                  }}
+                  className={INPUT_CLASS}
+                >
+                  <option value="">Select teacher</option>
+                  {staff.map((person) => (
+                    <option key={person.id} value={person.id}>
+                      {staffName(person)}
+                    </option>
                   ))}
-                </div>
+                </select>
+              </label>
 
-                <div className={styles.pickerFooter}>
-                  <span>{selectedStudentIds.length} selected</span>
-                  <button type="button" className={styles.primaryButton} disabled={!selectedStudentIds.length} onClick={assignStudents}>
-                    <UserPlus size={16} /> Assign Selected
-                  </button>
-                </div>
-              </div>
-            )}
+              <label className={LABEL_CLASS}>
+                <span>Classroom / room</span>
+                <input
+                  value={form.classroom}
+                  onChange={(e) => updateForm("classroom", e.target.value)}
+                  placeholder="Room 01"
+                  className={INPUT_CLASS}
+                />
+              </label>
 
-            <div className={styles.modalFooter}>
-              <button type="button" className={styles.cancelButton} onClick={() => {
-                setSelectedBatch(null);
-                setShowStudentPicker(false);
-              }}>Close Details</button>
-              <button type="button" className={styles.primaryButton} onClick={() => openEditBatch(selectedBatch)}>
-                <Pencil size={16} /> Edit Batch
-              </button>
+              <label className={LABEL_CLASS}>
+                <span>Student capacity</span>
+                <input
+                  type="number"
+                  min="1"
+                  value={form.capacity}
+                  onChange={(e) => updateForm("capacity", e.target.value)}
+                  className={`${INPUT_CLASS} sa-num`}
+                />
+              </label>
             </div>
           </section>
-        </div>
-      )}
-    </main>
+
+          {/* Section 2: Weekly Class Schedule */}
+          <section className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--sa-border)] pb-2">
+              <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[var(--sa-text)]">
+                <Clock className="h-4 w-4 text-[var(--sa-text-muted)]" />
+                <span>Weekly class schedule</span>
+              </div>
+              <span className="text-[11.5px] text-[var(--sa-text-muted)]">
+                Toggle active days & timings
+              </span>
+            </div>
+
+            <div className="divide-y divide-[var(--sa-border)] overflow-hidden rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)]">
+              {WEEK_DAYS.map((day) => {
+                const slot = form.weeklySchedule?.[day];
+                const enabled = Boolean(slot?.startTime || slot?.endTime);
+
+                return (
+                  <div
+                    key={day}
+                    className={`flex flex-col gap-2.5 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between ${
+                      enabled ? "bg-[var(--sa-surface)]" : "bg-[var(--sa-surface-subtle)]/50"
+                    }`}
+                  >
+                    <label className="inline-flex min-w-[120px] cursor-pointer items-center gap-2.5 text-[13px] font-medium text-[var(--sa-text)]">
+                      <input
+                        type="checkbox"
+                        checked={enabled}
+                        onChange={(event) => {
+                          if (!event.target.checked) {
+                            setForm((old) => {
+                              const next = { ...old.weeklySchedule };
+                              delete next[day];
+                              return { ...old, weeklySchedule: next };
+                            });
+                          } else {
+                            setForm((old) => ({
+                              ...old,
+                              weeklySchedule: {
+                                ...old.weeklySchedule,
+                                [day]: { startTime: "08:00", endTime: "09:30" },
+                              },
+                            }));
+                          }
+                        }}
+                        className="h-4 w-4 accent-[var(--sa-accent)]"
+                      />
+                      <span>{day}</span>
+                    </label>
+
+                    <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+                      <label className="flex items-center gap-1.5 text-[12px] text-[var(--sa-text-muted)]">
+                        <span>From</span>
+                        <input
+                          type="time"
+                          disabled={!enabled}
+                          value={slot?.startTime || ""}
+                          onChange={(e) =>
+                            updateDaySchedule(day, "startTime", e.target.value)
+                          }
+                          className="sa-num h-[34px] w-full rounded-md border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-2 text-[12.5px] text-[var(--sa-text)] disabled:opacity-45 sm:w-[116px]"
+                        />
+                      </label>
+                      <label className="flex items-center gap-1.5 text-[12px] text-[var(--sa-text-muted)]">
+                        <span>To</span>
+                        <input
+                          type="time"
+                          disabled={!enabled}
+                          value={slot?.endTime || ""}
+                          onChange={(e) =>
+                            updateDaySchedule(day, "endTime", e.target.value)
+                          }
+                          className="sa-num h-[34px] w-full rounded-md border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-2 text-[12.5px] text-[var(--sa-text)] disabled:opacity-45 sm:w-[116px]"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Section 3: Fees & Late Fine Rules */}
+          <section className="flex flex-col gap-3.5">
+            <div className="flex items-center gap-2 border-b border-[var(--sa-border)] pb-2 text-[13.5px] font-semibold text-[var(--sa-text)]">
+              <IndianRupee className="h-4 w-4 text-[var(--sa-text-muted)]" />
+              <span>Fees & late fine configuration</span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <label className={LABEL_CLASS}>
+                <span>Monthly / batch fee (₹)</span>
+                <input
+                  type="number"
+                  min="0"
+                  value={form.fee}
+                  onChange={(e) => updateForm("fee", e.target.value)}
+                  className={`${INPUT_CLASS} sa-num`}
+                />
+              </label>
+
+              <label className={LABEL_CLASS}>
+                <span>Admission fee (₹)</span>
+                <input
+                  type="number"
+                  min="0"
+                  value={form.admissionFee}
+                  onChange={(e) => updateForm("admissionFee", e.target.value)}
+                  className={`${INPUT_CLASS} sa-num`}
+                />
+              </label>
+
+              <label className={LABEL_CLASS}>
+                <span>Late fee type</span>
+                <select
+                  value={form.lateFeeType}
+                  onChange={(e) =>
+                    updateForm(
+                      "lateFeeType",
+                      e.target.value as "fixed" | "daily"
+                    )
+                  }
+                  className={INPUT_CLASS}
+                >
+                  <option value="fixed">Fixed one-time fine</option>
+                  <option value="daily">Daily fine</option>
+                </select>
+              </label>
+
+              <label className={LABEL_CLASS}>
+                <span>
+                  {form.lateFeeType === "daily"
+                    ? "Late fee per day (₹)"
+                    : "Fixed late fee (₹)"}
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  value={form.lateFeeAmount}
+                  onChange={(e) => updateForm("lateFeeAmount", e.target.value)}
+                  className={`${INPUT_CLASS} sa-num`}
+                />
+              </label>
+
+              <label className={LABEL_CLASS}>
+                <span>Grace period (days)</span>
+                <input
+                  type="number"
+                  min="0"
+                  value={form.graceDays}
+                  onChange={(e) => updateForm("graceDays", e.target.value)}
+                  className={`${INPUT_CLASS} sa-num`}
+                />
+              </label>
+
+              <label className={LABEL_CLASS}>
+                <span>Monthly fee due day</span>
+                <input
+                  type="number"
+                  min="1"
+                  max="31"
+                  value={form.dueDay}
+                  onChange={(e) => updateForm("dueDay", e.target.value)}
+                  className={`${INPUT_CLASS} sa-num`}
+                />
+              </label>
+            </div>
+          </section>
+
+          {/* Section 4: Duration & Status */}
+          <section className="flex flex-col gap-3.5">
+            <div className="flex items-center gap-2 border-b border-[var(--sa-border)] pb-2 text-[13.5px] font-semibold text-[var(--sa-text)]">
+              <CalendarDays className="h-4 w-4 text-[var(--sa-text-muted)]" />
+              <span>Duration & status</span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <label className={LABEL_CLASS}>
+                <span>Start date</span>
+                <input
+                  type="date"
+                  value={form.startDate}
+                  onChange={(e) => updateForm("startDate", e.target.value)}
+                  className={`${INPUT_CLASS} sa-num`}
+                />
+              </label>
+
+              <label className={LABEL_CLASS}>
+                <span>End date</span>
+                <input
+                  type="date"
+                  value={form.endDate}
+                  onChange={(e) => updateForm("endDate", e.target.value)}
+                  className={`${INPUT_CLASS} sa-num`}
+                />
+              </label>
+
+              <label className={LABEL_CLASS}>
+                <span>Academic year</span>
+                <input
+                  value={form.academicYear}
+                  onChange={(e) => updateForm("academicYear", e.target.value)}
+                  placeholder="2026-2027"
+                  className={`${INPUT_CLASS} sa-num`}
+                />
+              </label>
+
+              <label className={LABEL_CLASS}>
+                <span>Batch status</span>
+                <select
+                  value={form.status}
+                  onChange={(e) => updateForm("status", e.target.value)}
+                  className={INPUT_CLASS}
+                >
+                  <option>Active</option>
+                  <option>Inactive</option>
+                  <option>Completed</option>
+                </select>
+              </label>
+            </div>
+          </section>
+        </form>
+      </AdaptiveSheet>
+
+      {/* 3-TAB BATCH DETAIL WORKSPACE SHEET */}
+      <AdaptiveSheet
+        open={Boolean(selectedBatch)}
+        onClose={() => {
+          setSelectedBatchId(null);
+          setShowStudentPicker(false);
+        }}
+        title={selectedBatch ? batchName(selectedBatch) : "Batch Workspace"}
+        subtitle={
+          selectedBatch
+            ? `${selectedBatch.batchCode || selectedBatch.id} · ${
+                selectedBatch.course || "Course not set"
+              }`
+            : undefined
+        }
+        width="lg"
+        footer={
+          selectedBatch && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <ActionButton
+                variant="secondary"
+                type="button"
+                onClick={() => openEditBatch(selectedBatch)}
+                icon={<Pencil className="h-3.5 w-3.5" />}
+              >
+                Edit Batch
+              </ActionButton>
+              <ActionButton
+                variant="secondary"
+                type="button"
+                onClick={() => {
+                  setSelectedBatchId(null);
+                  setShowStudentPicker(false);
+                }}
+              >
+                Close
+              </ActionButton>
+            </div>
+          )
+        }
+      >
+        {selectedBatch && (
+          <div className="flex flex-col gap-4">
+            {/* Compact Detail Summary Strip */}
+            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[var(--sa-border)] bg-[var(--sa-border)] sm:grid-cols-4">
+              <div className="bg-[var(--sa-surface)] px-3.5 py-2.5">
+                <div className="text-[11px] font-medium text-[var(--sa-text-muted)]">
+                  Enrolled
+                </div>
+                <div className="sa-num mt-0.5 text-[18px] font-bold text-[var(--sa-text)]">
+                  {selectedStudents.length}
+                  <span className="text-[12px] font-normal text-[var(--sa-text-muted)]">
+                    /{Number(selectedBatch.capacity) || "∞"}
+                  </span>
+                </div>
+              </div>
+              <div className="bg-[var(--sa-surface)] px-3.5 py-2.5">
+                <div className="text-[11px] font-medium text-[var(--sa-text-muted)]">
+                  Present
+                </div>
+                <div className="sa-num mt-0.5 text-[18px] font-bold text-[var(--sa-success)]">
+                  {presentCount}
+                </div>
+              </div>
+              <div className="bg-[var(--sa-surface)] px-3.5 py-2.5">
+                <div className="text-[11px] font-medium text-[var(--sa-text-muted)]">
+                  Absent
+                </div>
+                <div className="sa-num mt-0.5 text-[18px] font-bold text-[var(--sa-danger)]">
+                  {absentCount}
+                </div>
+              </div>
+              <div className="bg-[var(--sa-surface)] px-3.5 py-2.5">
+                <div className="text-[11px] font-medium text-[var(--sa-text-muted)]">
+                  Batch fee
+                </div>
+                <div className="sa-num mt-0.5 text-[18px] font-bold text-[var(--sa-text)]">
+                  {money(selectedBatch.fee)}
+                </div>
+              </div>
+            </div>
+
+            {/* 3-Tab Switcher inside Sheet */}
+            <div className="-mx-5 border-t border-[var(--sa-border)]">
+              <UnderlineTabs
+                tabs={detailTabs}
+                active={detailTab}
+                onChange={(next) => {
+                  setDetailTab(next);
+                  if (next !== "students") setShowStudentPicker(false);
+                }}
+                layoutId="sa-batch-detail-tab"
+              />
+            </div>
+
+            <AdminTabPanel tabKey={detailTab}>
+              {/* TAB 1: OVERVIEW & SCHEDULE */}
+              {detailTab === "overview" && (
+                <div className="flex flex-col gap-4">
+                  <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-[var(--sa-border)] bg-[var(--sa-border)] sm:grid-cols-2">
+                    <div className="bg-[var(--sa-surface)] p-3.5">
+                      <div className="text-[11.5px] font-medium text-[var(--sa-text-muted)]">
+                        Assigned teacher
+                      </div>
+                      <div className="mt-1 text-[13.5px] font-semibold text-[var(--sa-text)]">
+                        {selectedBatch.teacherName || "Not assigned"}
+                      </div>
+                    </div>
+                    <div className="bg-[var(--sa-surface)] p-3.5">
+                      <div className="text-[11.5px] font-medium text-[var(--sa-text-muted)]">
+                        Classroom
+                      </div>
+                      <div className="mt-1 text-[13.5px] font-semibold text-[var(--sa-text)]">
+                        {selectedBatch.classroom || "—"}
+                      </div>
+                    </div>
+                    <div className="bg-[var(--sa-surface)] p-3.5">
+                      <div className="text-[11.5px] font-medium text-[var(--sa-text-muted)]">
+                        Class / grade & subject
+                      </div>
+                      <div className="mt-1 text-[13.5px] font-semibold text-[var(--sa-text)]">
+                        {[selectedBatch.className, selectedBatch.subject]
+                          .filter(Boolean)
+                          .join(" · ") || "—"}
+                      </div>
+                    </div>
+                    <div className="bg-[var(--sa-surface)] p-3.5">
+                      <div className="text-[11.5px] font-medium text-[var(--sa-text-muted)]">
+                        Academic year
+                      </div>
+                      <div className="sa-num mt-1 text-[13.5px] font-semibold text-[var(--sa-text)]">
+                        {selectedBatch.academicYear || "—"}
+                      </div>
+                    </div>
+                    <div className="bg-[var(--sa-surface)] p-3.5">
+                      <div className="text-[11.5px] font-medium text-[var(--sa-text-muted)]">
+                        Monthly & admission fee
+                      </div>
+                      <div className="sa-num mt-1 text-[13.5px] font-semibold text-[var(--sa-text)]">
+                        {money(selectedBatch.fee)} · Admission{" "}
+                        {money(selectedBatch.admissionFee)}
+                      </div>
+                    </div>
+                    <div className="bg-[var(--sa-surface)] p-3.5">
+                      <div className="text-[11.5px] font-medium text-[var(--sa-text-muted)]">
+                        Late fee & due day
+                      </div>
+                      <div className="sa-num mt-1 text-[13px] font-semibold text-[var(--sa-text)]">
+                        Due day {selectedBatch.dueDay || 10} ·{" "}
+                        {lateFeeDescription(selectedBatch)}
+                      </div>
+                    </div>
+                    <div className="bg-[var(--sa-surface)] p-3.5">
+                      <div className="text-[11.5px] font-medium text-[var(--sa-text-muted)]">
+                        Duration
+                      </div>
+                      <div className="sa-num mt-1 text-[13.5px] font-semibold text-[var(--sa-text)]">
+                        {dateLabel(selectedBatch.startDate)} –{" "}
+                        {dateLabel(selectedBatch.endDate)}
+                      </div>
+                    </div>
+                    <div className="bg-[var(--sa-surface)] p-3.5">
+                      <div className="text-[11.5px] font-medium text-[var(--sa-text-muted)]">
+                        Status
+                      </div>
+                      <div className="mt-1">
+                        <StatusIndicator
+                          label={selectedBatch.status || "Active"}
+                          tone={getBatchStatusTone(selectedBatch.status)}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Weekly Schedule List */}
+                  <div className="overflow-hidden rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)]">
+                    <div className="border-b border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-3.5 py-2.5 text-[12px] font-semibold text-[var(--sa-text-secondary)]">
+                      Weekly class schedule
+                    </div>
+                    {Object.entries(selectedBatch.weeklySchedule || {}).filter(
+                      ([, slot]) => slot?.startTime || slot?.endTime
+                    ).length > 0 ? (
+                      <div className="divide-y divide-[var(--sa-border)]">
+                        {Object.entries(selectedBatch.weeklySchedule || {})
+                          .filter(([, slot]) => slot?.startTime || slot?.endTime)
+                          .map(([day, slot]) => (
+                            <div
+                              key={day}
+                              className="flex items-center justify-between px-3.5 py-2.5 text-[13px]"
+                            >
+                              <span className="font-medium text-[var(--sa-text)]">
+                                {day}
+                              </span>
+                              <span className="sa-num text-[var(--sa-text-secondary)]">
+                                {slot?.startTime || "—"} – {slot?.endTime || "—"}
+                              </span>
+                            </div>
+                          ))}
+                      </div>
+                    ) : (
+                      <div className="px-3.5 py-3 text-[12.5px] text-[var(--sa-text-muted)]">
+                        {selectedBatch.days || selectedBatch.timing
+                          ? `${selectedBatch.days || ""} ${
+                              selectedBatch.timing || ""
+                            }`.trim()
+                          : "No weekly schedule configured yet."}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 2: ENROLLED STUDENTS & PICKER */}
+              {detailTab === "students" && (
+                <div className="flex flex-col gap-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[13px] text-[var(--sa-text-secondary)]">
+                      <strong className="sa-num font-semibold text-[var(--sa-text)]">
+                        {selectedStudents.length}
+                      </strong>{" "}
+                      enrolled student{selectedStudents.length === 1 ? "" : "s"}
+                    </div>
+                    <ActionButton
+                      variant={showStudentPicker ? "secondary" : "primary"}
+                      type="button"
+                      onClick={() =>
+                        showStudentPicker
+                          ? setShowStudentPicker(false)
+                          : openStudentPicker()
+                      }
+                      icon={
+                        showStudentPicker ? (
+                          <X className="h-3.5 w-3.5" />
+                        ) : (
+                          <UserPlus className="h-3.5 w-3.5" />
+                        )
+                      }
+                    >
+                      {showStudentPicker ? "Close Picker" : "Add Students"}
+                    </ActionButton>
+                  </div>
+
+                  {showStudentPicker && (
+                    <div className="flex flex-col gap-3 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] p-3.5">
+                      <div>
+                        <div className="text-[13.5px] font-semibold text-[var(--sa-text)]">
+                          Select registered students
+                        </div>
+                        <p className="mt-0.5 text-[12px] text-[var(--sa-text-muted)]">
+                          Assign existing student profiles to this batch without creating duplicates.
+                        </p>
+                      </div>
+
+                      <div className="relative">
+                        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--sa-text-muted)]" />
+                        <input
+                          type="search"
+                          value={studentSearch}
+                          onChange={(e) => setStudentSearch(e.target.value)}
+                          placeholder="Search student name or admission number..."
+                          className="h-[40px] w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] pl-9 pr-3 text-[13px] text-[var(--sa-text)] placeholder:text-[var(--sa-text-muted)] outline-none focus:border-[var(--sa-accent)]"
+                        />
+                      </div>
+
+                      <div className="sa-scroll max-h-[240px] divide-y divide-[var(--sa-border)] overflow-y-auto rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)]">
+                        {availableStudents.length === 0 ? (
+                          <div className="px-4 py-6 text-center text-[12.5px] text-[var(--sa-text-muted)]">
+                            No unassigned matching students found.
+                          </div>
+                        ) : (
+                          availableStudents.map((student) => {
+                            const checked = selectedStudentIds.includes(
+                              student.id
+                            );
+                            return (
+                              <label
+                                key={student.id}
+                                className={`flex min-h-[46px] cursor-pointer items-center gap-3 px-3 py-2 transition-colors ${
+                                  checked
+                                    ? "bg-[var(--sa-accent-soft)]"
+                                    : "hover:bg-[var(--sa-surface-hover)]"
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleStudent(student.id)}
+                                  className="h-4 w-4 shrink-0 accent-[var(--sa-accent)]"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="truncate text-[13px] font-semibold text-[var(--sa-text)]">
+                                    {studentName(student)}
+                                  </div>
+                                  <div className="sa-num truncate text-[11.5px] text-[var(--sa-text-muted)]">
+                                    {student.admissionNo ||
+                                      student.admissionNumber ||
+                                      "No admission no."}{" "}
+                                    ·{" "}
+                                    {student.class ||
+                                      student.classBatch ||
+                                      "Class not set"}
+                                  </div>
+                                </div>
+                              </label>
+                            );
+                          })
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="sa-num text-[12.5px] text-[var(--sa-text-secondary)]">
+                          {selectedStudentIds.length} selected
+                        </span>
+                        <ActionButton
+                          variant="primary"
+                          type="button"
+                          disabled={selectedStudentIds.length === 0}
+                          onClick={assignStudents}
+                          icon={<UserPlus className="h-3.5 w-3.5" />}
+                        >
+                          Assign Selected
+                        </ActionButton>
+                      </div>
+                    </div>
+                  )}
+
+                  {selectedStudents.length === 0 ? (
+                    <EmptyState
+                      icon={<Users className="h-5 w-5" />}
+                      title="No students enrolled yet"
+                      description="Use Add Students to assign registered learners to this batch."
+                      action={
+                        !showStudentPicker ? (
+                          <ActionButton
+                            variant="primary"
+                            type="button"
+                            onClick={openStudentPicker}
+                            icon={<UserPlus className="h-4 w-4" />}
+                          >
+                            Add Students
+                          </ActionButton>
+                        ) : undefined
+                      }
+                    />
+                  ) : (
+                    <div className="divide-y divide-[var(--sa-border)] overflow-hidden rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)]">
+                      {selectedStudents.map((student, index) => (
+                        <div
+                          key={student.id}
+                          className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <span className="sa-num flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--sa-surface-subtle)] text-[12px] font-semibold text-[var(--sa-text-muted)]">
+                              {index + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="truncate text-[13.5px] font-semibold text-[var(--sa-text)]">
+                                {studentName(student)}
+                              </div>
+                              <div className="truncate text-[12px] text-[var(--sa-text-muted)]">
+                                <span className="sa-num">
+                                  {student.admissionNo ||
+                                    student.admissionNumber ||
+                                    "No admission no."}
+                                </span>
+                                {" · "}
+                                {student.class ||
+                                  student.classBatch ||
+                                  selectedBatch.className ||
+                                  "Class not set"}
+                              </div>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => void removeStudentFromBatch(student)}
+                            aria-label={`Remove ${studentName(student)} from batch`}
+                            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-[var(--sa-border)] bg-transparent px-2.5 text-[12px] font-medium text-[var(--sa-text-secondary)] transition-colors hover:border-[var(--sa-danger)] hover:bg-[var(--sa-danger-soft)] hover:text-[var(--sa-danger)]"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                            <span>Remove</span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 3: DAILY ATTENDANCE SHEET */}
+              {detailTab === "attendance" && (
+                <div className="flex flex-col gap-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-3.5 py-2.5">
+                    <label className="flex items-center gap-2 text-[12.5px] font-medium text-[var(--sa-text-secondary)]">
+                      <CalendarDays className="h-4 w-4 text-[var(--sa-text-muted)]" />
+                      <span>Date</span>
+                      <input
+                        type="date"
+                        value={attendanceDate}
+                        onChange={(e) => setAttendanceDate(e.target.value)}
+                        className="sa-num h-[36px] rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] px-2.5 text-[13px] text-[var(--sa-text)] outline-none focus:border-[var(--sa-accent)]"
+                      />
+                    </label>
+
+                    <div className="sa-num flex items-center gap-2 text-[12.5px] font-medium">
+                      <span className="text-[var(--sa-success)]">
+                        {presentCount} Present
+                      </span>
+                      <span className="text-[var(--sa-text-muted)]">·</span>
+                      <span className="text-[var(--sa-danger)]">
+                        {absentCount} Absent
+                      </span>
+                    </div>
+                  </div>
+
+                  {selectedStudents.length === 0 ? (
+                    <EmptyState
+                      icon={<BookOpen className="h-5 w-5" />}
+                      title="No students to mark"
+                      description="Enroll students in this batch first to take daily attendance."
+                      action={
+                        <ActionButton
+                          variant="primary"
+                          type="button"
+                          onClick={() => {
+                            setDetailTab("students");
+                            openStudentPicker();
+                          }}
+                          icon={<UserPlus className="h-4 w-4" />}
+                        >
+                          Add Students
+                        </ActionButton>
+                      }
+                    />
+                  ) : (
+                    <div className="divide-y divide-[var(--sa-border)] overflow-hidden rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)]">
+                      {selectedStudents.map((student, index) => {
+                        const status = getAttendanceStatus(student.id);
+                        const isPresent = status === "Present";
+                        const isAbsent = status === "Absent";
+
+                        return (
+                          <div
+                            key={student.id}
+                            className="flex flex-col gap-2.5 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between"
+                          >
+                            <div className="flex min-w-0 items-center gap-3">
+                              <span className="sa-num flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--sa-surface-subtle)] text-[12px] font-semibold text-[var(--sa-text-muted)]">
+                                {index + 1}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="truncate text-[13.5px] font-semibold text-[var(--sa-text)]">
+                                  {studentName(student)}
+                                </div>
+                                <div className="sa-num truncate text-[12px] text-[var(--sa-text-muted)]">
+                                  {student.admissionNo ||
+                                    student.admissionNumber ||
+                                    "No admission no."}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
+                              <button
+                                type="button"
+                                aria-pressed={isPresent}
+                                onClick={() =>
+                                  markAttendance(student, "Present")
+                                }
+                                className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border px-3.5 text-[13px] font-semibold transition-all active:scale-[0.98] sm:min-h-[36px] ${
+                                  isPresent
+                                    ? "border-transparent bg-[var(--sa-success)] text-white"
+                                    : "border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-text-secondary)] hover:bg-[var(--sa-surface-hover)] hover:text-[var(--sa-text)]"
+                                }`}
+                              >
+                                <CheckCircle2 className="h-4 w-4" />
+                                <span>Present</span>
+                              </button>
+                              <button
+                                type="button"
+                                aria-pressed={isAbsent}
+                                onClick={() => markAttendance(student, "Absent")}
+                                className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border px-3.5 text-[13px] font-semibold transition-all active:scale-[0.98] sm:min-h-[36px] ${
+                                  isAbsent
+                                    ? "border-transparent bg-[var(--sa-danger)] text-white"
+                                    : "border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-text-secondary)] hover:bg-[var(--sa-surface-hover)] hover:text-[var(--sa-text)]"
+                                }`}
+                              >
+                                <XCircle className="h-4 w-4" />
+                                <span>Absent</span>
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </AdminTabPanel>
+          </div>
+        )}
+      </AdaptiveSheet>
+    </AdminWorkspace>
   );
 }

@@ -1,28 +1,51 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  CalendarDays,
-  ClipboardList,
-  FileQuestion,
+  AlertCircle,
+  ArrowLeft,
   Award,
-  Plus,
-  Search,
-  Pencil,
-  Trash2,
-  Upload,
-  FileText,
-  Users,
-  TrendingUp,
-  X,
+  CalendarDays,
+  CheckCircle2,
+  ClipboardList,
+  Clock3,
   Download,
+  FileQuestion,
+  FileText,
+  Pencil,
+  Plus,
   RefreshCw,
+  Trash2,
+  TrendingUp,
+  Upload,
+  Users,
+  X,
 } from "lucide-react";
+
 import { createClient } from "@/lib/supabase/client";
 import { getValidSupabaseUser } from "@/lib/supabase/valid-user";
 import { readRecords } from "@/lib/store";
-import styles from "./examination-results.module.css";
+
+import {
+  ActionButton,
+  AdaptiveSheet,
+  AdminTabPanel,
+  AdminWorkspace,
+  EmptyState,
+  FilterBar,
+  KpiStrip,
+  PageToolbar,
+  SegmentedTabs,
+  StatusIndicator,
+  UnderlineTabs,
+  useAdminConfirm,
+  useAdminToast,
+} from "@/components/admin/ui";
+import type { KpiItem, TabOption } from "@/components/admin/ui";
+
+/* =====================================================
+   TYPES & STORAGE CONSTANTS
+===================================================== */
 
 type Student = {
   id: string;
@@ -36,30 +59,6 @@ type Batch = {
   id: string;
   name: string;
 };
-
-// Read batches from the same LocalStorage store used by Admin > Batches & Classrooms.
-// This keeps the Exam dropdown connected to newly-created/edited batches.
-function getLocalExamBatches(): Batch[] {
-  const rows = readRecords("batches");
-  const unique = new Map<string, Batch>();
-
-  rows.forEach((row) => {
-    const status = String(row.status || "Active").trim().toLowerCase();
-    if (["inactive", "archived", "deleted", "suspended"].includes(status)) return;
-
-    const id = String(row.id || "").trim();
-    const name = String(row.batchName || row.name || row.title || "").trim();
-    if (!id || !name) return;
-
-    // Avoid duplicate dropdown entries such as "morning batch" and "Morning Batch".
-    const normalizedName = name.replace(/\s+/g, " ").toLocaleLowerCase();
-    if (!unique.has(normalizedName)) unique.set(normalizedName, { id, name });
-  });
-
-  return Array.from(unique.values()).sort((a, b) =>
-    a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
-  );
-}
 
 type Exam = {
   id: string;
@@ -99,6 +98,7 @@ type Result = {
 };
 
 type Tab = "exams" | "questions" | "results" | "performance";
+type ModeFilter = "All" | "Offline" | "Online";
 
 const KEYS = {
   exams: "study_arena_examinations_v1",
@@ -106,45 +106,42 @@ const KEYS = {
   results: "study_arena_exam_results_v1",
 };
 
+const DB_NAME = "study-arena-exam-files";
+const STORE_NAME = "question-papers";
+
+const INPUT_CLASS =
+  "h-[42px] w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-3 text-[13.5px] text-[var(--sa-text)] placeholder:text-[var(--sa-text-muted)] outline-none transition-all focus:border-[var(--sa-accent)] focus:bg-[var(--sa-surface)] focus:ring-2 focus:ring-[var(--sa-accent-ring)] md:h-[38px]";
+
+const TEXTAREA_CLASS =
+  "w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-3 py-2.5 text-[13.5px] text-[var(--sa-text)] placeholder:text-[var(--sa-text-muted)] outline-none transition-all focus:border-[var(--sa-accent)] focus:bg-[var(--sa-surface)] focus:ring-2 focus:ring-[var(--sa-accent-ring)]";
+
+const LABEL_CLASS =
+  "flex flex-col gap-1.5 text-[12.5px] font-medium text-[var(--sa-text-secondary)]";
+
+/* =====================================================
+   HELPERS (PRESERVED EXACTLY)
+===================================================== */
+
 const makeId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-function readLocal<T,>(key: string): T[] {
+function readLocal<T>(key: string): T[] {
   try {
     const value = localStorage.getItem(key);
-    return value ? JSON.parse(value) : [];
+    return value ? (JSON.parse(value) as T[]) : [];
   } catch {
     return [];
   }
 }
 
-function writeLocal<T,>(key: string, value: T[]) {
+function writeLocal<T>(key: string, value: T[]) {
   localStorage.setItem(key, JSON.stringify(value));
 }
 
 function percentage(marks: number, total: number) {
   return total > 0 ? (marks / total) * 100 : 0;
-}
-
-// SECTION: Match students to a batch using ID first, then the saved batch name.
-function studentBelongsToBatch(student: Student, batch: Batch): boolean {
-  const normalize = (value: unknown) =>
-    String(value ?? "").trim().replace(/\\s+/g, " ").toLocaleLowerCase();
-
-  const studentBatchId = String(student.batchId || "").trim();
-  const selectedBatchId = String(batch.id || "").trim();
-
-  if (studentBatchId && selectedBatchId && studentBatchId === selectedBatchId) {
-    return true;
-  }
-
-  return Boolean(
-    normalize(student.batchName) &&
-    normalize(batch.name) &&
-    normalize(student.batchName) === normalize(batch.name)
-  );
 }
 
 function grade(value: number) {
@@ -157,10 +154,75 @@ function grade(value: number) {
   return "F";
 }
 
-// File storage using IndexedDB.
-// Any file type is accepted.
-const DB_NAME = "study-arena-exam-files";
-const STORE_NAME = "question-papers";
+function formatDate(value?: string): string {
+  if (!value) return "—";
+  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function getExamStatusTone(
+  status?: string
+): "success" | "warning" | "danger" | "info" | "neutral" {
+  if (status === "Completed") return "success";
+  if (status === "Ongoing") return "warning";
+  if (status === "Cancelled") return "danger";
+  if (status === "Scheduled") return "info";
+  return "neutral";
+}
+
+function getLocalExamBatches(): Batch[] {
+  const rows = readRecords("batches");
+  const unique = new Map<string, Batch>();
+
+  rows.forEach((row) => {
+    const status = String(row.status || "Active")
+      .trim()
+      .toLowerCase();
+    if (["inactive", "archived", "deleted", "suspended"].includes(status))
+      return;
+
+    const id = String(row.id || "").trim();
+    const name = String(row.batchName || row.name || row.title || "").trim();
+    if (!id || !name) return;
+
+    const normalizedName = name.replace(/\s+/g, " ").toLocaleLowerCase();
+    if (!unique.has(normalizedName)) unique.set(normalizedName, { id, name });
+  });
+
+  return Array.from(unique.values()).sort((a, b) =>
+    a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
+  );
+}
+
+function studentBelongsToBatch(student: Student, batch: Batch): boolean {
+  const normalize = (value: unknown) =>
+    String(value ?? "")
+      .trim()
+      .replace(/\s+/g, " ")
+      .toLocaleLowerCase();
+
+  const studentBatchId = String(student.batchId || "").trim();
+  const selectedBatchId = String(batch.id || "").trim();
+
+  if (studentBatchId && selectedBatchId && studentBatchId === selectedBatchId) {
+    return true;
+  }
+
+  return Boolean(
+    normalize(student.batchName) &&
+      normalize(batch.name) &&
+      normalize(student.batchName) === normalize(batch.name)
+  );
+}
+
+/* =====================================================
+   INDEXED DB QUESTION PAPER STORAGE
+===================================================== */
 
 function openFileDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -170,7 +232,6 @@ function openFileDB(): Promise<IDBDatabase> {
     }
 
     let request: IDBOpenDBRequest;
-
     try {
       request = window.indexedDB.open(DB_NAME, 2);
     } catch (error) {
@@ -184,7 +245,6 @@ function openFileDB(): Promise<IDBDatabase> {
 
     request.onupgradeneeded = () => {
       const db = request.result;
-
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME);
       }
@@ -221,39 +281,30 @@ async function savePDF(id: string, file: File): Promise<void> {
 
     const finish = (error?: Error) => {
       if (settled) return;
-
       settled = true;
       db.close();
-
       if (error) reject(error);
       else resolve();
     };
 
     try {
       const tx = db.transaction(STORE_NAME, "readwrite");
-      // Store a Blob instead of the File wrapper for consistent browser support.
       const safeBlob = new Blob([file], {
         type: file.type || "application/octet-stream",
       });
       tx.objectStore(STORE_NAME).put(safeBlob, id);
 
       tx.oncomplete = () => finish();
-
-      tx.onerror = () => {
+      tx.onerror = () =>
         finish(
           new Error(
             tx.error?.message || "The browser could not save this file."
           )
         );
-      };
-
-      tx.onabort = () => {
+      tx.onabort = () =>
         finish(
-          new Error(
-            tx.error?.message || "File saving was interrupted."
-          )
+          new Error(tx.error?.message || "File saving was interrupted.")
         );
-      };
     } catch (error) {
       finish(
         error instanceof Error
@@ -273,7 +324,7 @@ async function getPDF(id: string): Promise<Blob | null> {
 
     request.onsuccess = () => {
       db.close();
-      resolve(request.result || null);
+      resolve((request.result as Blob) || null);
     };
 
     request.onerror = () => {
@@ -302,7 +353,14 @@ async function deletePDF(id: string) {
   });
 }
 
+/* =====================================================
+   MAIN MODULE
+===================================================== */
+
 export default function ExaminationResultsModule() {
+  const toast = useAdminToast();
+  const confirm = useAdminConfirm();
+
   const [tab, setTab] = useState<Tab>("exams");
 
   const [exams, setExams] = useState<Exam[]>([]);
@@ -312,20 +370,29 @@ export default function ExaminationResultsModule() {
   const [batches, setBatches] = useState<Batch[]>([]);
 
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [modeFilter, setModeFilter] = useState<ModeFilter>("All");
+  const [resultExamFilter, setResultExamFilter] = useState("All");
 
   const [examModal, setExamModal] = useState(false);
   const [editingExam, setEditingExam] = useState<Exam | null>(null);
-  const [selectedExam, setSelectedExam] = useState<Exam | null>(null);
-  const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null);
-  const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
+  const [examFormError, setExamFormError] = useState("");
 
   const [paperModal, setPaperModal] = useState(false);
+  const [paperTargetExam, setPaperTargetExam] = useState<Exam | null>(null);
   const [paperSaving, setPaperSaving] = useState(false);
   const [paperDragActive, setPaperDragActive] = useState(false);
+  const [paperFormError, setPaperFormError] = useState("");
+
+  const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null);
+  const [profileStudent, setProfileStudent] = useState<Student | null>(null);
 
   const [resultModal, setResultModal] = useState(false);
+  const [resultTarget, setResultTarget] = useState<{
+    exam: Exam;
+    student: Student;
+  } | null>(null);
+  const [resultFormError, setResultFormError] = useState("");
 
   const [examForm, setExamForm] = useState({
     name: "",
@@ -352,10 +419,13 @@ export default function ExaminationResultsModule() {
     remarks: "",
   });
 
+  /* =====================================================
+     PERSISTENCE
+  ===================================================== */
+
   const persistExams = (next: Exam[]) => {
     setExams(next);
     writeLocal(KEYS.exams, next);
-    // Notify the Student Portal when Admin changes the exam schedule.
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event("studentflow-data"));
     }
@@ -378,20 +448,18 @@ export default function ExaminationResultsModule() {
   };
 
   const loadStudentsAndBatches = useCallback(async () => {
-    setError("");
-
-    // SECTION: Load the same LocalStorage records used by Academic Management.
-    // Batches and admitted students are both stored through readRecords().
     const localBatchList = getLocalExamBatches();
     setBatches(localBatchList);
 
     const normalize = (value: unknown) =>
       String(value ?? "")
         .trim()
-        .replace(/\\s+/g, " ")
+        .replace(/\s+/g, " ")
         .toLocaleLowerCase();
 
-    const batchById = new Map(localBatchList.map((batch) => [String(batch.id), batch]));
+    const batchById = new Map(
+      localBatchList.map((batch) => [String(batch.id), batch])
+    );
     const batchByName = new Map(
       localBatchList.map((batch) => [normalize(batch.name), batch])
     );
@@ -401,52 +469,62 @@ export default function ExaminationResultsModule() {
     const localStudentList: Student[] = localStudentRows
       .filter((student) => {
         const status = normalize(student.status || "active");
-        return !["deleted", "archived", "inactive", "suspended"].includes(status);
+        return !["deleted", "archived", "inactive", "suspended"].includes(
+          status
+        );
       })
-      .map((student: any) => {
+      .map((student) => {
         const rawBatchId = String(
           student.batchId || student.batch_id || student.batchID || ""
         ).trim();
 
+        const batchObj =
+          typeof student.batch === "object" && student.batch !== null
+            ? (student.batch as { name?: unknown })
+            : null;
+
         const rawBatchName = String(
           student.classBatch ||
-          student.batchName ||
-          student.batch_name ||
-          (typeof student.batch === "string" ? student.batch : student.batch?.name) ||
-          student.courseName ||
-          student.course_name ||
-          student.course ||
-          ""
+            student.batchName ||
+            student.batch_name ||
+            (typeof student.batch === "string"
+              ? student.batch
+              : batchObj?.name) ||
+            student.courseName ||
+            student.course_name ||
+            student.course ||
+            ""
         ).trim();
 
-        // Resolve legacy/missing batch IDs from the saved batch name.
         const matchedBatch =
           (rawBatchId ? batchById.get(rawBatchId) : undefined) ||
-          (rawBatchName ? batchByName.get(normalize(rawBatchName)) : undefined);
+          (rawBatchName
+            ? batchByName.get(normalize(rawBatchName))
+            : undefined);
 
-        const firstName = student.firstName || student.first_name || "";
-        const middleName = student.middleName || student.middle_name || "";
-        const lastName = student.lastName || student.last_name || "";
-        const fullName = student.name ||
+        const firstName = String(student.firstName || student.first_name || "");
+        const middleName = String(
+          student.middleName || student.middle_name || ""
+        );
+        const lastName = String(student.lastName || student.last_name || "");
+        const fullName =
+          student.name ||
           [firstName, middleName, lastName].filter(Boolean).join(" ");
 
         return {
           id: String(student.id || student.studentId || student.student_id || ""),
           name: String(fullName || "Unnamed student"),
           admissionNo: String(
-            student.admissionNo ||
-            student.admission_number ||
-            student.admissionNo ||
-            ""
+            student.admissionNo || student.admission_number || ""
           ),
           batchId: String(matchedBatch?.id || rawBatchId),
-          batchName: String(matchedBatch?.name || rawBatchName || "Unassigned"),
+          batchName: String(
+            matchedBatch?.name || rawBatchName || "Unassigned"
+          ),
         };
       })
       .filter((student) => student.id);
 
-    // Local admitted-student records are the source of truth for this project.
-    // Use Supabase only as a fallback when no local student records exist.
     if (localStudentList.length > 0) {
       setStudents(localStudentList);
       return;
@@ -455,10 +533,8 @@ export default function ExaminationResultsModule() {
     try {
       const supabase = createClient();
       const user = await getValidSupabaseUser(supabase);
-
       if (!user) {
         setStudents([]);
-        setError("No locally registered students were found. Please check Academic Management > Students.");
         return;
       }
 
@@ -468,10 +544,9 @@ export default function ExaminationResultsModule() {
         .eq("id", user.id)
         .maybeSingle();
 
-      if (profileError) throw profileError;
-
-      if (!profile?.institute_id) {
-        throw new Error("No local students were found and the account is not linked to an institute.");
+      if (profileError || !profile?.institute_id) {
+        setStudents([]);
+        return;
       }
 
       const { data: studentRows, error: studentError } = await supabase
@@ -479,30 +554,32 @@ export default function ExaminationResultsModule() {
         .select("id,first_name,middle_name,last_name,admission_number,batch_id")
         .eq("institute_id", profile.institute_id);
 
-      if (studentError) throw studentError;
+      if (studentError) {
+        setStudents([]);
+        return;
+      }
 
-      const fallbackStudents: Student[] = (studentRows || []).map((student: any) => {
-        const batchId = String(student.batch_id || "");
+      const fallbackStudents: Student[] = (studentRows || []).map((row) => {
+        const record = row as Record<string, unknown>;
+        const batchId = String(record.batch_id || "");
         return {
-          id: String(student.id),
-          name: [student.first_name, student.middle_name, student.last_name]
-            .filter(Boolean)
-            .join(" ") || "Unnamed student",
-          admissionNo: String(student.admission_number || ""),
+          id: String(record.id),
+          name:
+            [record.first_name, record.middle_name, record.last_name]
+              .filter(Boolean)
+              .join(" ") || "Unnamed student",
+          admissionNo: String(record.admission_number || ""),
           batchId,
           batchName: batchById.get(batchId)?.name || "Unassigned",
         };
       });
 
       setStudents(fallbackStudents);
-      if (fallbackStudents.length === 0) {
-        setError("No students found. Add/admit students in Academic Management first.");
-      }
-    } catch (err: any) {
+    } catch {
       setStudents([]);
-      setError(err?.message || "Unable to load students.");
     }
   }, []);
+
   const loadLocalData = useCallback(() => {
     setExams(readLocal<Exam>(KEYS.exams));
     setPapers(readLocal<QuestionPaper>(KEYS.questions));
@@ -517,21 +594,23 @@ export default function ExaminationResultsModule() {
   }, [loadLocalData, loadStudentsAndBatches]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
-  // Live-sync the Exam batch dropdown whenever Batches & Classrooms saves a batch.
   useEffect(() => {
     const syncBatches = () => {
       const nextBatches = getLocalExamBatches();
       setBatches(nextBatches);
       setExamForm((current) => ({
         ...current,
-        batchId: current.batchId && nextBatches.some((batch) => batch.id === current.batchId)
-          ? current.batchId
-          : current.batchId && !nextBatches.some((batch) => batch.id === current.batchId)
-            ? ""
-            : current.batchId,
+        batchId:
+          current.batchId &&
+          nextBatches.some((batch) => batch.id === current.batchId)
+            ? current.batchId
+            : current.batchId &&
+                !nextBatches.some((batch) => batch.id === current.batchId)
+              ? ""
+              : current.batchId,
       }));
     };
 
@@ -543,21 +622,185 @@ export default function ExaminationResultsModule() {
     };
   }, []);
 
+  /* =====================================================
+     DERIVED DATA & KPIs
+  ===================================================== */
+
+  const overallAverage = useMemo(() => {
+    if (results.length === 0) return 0;
+    const sum = results.reduce(
+      (acc, r) => acc + percentage(r.marks, r.totalMarks),
+      0
+    );
+    return sum / results.length;
+  }, [results]);
+
+  const kpiItems: KpiItem[] = useMemo(() => {
+    const scheduled = exams.filter((e) => e.status === "Scheduled").length;
+    return [
+      {
+        id: "exams",
+        label: "Total exams",
+        value: exams.length,
+        hint: `${scheduled} scheduled`,
+        icon: <ClipboardList className="h-4 w-4" />,
+        tone: "default",
+      },
+      {
+        id: "papers",
+        label: "Question papers",
+        value: papers.length,
+        hint: "Attached exam files",
+        icon: <FileQuestion className="h-4 w-4" />,
+        tone: "accent",
+      },
+      {
+        id: "results",
+        label: "Results entered",
+        value: results.length,
+        hint:
+          results.length > 0
+            ? `${overallAverage.toFixed(1)}% overall average`
+            : "No scores recorded yet",
+        icon: <Award className="h-4 w-4" />,
+        tone: "success",
+      },
+      {
+        id: "students",
+        label: "Students",
+        value: students.length,
+        hint: `Across ${batches.length} active batch${batches.length === 1 ? "" : "es"}`,
+        icon: <Users className="h-4 w-4" />,
+        tone: "default",
+      },
+    ];
+  }, [exams, papers.length, results.length, overallAverage, students.length, batches.length]);
+
+  const sectionTabs: TabOption<Tab>[] = useMemo(
+    () => [
+      {
+        id: "exams",
+        label: "Exams",
+        count: exams.length,
+        icon: <ClipboardList className="h-4 w-4" />,
+      },
+      {
+        id: "questions",
+        label: "Question Papers",
+        count: papers.length,
+        icon: <FileQuestion className="h-4 w-4" />,
+      },
+      {
+        id: "results",
+        label: "Results",
+        count: results.length,
+        icon: <Award className="h-4 w-4" />,
+      },
+      {
+        id: "performance",
+        label: "Performance",
+        count: students.length,
+        icon: <TrendingUp className="h-4 w-4" />,
+      },
+    ],
+    [exams.length, papers.length, results.length, students.length]
+  );
+
+  const modeTabs: TabOption<ModeFilter>[] = useMemo(
+    () => [
+      { id: "All", label: "All", count: exams.length },
+      {
+        id: "Offline",
+        label: "Offline",
+        count: exams.filter((e) => e.mode === "Offline").length,
+      },
+      {
+        id: "Online",
+        label: "Online",
+        count: exams.filter((e) => e.mode === "Online").length,
+      },
+    ],
+    [exams]
+  );
+
   const filteredExams = useMemo(() => {
     const query = search.toLowerCase().trim();
+    return exams.filter((exam) => {
+      const matchesMode = modeFilter === "All" || exam.mode === modeFilter;
+      const matchesQuery =
+        !query ||
+        [exam.name, exam.subject, exam.batchName, exam.mode, exam.status].some(
+          (value) => value.toLowerCase().includes(query)
+        );
+      return matchesMode && matchesQuery;
+    });
+  }, [exams, search, modeFilter]);
 
-    return exams.filter((exam) =>
-      [exam.name, exam.subject, exam.batchName, exam.mode].some(
-        (value) => value.toLowerCase().includes(query)
+  const filteredQuestionExams = useMemo(() => {
+    const query = search.toLowerCase().trim();
+    if (!query) return exams;
+    return exams.filter((exam) => {
+      const examPapers = papers.filter((p) => p.examId === exam.id);
+      return (
+        [exam.name, exam.subject, exam.batchName].some((v) =>
+          v.toLowerCase().includes(query)
+        ) ||
+        examPapers.some((p) =>
+          [p.title, p.fileName].some((v) => v.toLowerCase().includes(query))
+        )
+      );
+    });
+  }, [exams, papers, search]);
+
+  const batchResultRows = useMemo(() => {
+    if (!selectedBatch) return [];
+    const query = search.toLowerCase().trim();
+    const batchStudents = students.filter((s) =>
+      studentBelongsToBatch(s, selectedBatch)
+    );
+    const batchExams = exams.filter(
+      (e) =>
+        e.batchId === selectedBatch.id &&
+        (resultExamFilter === "All" || e.id === resultExamFilter)
+    );
+
+    const rows: { student: Student; exam: Exam; result?: Result }[] = [];
+    batchStudents.forEach((student) => {
+      batchExams.forEach((exam) => {
+        if (
+          query &&
+          ![student.name, student.admissionNo, exam.name, exam.subject].some(
+            (v) => v.toLowerCase().includes(query)
+          )
+        ) {
+          return;
+        }
+        const result = results.find(
+          (r) => r.examId === exam.id && r.studentId === student.id
+        );
+        rows.push({ student, exam, result });
+      });
+    });
+    return rows;
+  }, [selectedBatch, students, exams, results, search, resultExamFilter]);
+
+  const filteredPerformanceStudents = useMemo(() => {
+    const query = search.toLowerCase().trim();
+    if (!query) return students;
+    return students.filter((s) =>
+      [s.name, s.admissionNo, s.batchName].some((v) =>
+        v.toLowerCase().includes(query)
       )
     );
-  }, [exams, search]);
+  }, [students, search]);
 
-  const totalStudents = students.length;
+  /* =====================================================
+     HANDLERS
+  ===================================================== */
 
   function openNewExam() {
     setEditingExam(null);
-
+    setExamFormError("");
     setExamForm({
       name: "",
       mode: "Offline",
@@ -569,13 +812,12 @@ export default function ExaminationResultsModule() {
       duration: "60",
       status: "Scheduled",
     });
-
     setExamModal(true);
   }
 
   function openEditExam(exam: Exam) {
     setEditingExam(exam);
-
+    setExamFormError("");
     setExamForm({
       name: exam.name,
       mode: exam.mode,
@@ -587,27 +829,22 @@ export default function ExaminationResultsModule() {
       duration: String(exam.duration),
       status: exam.status,
     });
-
     setExamModal(true);
   }
 
   function saveExam(e: React.FormEvent) {
     e.preventDefault();
-
-    const batch = batches.find(
-      (b) => b.id === examForm.batchId
-    );
-
+    const batch = batches.find((b) => b.id === examForm.batchId);
     const total = Number(examForm.totalMarks);
     const passing = Number(examForm.passingMarks);
 
     if (!examForm.name.trim() || !examForm.subject.trim() || !batch) {
-      alert("Exam name, subject and batch are required.");
+      setExamFormError("Exam name, subject, and batch are required.");
       return;
     }
 
     if (total <= 0 || passing < 0 || passing > total) {
-      alert("Please enter valid total and passing marks.");
+      setExamFormError("Please enter valid total and passing marks.");
       return;
     }
 
@@ -632,72 +869,71 @@ export default function ExaminationResultsModule() {
 
     persistExams(next);
     setExamModal(false);
+    toast.success(
+      editingExam ? "Examination updated" : "Examination created",
+      `"${record.name}" saved for ${record.batchName}.`
+    );
   }
 
   async function deleteExam(exam: Exam) {
-    if (
-      !confirm(
-        `Delete "${exam.name}" and its linked questions/results?`
-      )
-    ) {
-      return;
-    }
+    const confirmed = await confirm({
+      title: `Delete "${exam.name}"?`,
+      description:
+        "This examination along with its linked question papers and entered results will be permanently removed.",
+      confirmLabel: "Delete Exam",
+      cancelLabel: "Cancel",
+      tone: "danger",
+    });
 
-    const linkedPapers = papers.filter(
-      (p) => p.examId === exam.id
-    );
+    if (!confirmed) return;
 
+    const linkedPapers = papers.filter((p) => p.examId === exam.id);
     for (const paper of linkedPapers) {
       await deletePDF(paper.id).catch(() => undefined);
     }
 
-    persistPapers(
-      papers.filter((p) => p.examId !== exam.id)
-    );
+    persistPapers(papers.filter((p) => p.examId !== exam.id));
+    persistResults(results.filter((r) => r.examId !== exam.id));
+    persistExams(exams.filter((e) => e.id !== exam.id));
 
-    persistResults(
-      results.filter((r) => r.examId !== exam.id)
-    );
-
-    persistExams(
-      exams.filter((e) => e.id !== exam.id)
-    );
-
-    if (selectedExam?.id === exam.id) {
-      setSelectedExam(null);
+    if (paperTargetExam?.id === exam.id) {
+      setPaperTargetExam(null);
     }
+    toast.success("Examination deleted", `"${exam.name}" was removed.`);
   }
 
-  // Accept any filename and file type.
+  function openPaperUpload(exam: Exam) {
+    setPaperTargetExam(exam);
+    setPaperForm({ title: "", file: null });
+    setPaperFormError("");
+    setPaperDragActive(false);
+    setPaperModal(true);
+  }
+
   function selectQuestionPaperFile(file?: File) {
     if (!file) return;
-
-    setPaperForm((current) => ({
-      ...current,
-      file,
-    }));
+    setPaperFormError("");
+    setPaperForm((current) => ({ ...current, file }));
   }
 
-  // Save selected file directly to IndexedDB.
   async function addPaper(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-
     if (paperSaving) return;
 
-    const exam = selectedExam;
+    const exam = paperTargetExam;
     const file = paperForm.file;
     const title = paperForm.title.trim();
 
     if (!exam || !title || !file) {
-      alert("Please enter a paper title and select a file.");
+      setPaperFormError("Please enter a paper title and select a file.");
       return;
     }
 
     setPaperSaving(true);
+    setPaperFormError("");
 
     try {
       const id = makeId();
-
       await savePDF(id, file);
 
       const record: QuestionPaper = {
@@ -714,7 +950,6 @@ export default function ExaminationResultsModule() {
         writeLocal(KEYS.questions, nextPapers);
       } catch (storageError) {
         await deletePDF(id).catch(() => undefined);
-
         throw new Error(
           storageError instanceof Error
             ? storageError.message
@@ -727,16 +962,14 @@ export default function ExaminationResultsModule() {
       setPaperForm({ title: "", file: null });
       setPaperModal(false);
       setPaperDragActive(false);
-
-      alert("File uploaded successfully.");
+      toast.success("Question paper uploaded", `"${title}" attached to ${exam.name}.`);
     } catch (error) {
-      console.error("File upload failed:", error);
-
-      alert(
+      const msg =
         error instanceof Error
-          ? `Unable to upload file: ${error.message}`
-          : "Unable to upload file."
-      );
+          ? error.message
+          : "Unable to upload file.";
+      setPaperFormError(msg);
+      toast.error("Upload failed", msg);
     } finally {
       setPaperSaving(false);
     }
@@ -745,54 +978,53 @@ export default function ExaminationResultsModule() {
   async function downloadPaper(paper: QuestionPaper) {
     try {
       const file = await getPDF(paper.id);
-
       if (!file) {
-        alert("File not found in this browser storage.");
+        toast.warning(
+          "File unavailable",
+          "This file was not found in browser storage."
+        );
         return;
       }
 
       const url = URL.createObjectURL(file);
       const anchor = document.createElement("a");
-
       anchor.href = url;
       anchor.download = paper.fileName;
-
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-
-      window.setTimeout(() => {
-        URL.revokeObjectURL(url);
-      }, 1000);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
-      alert(
-        error instanceof Error
-          ? error.message
-          : "Unable to download file."
+      toast.error(
+        "Download failed",
+        error instanceof Error ? error.message : "Unable to download file."
       );
     }
   }
 
   async function removePaper(paper: QuestionPaper) {
-    if (!confirm("Delete this file?")) return;
+    const confirmed = await confirm({
+      title: `Delete "${paper.title}"?`,
+      description: "This attached question paper file will be permanently removed.",
+      confirmLabel: "Delete File",
+      cancelLabel: "Cancel",
+      tone: "danger",
+    });
+
+    if (!confirmed) return;
 
     await deletePDF(paper.id).catch(() => undefined);
-
-    persistPapers(
-      papers.filter((p) => p.id !== paper.id)
-    );
+    persistPapers(papers.filter((p) => p.id !== paper.id));
+    toast.success("File deleted", `"${paper.title}" was removed.`);
   }
 
   function openResult(exam: Exam, student: Student) {
     const existing = results.find(
-      (r) =>
-        r.examId === exam.id &&
-        r.studentId === student.id
+      (r) => r.examId === exam.id && r.studentId === student.id
     );
 
-    setSelectedExam(exam);
-    setSelectedStudent(student);
-
+    setResultTarget({ exam, student });
+    setResultFormError("");
     setResultForm({
       examId: exam.id,
       studentId: student.id,
@@ -800,30 +1032,22 @@ export default function ExaminationResultsModule() {
       marks: existing ? String(existing.marks) : "",
       remarks: existing?.remarks || "",
     });
-
     setResultModal(true);
   }
 
   function saveResult(e: React.FormEvent) {
     e.preventDefault();
-
-    const exam = exams.find(
-      (x) => x.id === resultForm.examId
-    );
-
-    const student = students.find(
-      (x) => x.id === resultForm.studentId
-    );
-
+    const exam = exams.find((x) => x.id === resultForm.examId);
+    const student = students.find((x) => x.id === resultForm.studentId);
     const marks = Number(resultForm.marks);
 
     if (!exam || !student || resultForm.marks === "") {
-      alert("Select an exam and student, then enter marks.");
+      setResultFormError("Select an exam and student, then enter marks.");
       return;
     }
 
     if (marks < 0 || marks > exam.totalMarks) {
-      alert(`Marks must be between 0 and ${exam.totalMarks}.`);
+      setResultFormError(`Marks must be between 0 and ${exam.totalMarks}.`);
       return;
     }
 
@@ -841,19 +1065,16 @@ export default function ExaminationResultsModule() {
       remarks: resultForm.remarks.trim(),
     };
 
-    const existing = results.findIndex(
-      (r) =>
-        r.examId === exam.id &&
-        r.studentId === student.id
+    const existingIndex = results.findIndex(
+      (r) => r.examId === exam.id && r.studentId === student.id
     );
 
     const next = [...results];
-
-    if (existing >= 0) {
-      next[existing] = {
-        ...next[existing],
+    if (existingIndex >= 0) {
+      next[existingIndex] = {
+        ...next[existingIndex],
         ...record,
-        id: next[existing].id,
+        id: next[existingIndex].id,
       };
     } else {
       next.unshift(record);
@@ -861,1263 +1082,1731 @@ export default function ExaminationResultsModule() {
 
     persistResults(next);
     setResultModal(false);
-  }
-
-  const studentResults = selectedStudent
-    ? results.filter(
-        (r) => r.studentId === selectedStudent.id
-      )
-    : [];
-
-  const stats = {
-    exams: exams.length,
-    questions: papers.length,
-    results: results.length,
-    students: totalStudents,
-  };
-
-  if (loading) {
-    return (
-      <div className={styles.loading}>
-        Loading Examination & Results...
-      </div>
+    toast.success(
+      "Result saved",
+      `${student.name}: ${marks}/${exam.totalMarks} (${percentage(
+        marks,
+        exam.totalMarks
+      ).toFixed(1)}%).`
     );
   }
 
+  // Live auto-calculated preview for Result Entry Sheet
+  const liveMarksPreview = useMemo(() => {
+    if (!resultTarget || resultForm.marks === "") return null;
+    const numeric = Number(resultForm.marks);
+    if (!Number.isFinite(numeric)) return null;
+    const pct = percentage(numeric, resultTarget.exam.totalMarks);
+    const isPassed = numeric >= resultTarget.exam.passingMarks;
+    return { pct, letter: grade(pct), isPassed };
+  }, [resultTarget, resultForm.marks]);
+
+  const batchExamsForSelected = useMemo(
+    () =>
+      selectedBatch
+        ? exams.filter((e) => e.batchId === selectedBatch.id)
+        : [],
+    [selectedBatch, exams]
+  );
+
   return (
-    <div className={styles.page}>
-      <header className={styles.hero}>
-        <div>
-          <span className={styles.eyebrow}>
-            STUDY ARENA / ACADEMICS
-          </span>
-
-          <h1>
-            Examination <span>& Results</span>
-          </h1>
-
-          <p>
-            Conduct examinations, manage question papers and record student performance.
-          </p>
-        </div>
-
-        <button className={styles.refresh} onClick={load}>
-          <RefreshCw size={16} /> Refresh
-        </button>
-      </header>
-
-      {error && (
-        <div className={styles.error}>
-          {error}
-        </div>
-      )}
-
-      <section className={styles.stats}>
-        <article>
-          <ClipboardList />
-          <span>Total Exams</span>
-          <strong>{stats.exams}</strong>
-        </article>
-
-        <article>
-          <FileQuestion />
-          <span>Question Papers</span>
-          <strong>{stats.questions}</strong>
-        </article>
-
-        <article>
-          <Award />
-          <span>Results Entered</span>
-          <strong>{stats.results}</strong>
-        </article>
-
-        <article>
-          <Users />
-          <span>Students</span>
-          <strong>{stats.students}</strong>
-        </article>
-      </section>
-
-      <nav
-        className={styles.tabs}
-        role="tablist"
-        aria-label="Examination sections"
-      >
-        <button
-          className={tab === "exams" ? styles.active : ""}
-          onClick={() => setTab("exams")}
-          role="tab"
-          aria-selected={tab === "exams"}
-        >
-          <ClipboardList size={17} /> Conduct Exam
-        </button>
-
-        <button
-          className={tab === "questions" ? styles.active : ""}
-          onClick={() => setTab("questions")}
-          role="tab"
-          aria-selected={tab === "questions"}
-        >
-          <FileQuestion size={17} /> Question Bank
-        </button>
-
-        <button
-          className={tab === "results" ? styles.active : ""}
-          onClick={() => {
-            setSelectedBatch(null);
-            setTab("results");
-          }}
-          role="tab"
-          aria-selected={tab === "results"}
-        >
-          <Award size={17} /> Results
-        </button>
-
-        <button
-          className={tab === "performance" ? styles.active : ""}
-          onClick={() => setTab("performance")}
-          role="tab"
-          aria-selected={tab === "performance"}
-        >
-          <TrendingUp size={17} /> Performance
-        </button>
-      </nav>
-
-      {/* CONDUCT EXAM */}
-      {tab === "exams" && (
-        <section className={styles.panel}>
-          <div className={styles.panelHead}>
-            <div>
-              <h2>Examination Schedule</h2>
-              <p>
-                Create and manage online or offline examinations.
-              </p>
-            </div>
-
-            <button
-              className={styles.primary}
-              onClick={openNewExam}
+    <AdminWorkspace>
+      <PageToolbar
+        title="Examination & Results"
+        subtitle="Schedule exams, attach question papers, record student marks, and track performance."
+        actions={
+          <>
+            <ActionButton
+              variant="secondary"
+              type="button"
+              onClick={() => void load()}
+              disabled={loading}
+              icon={
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+                />
+              }
             >
-              <Plus size={16} /> Create Exam
-            </button>
-          </div>
+              Refresh
+            </ActionButton>
+            <ActionButton
+              variant="primary"
+              type="button"
+              onClick={openNewExam}
+              icon={<Plus className="h-4 w-4" />}
+            >
+              Create Exam
+            </ActionButton>
+          </>
+        }
+      />
 
-          <div className={styles.toolbar}>
-            <div className={styles.search}>
-              <Search size={16} />
+      <KpiStrip items={kpiItems} columns={4} />
 
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search exams..."
-              />
-            </div>
-          </div>
+      <UnderlineTabs
+        tabs={sectionTabs}
+        active={tab}
+        onChange={(next) => {
+          setTab(next);
+          setSearch("");
+          if (next === "results") {
+            setSelectedBatch(null);
+            setResultExamFilter("All");
+          }
+        }}
+        layoutId="sa-exam-section-tab"
+      />
 
-          {filteredExams.length === 0 ? (
-            <div className={styles.empty}>
-              <ClipboardList size={34} />
-              <h3>No examinations yet</h3>
-              <p>
-                Create your first examination to get started.
-              </p>
-            </div>
-          ) : (
-            <div className={styles.examGrid}>
-              {filteredExams.map((exam) => (
-                <article
-                  className={styles.examCard}
-                  key={exam.id}
+      <div className="flex flex-1 flex-col bg-[var(--sa-surface)]">
+        <AdminTabPanel tabKey={tab}>
+          {loading ? (
+            <div className="divide-y divide-[var(--sa-border)]">
+              {Array.from({ length: 5 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center justify-between gap-4 px-4 py-3.5 md:px-5"
                 >
-                  <div className={styles.cardTop}>
-                    <span className={styles.mode}>
-                      {exam.mode}
-                    </span>
-
-                    <span className={styles.status}>
-                      {exam.status}
-                    </span>
+                  <div className="space-y-2">
+                    <div className="sa-skeleton h-3.5 w-44 rounded" />
+                    <div className="sa-skeleton h-3 w-28 rounded" />
                   </div>
-
-                  <h3>{exam.name}</h3>
-
-                  <p>
-                    {exam.subject} · {exam.batchName}
-                  </p>
-
-                  <div className={styles.meta}>
-                    <span>
-                      <CalendarDays size={14} />
-                      {exam.examDate}
-                    </span>
-
-                    <span>{exam.totalMarks} marks</span>
-                    <span>{exam.duration} min</span>
-                  </div>
-
-                  <div className={styles.cardActions}>
-                    <button
-                      onClick={() => {
-                        setSelectedExam(exam);
-                        setTab("questions");
-                      }}
-                    >
-                      <FileQuestion size={15} /> Questions
-                    </button>
-
-                    <button
-                      onClick={() => {
-                        setSelectedExam(exam);
-                        setSelectedBatch(
-                          batches.find(
-                            (b) => b.id === exam.batchId
-                          ) || null
-                        );
-                        setTab("results");
-                      }}
-                    >
-                      <Award size={15} /> Results
-                    </button>
-
-                    <button
-                      onClick={() => openEditExam(exam)}
-                      aria-label="Edit exam"
-                    >
-                      <Pencil size={15} />
-                    </button>
-
-                    <button
-                      className={styles.dangerButton}
-                      onClick={() => deleteExam(exam)}
-                      aria-label="Delete exam"
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
-                </article>
+                  <div className="sa-skeleton h-8 w-24 rounded-lg" />
+                </div>
               ))}
             </div>
-          )}
-        </section>
-      )}
-
-      {/* QUESTION BANK */}
-      {tab === "questions" && (
-        <section className={styles.panel}>
-          <div className={styles.panelHead}>
-            <div>
-              <h2>Question Bank</h2>
-              <p>
-                Select an examination and attach any file.
-              </p>
-            </div>
-          </div>
-
-          <div className={styles.examGrid}>
-            {exams.map((exam) => (
-              <article
-                className={styles.examCard}
-                key={exam.id}
-              >
-                <span className={styles.mode}>
-                  {exam.mode}
-                </span>
-
-                <h3>{exam.name}</h3>
-
-                <p>
-                  {exam.subject} · {exam.batchName}
-                </p>
-
-                <div className={styles.paperList}>
-                  {papers
-                    .filter((p) => p.examId === exam.id)
-                    .map((paper) => (
-                      <div
-                        className={styles.paper}
-                        key={paper.id}
-                      >
-                        <FileText size={17} />
-
-                        <span>
-                          {paper.title}
-                          <small>{paper.fileName}</small>
-                        </span>
-
-                        <button
-                          onClick={() => downloadPaper(paper)}
-                          title="Download"
-                        >
-                          <Download size={15} />
-                        </button>
-
-                        <button
-                          onClick={() => removePaper(paper)}
-                          title="Delete"
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    ))}
-
-                  {papers.every(
-                    (p) => p.examId !== exam.id
-                  ) && (
-                    <p className={styles.muted}>
-                      No file attached.
-                    </p>
-                  )}
-                </div>
-
-                <button
-                  className={styles.primary}
-                  onClick={() => {
-                    setSelectedExam(exam);
-                    setPaperForm({
-                      title: "",
-                      file: null,
-                    });
-                    setPaperModal(true);
-                  }}
-                >
-                  <Upload size={15} /> Add Question Paper
-                </button>
-              </article>
-            ))}
-          </div>
-
-          {exams.length === 0 && (
-            <div className={styles.empty}>
-              Create an examination first. It will appear here as a card.
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* RESULTS */}
-      {tab === "results" && (
-        <section className={styles.panel}>
-          <div className={styles.panelHead}>
-            <div>
-              <h2>
-                {selectedBatch
-                  ? `${selectedBatch.name} — Students`
-                  : "Batch-wise Results"}
-              </h2>
-
-              <p>
-                {selectedBatch
-                  ? "Select a student to enter or update marks."
-                  : "Choose a batch to manage student results."}
-              </p>
-            </div>
-
-            {selectedBatch && (
-              <button
-                className={styles.secondary}
-                onClick={() => setSelectedBatch(null)}
-              >
-                All Batches
-              </button>
-            )}
-          </div>
-
-          {!selectedBatch ? (
-            <div className={styles.examGrid}>
-              {batches.map((batch) => {
-                const count = students.filter(
-                  (s) => studentBelongsToBatch(s, batch)
-                ).length;
-
-                const resultCount = results.filter(
-                  (r) => r.batchId === batch.id
-                ).length;
-
-                return (
-                  <article
-                    className={styles.batchCard}
-                    key={batch.id}
-                  >
-                    <Users size={25} />
-
-                    <h3>{batch.name}</h3>
-
-                    <p>
-                      {count} students · {resultCount} result records
-                    </p>
-
-                    <button
-                      className={styles.primary}
-                      onClick={() => setSelectedBatch(batch)}
-                    >
-                      View Details
-                    </button>
-                  </article>
-                );
-              })}
-            </div>
           ) : (
-            <div className={styles.tableWrap}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Student</th>
-                    <th>Admission No.</th>
-                    <th>Exam</th>
-                    <th>Result Date</th>
-                    <th>Marks</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {students
-                    .filter(
-                      (s) => studentBelongsToBatch(s, selectedBatch)
-                    )
-                    .map((student) =>
-                      exams
-                        .filter(
-                          (e) => e.batchId === selectedBatch.id
-                        )
-                        .map((exam) => {
-                          const result = results.find(
-                            (r) =>
-                              r.examId === exam.id &&
-                              r.studentId === student.id
-                          );
-
-                          return (
-                            <tr key={`${student.id}-${exam.id}`}>
-                              <td>{student.name}</td>
-
-                              <td>
-                                {student.admissionNo || "—"}
-                              </td>
-
-                              <td>{exam.name}</td>
-
-                              <td>{result?.date || "—"}</td>
-
-                              <td>
-                                {result
-                                  ? `${result.marks}/${result.totalMarks}`
-                                  : "Not entered"}
-                              </td>
-
-                              <td>
-                                <button
-                                  className={styles.tableAction}
-                                  onClick={() =>
-                                    openResult(exam, student)
-                                  }
-                                >
-                                  {result
-                                    ? "Edit Marks"
-                                    : "Enter Marks"}
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })
-                    )}
-                </tbody>
-              </table>
-
-              {students.filter(
-                (s) => studentBelongsToBatch(s, selectedBatch)
-              ).length === 0 && (
-                <p className={styles.empty}>
-                  No students are assigned to this batch.
-                </p>
-              )}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* PERFORMANCE */}
-      {tab === "performance" && (
-        <section className={styles.panel}>
-          <div className={styles.panelHead}>
-            <div>
-              <h2>Student Performance</h2>
-              <p>
-                Performance is calculated from the same saved result records.
-              </p>
-            </div>
-          </div>
-
-          <div className={styles.tableWrap}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Student</th>
-                  <th>Batch</th>
-                  <th>Exams</th>
-                  <th>Average</th>
-                  <th>Grade</th>
-                  <th>History</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {students.map((student) => {
-                  const records = results.filter(
-                    (r) => r.studentId === student.id
-                  );
-
-                  const average = records.length
-                    ? records.reduce(
-                        (sum, r) =>
-                          sum + percentage(r.marks, r.totalMarks),
-                        0
-                      ) / records.length
-                    : 0;
-
-                  return (
-                    <tr key={student.id}>
-                      <td>{student.name}</td>
-                      <td>{student.batchName}</td>
-                      <td>{records.length}</td>
-
-                      <td>
-                        {records.length
-                          ? `${average.toFixed(1)}%`
-                          : "—"}
-                      </td>
-
-                      <td>
-                        {records.length
-                          ? grade(average)
-                          : "—"}
-                      </td>
-
-                      <td>
-                        <button
-                          className={styles.tableAction}
-                          onClick={() => setSelectedStudent(student)}
-                        >
-                          View Profile
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-      {/* STUDENT PROFILE POPUP */}
-      {selectedStudent && (
-        <div
-          className={styles.overlay}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setSelectedStudent(null);
-            }
-          }}
-        >
-          <div
-            className={styles.modal}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="student-profile-title"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className={styles.modalHead}>
-              <div>
-                <span className={styles.eyebrow}>
-                  STUDENT PERFORMANCE PROFILE
-                </span>
-
-                <h2 id="student-profile-title">
-                  {selectedStudent.name}
-                </h2>
-
-                <p>
-                  {selectedStudent.admissionNo || "No Admission Number"}
-                  {" · "}
-                  {selectedStudent.batchName}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                className={styles.iconButton}
-                onClick={() => setSelectedStudent(null)}
-                aria-label="Close student profile"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {(() => {
-              const records = results.filter(
-                (r) => r.studentId === selectedStudent.id
-              );
-
-              const average = records.length
-                ? records.reduce(
-                    (sum, r) =>
-                      sum + percentage(r.marks, r.totalMarks),
-                    0
-                  ) / records.length
-                : 0;
-
-              const passed = records.filter((r) => {
-                const exam = exams.find(
-                  (e) => e.id === r.examId
-                );
-
-                return exam
-                  ? r.marks >= exam.passingMarks
-                  : false;
-              }).length;
-
-              const failed = records.length - passed;
-
-              return (
+            <>
+              {/* =====================================================
+                  TAB 1: EXAMS SCHEDULE
+              ===================================================== */}
+              {tab === "exams" && (
                 <>
-                  <div className={styles.stats}>
-                    <article>
-                      <ClipboardList />
-                      <span>Total Exams</span>
-                      <strong>{records.length}</strong>
-                    </article>
+                  <FilterBar
+                    search={search}
+                    onSearchChange={setSearch}
+                    searchPlaceholder="Search exams, subject, batch..."
+                    filters={
+                      <SegmentedTabs
+                        options={modeTabs}
+                        value={modeFilter}
+                        onChange={setModeFilter}
+                        layoutId="sa-exam-mode-filter"
+                      />
+                    }
+                    rightSlot={
+                      <span>
+                        <strong className="sa-num font-semibold text-[var(--sa-text)]">
+                          {filteredExams.length}
+                        </strong>{" "}
+                        {filteredExams.length === 1 ? "exam" : "exams"}
+                      </span>
+                    }
+                  />
 
-                    <article>
-                      <TrendingUp />
-                      <span>Average</span>
-                      <strong>
-                        {records.length
-                          ? `${average.toFixed(1)}%`
-                          : "—"}
-                      </strong>
-                    </article>
-
-                    <article>
-                      <Award />
-                      <span>Overall Grade</span>
-                      <strong>
-                        {records.length ? grade(average) : "—"}
-                      </strong>
-                    </article>
-
-                    <article>
-                      <Users />
-                      <span>Pass / Fail</span>
-                      <strong>
-                        {passed} / {failed}
-                      </strong>
-                    </article>
-                  </div>
-
-                  <div className={styles.profilePanel}>
-                    <div className={styles.panelHead}>
-                      <div>
-                        <h3>Examination History</h3>
-                        <p>
-                          Complete marks and performance records.
-                        </p>
-                      </div>
-                    </div>
-
-                    {records.length > 0 ? (
-                      <div className={styles.tableWrap}>
-                        <table>
+                  {filteredExams.length === 0 ? (
+                    <EmptyState
+                      icon={<ClipboardList className="h-5 w-5" />}
+                      title={
+                        search || modeFilter !== "All"
+                          ? "No matching examinations"
+                          : "No examinations scheduled yet"
+                      }
+                      description={
+                        search || modeFilter !== "All"
+                          ? "Try clearing your search or switching exam mode."
+                          : "Create your first online or offline examination to attach question papers and enter marks."
+                      }
+                      action={
+                        search || modeFilter !== "All" ? (
+                          <ActionButton
+                            variant="secondary"
+                            type="button"
+                            onClick={() => {
+                              setSearch("");
+                              setModeFilter("All");
+                            }}
+                          >
+                            Clear filters
+                          </ActionButton>
+                        ) : (
+                          <ActionButton
+                            variant="primary"
+                            type="button"
+                            onClick={openNewExam}
+                            icon={<Plus className="h-4 w-4" />}
+                          >
+                            Create Exam
+                          </ActionButton>
+                        )
+                      }
+                    />
+                  ) : (
+                    <>
+                      {/* Desktop Table */}
+                      <div className="hidden w-full overflow-x-auto md:block">
+                        <table className="w-full border-collapse text-left">
                           <thead>
-                            <tr>
-                              <th>Examination</th>
-                              <th>Date</th>
-                              <th>Marks</th>
-                              <th>Percentage</th>
-                              <th>Grade</th>
-                              <th>Status</th>
+                            <tr className="border-b border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] text-[11.5px] font-semibold text-[var(--sa-text-muted)]">
+                              <th className="py-2.5 pl-5 pr-3">Examination</th>
+                              <th className="px-3 py-2.5">Subject & batch</th>
+                              <th className="px-3 py-2.5">Date</th>
+                              <th className="px-3 py-2.5 text-right">
+                                Marks (Pass)
+                              </th>
+                              <th className="px-3 py-2.5 text-right">
+                                Duration
+                              </th>
+                              <th className="px-3 py-2.5">Status</th>
+                              <th className="py-2.5 pl-3 pr-5 text-right">
+                                Actions
+                              </th>
                             </tr>
                           </thead>
+                          <tbody className="divide-y divide-[var(--sa-border)]">
+                            {filteredExams.map((exam) => (
+                              <tr
+                                key={exam.id}
+                                className="transition-colors hover:bg-[var(--sa-surface-hover)]"
+                              >
+                                <td className="py-3 pl-5 pr-3">
+                                  <div className="text-[13.5px] font-semibold text-[var(--sa-text)]">
+                                    {exam.name}
+                                  </div>
+                                  <div className="text-[12px] text-[var(--sa-text-muted)]">
+                                    {exam.mode} exam
+                                  </div>
+                                </td>
+                                <td className="px-3 py-3 text-[13px]">
+                                  <div className="font-medium text-[var(--sa-text)]">
+                                    {exam.subject}
+                                  </div>
+                                  <div className="text-[12px] text-[var(--sa-text-muted)]">
+                                    {exam.batchName}
+                                  </div>
+                                </td>
+                                <td className="sa-num px-3 py-3 whitespace-nowrap text-[12.5px] text-[var(--sa-text-secondary)]">
+                                  {formatDate(exam.examDate)}
+                                </td>
+                                <td className="sa-num px-3 py-3 text-right text-[13px] font-medium text-[var(--sa-text)]">
+                                  {exam.totalMarks}{" "}
+                                  <span className="text-[12px] text-[var(--sa-text-muted)]">
+                                    ({exam.passingMarks})
+                                  </span>
+                                </td>
+                                <td className="sa-num px-3 py-3 text-right text-[12.5px] text-[var(--sa-text-secondary)]">
+                                  {exam.duration} min
+                                </td>
+                                <td className="px-3 py-3">
+                                  <StatusIndicator
+                                    label={exam.status}
+                                    tone={getExamStatusTone(exam.status)}
+                                  />
+                                </td>
+                                <td className="py-3 pl-3 pr-5 text-right">
+                                  <div className="inline-flex items-center justify-end gap-1.5">
+                                    <ActionButton
+                                      variant="ghost"
+                                      type="button"
+                                      onClick={() => openPaperUpload(exam)}
+                                      icon={<Upload className="h-3.5 w-3.5" />}
+                                    >
+                                      Paper
+                                    </ActionButton>
+                                    <ActionButton
+                                      variant="secondary"
+                                      type="button"
+                                      onClick={() => {
+                                        const match =
+                                          batches.find(
+                                            (b) => b.id === exam.batchId
+                                          ) || {
+                                            id: exam.batchId,
+                                            name: exam.batchName,
+                                          };
+                                        setSelectedBatch(match);
+                                        setResultExamFilter(exam.id);
+                                        setTab("results");
+                                      }}
+                                      icon={<Award className="h-3.5 w-3.5" />}
+                                    >
+                                      Marks
+                                    </ActionButton>
+                                    <button
+                                      type="button"
+                                      aria-label={`Edit ${exam.name}`}
+                                      onClick={() => openEditExam(exam)}
+                                      className="flex h-8 w-8 items-center justify-center rounded-lg border-0 bg-transparent text-[var(--sa-text-secondary)] transition-colors hover:bg-[var(--sa-surface-subtle)] hover:text-[var(--sa-text)]"
+                                    >
+                                      <Pencil className="h-4 w-4" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      aria-label={`Delete ${exam.name}`}
+                                      onClick={() => void deleteExam(exam)}
+                                      className="flex h-8 w-8 items-center justify-center rounded-lg border-0 bg-transparent text-[var(--sa-text-muted)] transition-colors hover:bg-[var(--sa-danger-soft)] hover:text-[var(--sa-danger)]"
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
 
-                          <tbody>
-                            {records.map((record) => {
-                              const exam = exams.find(
-                                (e) => e.id === record.examId
+                      {/* Mobile Exam Cards */}
+                      <div className="divide-y divide-[var(--sa-border)] md:hidden">
+                        {filteredExams.map((exam) => (
+                          <article
+                            key={exam.id}
+                            className="flex flex-col gap-3 px-4 py-3.5"
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <h3 className="truncate text-[14.5px] font-semibold text-[var(--sa-text)]">
+                                  {exam.name}
+                                </h3>
+                                <div className="mt-0.5 text-[12px] text-[var(--sa-text-muted)]">
+                                  {exam.subject} · {exam.batchName} · {exam.mode}
+                                </div>
+                              </div>
+                              <StatusIndicator
+                                label={exam.status}
+                                tone={getExamStatusTone(exam.status)}
+                              />
+                            </div>
+
+                            <div className="sa-num flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[var(--sa-text-secondary)]">
+                              <span className="inline-flex items-center gap-1">
+                                <CalendarDays className="h-3.5 w-3.5 text-[var(--sa-text-muted)]" />
+                                {formatDate(exam.examDate)}
+                              </span>
+                              <span>
+                                {exam.totalMarks} marks (pass {exam.passingMarks})
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <Clock3 className="h-3.5 w-3.5 text-[var(--sa-text-muted)]" />
+                                {exam.duration} min
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-2 pt-0.5">
+                              <ActionButton
+                                variant="secondary"
+                                type="button"
+                                onClick={() => openPaperUpload(exam)}
+                                icon={<Upload className="h-4 w-4" />}
+                                className="min-h-[44px] flex-1"
+                              >
+                                Paper
+                              </ActionButton>
+                              <ActionButton
+                                variant="primary"
+                                type="button"
+                                onClick={() => {
+                                  const match =
+                                    batches.find(
+                                      (b) => b.id === exam.batchId
+                                    ) || {
+                                      id: exam.batchId,
+                                      name: exam.batchName,
+                                    };
+                                  setSelectedBatch(match);
+                                  setResultExamFilter(exam.id);
+                                  setTab("results");
+                                }}
+                                icon={<Award className="h-4 w-4" />}
+                                className="min-h-[44px] flex-1"
+                              >
+                                Marks
+                              </ActionButton>
+                              <button
+                                type="button"
+                                aria-label="Edit exam"
+                                onClick={() => openEditExam(exam)}
+                                className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-text-secondary)]"
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="Delete exam"
+                                onClick={() => void deleteExam(exam)}
+                                className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-danger)]"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+
+              {/* =====================================================
+                  TAB 2: QUESTION PAPERS
+              ===================================================== */}
+              {tab === "questions" && (
+                <>
+                  <FilterBar
+                    search={search}
+                    onSearchChange={setSearch}
+                    searchPlaceholder="Search exams or question paper files..."
+                    rightSlot={
+                      <span>
+                        <strong className="sa-num font-semibold text-[var(--sa-text)]">
+                          {papers.length}
+                        </strong>{" "}
+                        {papers.length === 1 ? "file" : "files"}
+                      </span>
+                    }
+                  />
+
+                  {filteredQuestionExams.length === 0 ? (
+                    <EmptyState
+                      icon={<FileQuestion className="h-5 w-5" />}
+                      title={
+                        exams.length === 0
+                          ? "Create an examination first"
+                          : "No matching question papers"
+                      }
+                      description={
+                        exams.length === 0
+                          ? "Schedule an examination so you can upload and manage its question papers here."
+                          : "Try adjusting your search query."
+                      }
+                      action={
+                        exams.length === 0 ? (
+                          <ActionButton
+                            variant="primary"
+                            type="button"
+                            onClick={openNewExam}
+                            icon={<Plus className="h-4 w-4" />}
+                          >
+                            Create Exam
+                          </ActionButton>
+                        ) : undefined
+                      }
+                    />
+                  ) : (
+                    <div className="divide-y divide-[var(--sa-border)]">
+                      {filteredQuestionExams.map((exam) => {
+                        const examPapers = papers.filter(
+                          (p) => p.examId === exam.id
+                        );
+
+                        return (
+                          <section
+                            key={exam.id}
+                            className="flex flex-col gap-3 px-4 py-4 md:px-5"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h3 className="text-[14.5px] font-semibold text-[var(--sa-text)]">
+                                    {exam.name}
+                                  </h3>
+                                  <span className="text-[12px] text-[var(--sa-text-muted)]">
+                                    · {exam.subject} · {exam.batchName} ·{" "}
+                                    {exam.mode}
+                                  </span>
+                                </div>
+                                <div className="sa-num mt-0.5 text-[12px] text-[var(--sa-text-muted)]">
+                                  {formatDate(exam.examDate)} ·{" "}
+                                  {examPapers.length} attached file
+                                  {examPapers.length === 1 ? "" : "s"}
+                                </div>
+                              </div>
+
+                              <ActionButton
+                                variant="secondary"
+                                type="button"
+                                onClick={() => openPaperUpload(exam)}
+                                icon={<Upload className="h-3.5 w-3.5" />}
+                              >
+                                Add Question Paper
+                              </ActionButton>
+                            </div>
+
+                            {examPapers.length === 0 ? (
+                              <div className="rounded-lg border border-dashed border-[var(--sa-border)] bg-[var(--sa-surface-subtle)]/50 px-3.5 py-3 text-[12.5px] text-[var(--sa-text-muted)]">
+                                No question paper attached yet.
+                              </div>
+                            ) : (
+                              <div className="divide-y divide-[var(--sa-border)] overflow-hidden rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)]/40">
+                                {examPapers.map((paper) => (
+                                  <div
+                                    key={paper.id}
+                                    className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5"
+                                  >
+                                    <div className="flex min-w-0 items-center gap-2.5">
+                                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-text-secondary)]">
+                                        <FileText className="h-4 w-4" />
+                                      </div>
+                                      <div className="min-w-0">
+                                        <div className="truncate text-[13px] font-semibold text-[var(--sa-text)]">
+                                          {paper.title}
+                                        </div>
+                                        <div className="truncate text-[12px] text-[var(--sa-text-muted)]">
+                                          {paper.fileName} ·{" "}
+                                          <span className="sa-num">
+                                            {formatDate(paper.createdAt)}
+                                          </span>
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    <div className="flex items-center gap-1.5">
+                                      <ActionButton
+                                        variant="secondary"
+                                        type="button"
+                                        onClick={() => void downloadPaper(paper)}
+                                        icon={<Download className="h-3.5 w-3.5" />}
+                                      >
+                                        Download
+                                      </ActionButton>
+                                      <button
+                                        type="button"
+                                        aria-label={`Delete ${paper.title}`}
+                                        onClick={() => void removePaper(paper)}
+                                        className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-text-muted)] transition-colors hover:border-[var(--sa-danger)] hover:bg-[var(--sa-danger-soft)] hover:text-[var(--sa-danger)] md:h-[34px] md:w-[34px]"
+                                      >
+                                        <Trash2 className="h-4 w-4" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </section>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* =====================================================
+                  TAB 3: RESULTS & MARKS ENTRY
+              ===================================================== */}
+              {tab === "results" && (
+                <>
+                  {!selectedBatch ? (
+                    batches.length === 0 ? (
+                      <EmptyState
+                        icon={<Users className="h-5 w-5" />}
+                        title="No active batches found"
+                        description="Create batches in Batches & Classrooms to organize exams and record student marks."
+                      />
+                    ) : (
+                      <>
+                        {/* Desktop Batch Selector Table */}
+                        <div className="hidden w-full overflow-x-auto md:block">
+                          <table className="w-full border-collapse text-left">
+                            <thead>
+                              <tr className="border-b border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] text-[11.5px] font-semibold text-[var(--sa-text-muted)]">
+                                <th className="py-2.5 pl-5 pr-3">Batch</th>
+                                <th className="px-3 py-2.5 text-right">
+                                  Students
+                                </th>
+                                <th className="px-3 py-2.5 text-right">
+                                  Exams
+                                </th>
+                                <th className="px-3 py-2.5 text-right">
+                                  Results entered
+                                </th>
+                                <th className="py-2.5 pl-3 pr-5 text-right">
+                                  Action
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[var(--sa-border)]">
+                              {batches.map((batch) => {
+                                const studentCount = students.filter((s) =>
+                                  studentBelongsToBatch(s, batch)
+                                ).length;
+                                const examCount = exams.filter(
+                                  (e) => e.batchId === batch.id
+                                ).length;
+                                const resultCount = results.filter(
+                                  (r) => r.batchId === batch.id
+                                ).length;
+
+                                return (
+                                  <tr
+                                    key={batch.id}
+                                    onClick={() => {
+                                      setSelectedBatch(batch);
+                                      setResultExamFilter("All");
+                                      setSearch("");
+                                    }}
+                                    className="cursor-pointer transition-colors hover:bg-[var(--sa-surface-hover)]"
+                                  >
+                                    <td className="py-3 pl-5 pr-3 text-[13.5px] font-semibold text-[var(--sa-text)]">
+                                      {batch.name}
+                                    </td>
+                                    <td className="sa-num px-3 py-3 text-right text-[13px] text-[var(--sa-text-secondary)]">
+                                      {studentCount}
+                                    </td>
+                                    <td className="sa-num px-3 py-3 text-right text-[13px] text-[var(--sa-text-secondary)]">
+                                      {examCount}
+                                    </td>
+                                    <td className="sa-num px-3 py-3 text-right text-[13px] font-medium text-[var(--sa-text)]">
+                                      {resultCount}
+                                    </td>
+                                    <td
+                                      className="py-3 pl-3 pr-5 text-right"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <ActionButton
+                                        variant="primary"
+                                        type="button"
+                                        onClick={() => {
+                                          setSelectedBatch(batch);
+                                          setResultExamFilter("All");
+                                          setSearch("");
+                                        }}
+                                      >
+                                        Enter Marks
+                                      </ActionButton>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+
+                        {/* Mobile Batch Cards */}
+                        <div className="divide-y divide-[var(--sa-border)] md:hidden">
+                          {batches.map((batch) => {
+                            const studentCount = students.filter((s) =>
+                              studentBelongsToBatch(s, batch)
+                            ).length;
+                            const resultCount = results.filter(
+                              (r) => r.batchId === batch.id
+                            ).length;
+
+                            return (
+                              <article
+                                key={batch.id}
+                                className="flex items-center justify-between gap-3 px-4 py-3.5"
+                              >
+                                <div className="min-w-0">
+                                  <h3 className="truncate text-[14.5px] font-semibold text-[var(--sa-text)]">
+                                    {batch.name}
+                                  </h3>
+                                  <div className="sa-num mt-0.5 text-[12px] text-[var(--sa-text-muted)]">
+                                    {studentCount} students · {resultCount}{" "}
+                                    results
+                                  </div>
+                                </div>
+                                <ActionButton
+                                  variant="primary"
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedBatch(batch);
+                                    setResultExamFilter("All");
+                                    setSearch("");
+                                  }}
+                                  className="min-h-[44px]"
+                                >
+                                  Open
+                                </ActionButton>
+                              </article>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )
+                  ) : (
+                    <>
+                      <FilterBar
+                        search={search}
+                        onSearchChange={setSearch}
+                        searchPlaceholder={`Search students in ${selectedBatch.name}...`}
+                        filters={
+                          <div className="flex flex-wrap items-center gap-2">
+                            <ActionButton
+                              variant="secondary"
+                              type="button"
+                              onClick={() => {
+                                setSelectedBatch(null);
+                                setResultExamFilter("All");
+                                setSearch("");
+                              }}
+                              icon={<ArrowLeft className="h-3.5 w-3.5" />}
+                            >
+                              All Batches
+                            </ActionButton>
+                            {batchExamsForSelected.length > 0 && (
+                              <select
+                                value={resultExamFilter}
+                                onChange={(e) =>
+                                  setResultExamFilter(e.target.value)
+                                }
+                                aria-label="Filter by exam"
+                                className="h-[40px] rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-3 text-[13px] text-[var(--sa-text)] outline-none focus:border-[var(--sa-accent)] md:h-[34px]"
+                              >
+                                <option value="All">
+                                  All exams ({batchExamsForSelected.length})
+                                </option>
+                                {batchExamsForSelected.map((exam) => (
+                                  <option key={exam.id} value={exam.id}>
+                                    {exam.name}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                          </div>
+                        }
+                        rightSlot={
+                          <span className="font-medium text-[var(--sa-text)]">
+                            {selectedBatch.name}
+                          </span>
+                        }
+                      />
+
+                      {batchResultRows.length === 0 ? (
+                        <EmptyState
+                          icon={<Award className="h-5 w-5" />}
+                          title="No marks entries available"
+                          description={
+                            batchExamsForSelected.length === 0
+                              ? `Create an exam for ${selectedBatch.name} first to begin entering student marks.`
+                              : `No enrolled students match this filter for ${selectedBatch.name}.`
+                          }
+                          action={
+                            batchExamsForSelected.length === 0 ? (
+                              <ActionButton
+                                variant="primary"
+                                type="button"
+                                onClick={openNewExam}
+                                icon={<Plus className="h-4 w-4" />}
+                              >
+                                Create Exam
+                              </ActionButton>
+                            ) : undefined
+                          }
+                        />
+                      ) : (
+                        <>
+                          {/* Desktop Marks Entry Table */}
+                          <div className="hidden w-full overflow-x-auto md:block">
+                            <table className="w-full border-collapse text-left">
+                              <thead>
+                                <tr className="border-b border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] text-[11.5px] font-semibold text-[var(--sa-text-muted)]">
+                                  <th className="py-2.5 pl-5 pr-3">Student</th>
+                                  <th className="px-3 py-2.5">Exam</th>
+                                  <th className="px-3 py-2.5">Result date</th>
+                                  <th className="px-3 py-2.5 text-right">
+                                    Marks
+                                  </th>
+                                  <th className="px-3 py-2.5 text-right">
+                                    Grade
+                                  </th>
+                                  <th className="px-3 py-2.5">Status</th>
+                                  <th className="py-2.5 pl-3 pr-5 text-right">
+                                    Action
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-[var(--sa-border)]">
+                                {batchResultRows.map(
+                                  ({ student, exam, result }) => {
+                                    const pct = result
+                                      ? percentage(
+                                          result.marks,
+                                          result.totalMarks
+                                        )
+                                      : null;
+                                    const passed = result
+                                      ? result.marks >= exam.passingMarks
+                                      : null;
+
+                                    return (
+                                      <tr
+                                        key={`${student.id}-${exam.id}`}
+                                        className="transition-colors hover:bg-[var(--sa-surface-hover)]"
+                                      >
+                                        <td className="py-3 pl-5 pr-3">
+                                          <div className="text-[13.5px] font-semibold text-[var(--sa-text)]">
+                                            {student.name}
+                                          </div>
+                                          <div className="sa-num text-[12px] text-[var(--sa-text-muted)]">
+                                            {student.admissionNo ||
+                                              "No admission no."}
+                                          </div>
+                                        </td>
+                                        <td className="px-3 py-3 text-[13px]">
+                                          <div className="font-medium text-[var(--sa-text)]">
+                                            {exam.name}
+                                          </div>
+                                          <div className="text-[12px] text-[var(--sa-text-muted)]">
+                                            {exam.subject}
+                                          </div>
+                                        </td>
+                                        <td className="sa-num px-3 py-3 whitespace-nowrap text-[12.5px] text-[var(--sa-text-secondary)]">
+                                          {result
+                                            ? formatDate(result.date)
+                                            : "—"}
+                                        </td>
+                                        <td className="sa-num px-3 py-3 text-right text-[13px] font-semibold text-[var(--sa-text)]">
+                                          {result
+                                            ? `${result.marks} / ${result.totalMarks}`
+                                            : "—"}
+                                        </td>
+                                        <td className="sa-num px-3 py-3 text-right text-[13px] font-semibold text-[var(--sa-text)]">
+                                          {pct !== null ? (
+                                            <>
+                                              {grade(pct)}{" "}
+                                              <span className="text-[11.5px] font-normal text-[var(--sa-text-muted)]">
+                                                ({pct.toFixed(1)}%)
+                                              </span>
+                                            </>
+                                          ) : (
+                                            "—"
+                                          )}
+                                        </td>
+                                        <td className="px-3 py-3">
+                                          {passed === null ? (
+                                            <StatusIndicator
+                                              label="Pending"
+                                              tone="neutral"
+                                            />
+                                          ) : passed ? (
+                                            <StatusIndicator
+                                              label="Pass"
+                                              tone="success"
+                                            />
+                                          ) : (
+                                            <StatusIndicator
+                                              label="Fail"
+                                              tone="danger"
+                                            />
+                                          )}
+                                        </td>
+                                        <td className="py-3 pl-3 pr-5 text-right">
+                                          <ActionButton
+                                            variant={
+                                              result ? "secondary" : "primary"
+                                            }
+                                            type="button"
+                                            onClick={() =>
+                                              openResult(exam, student)
+                                            }
+                                          >
+                                            {result
+                                              ? "Edit Marks"
+                                              : "Enter Marks"}
+                                          </ActionButton>
+                                        </td>
+                                      </tr>
+                                    );
+                                  }
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+
+                          {/* Mobile Marks Entry Cards */}
+                          <div className="divide-y divide-[var(--sa-border)] md:hidden">
+                            {batchResultRows.map(
+                              ({ student, exam, result }) => {
+                                const pct = result
+                                  ? percentage(result.marks, result.totalMarks)
+                                  : null;
+                                const passed = result
+                                  ? result.marks >= exam.passingMarks
+                                  : null;
+
+                                return (
+                                  <article
+                                    key={`${student.id}-${exam.id}`}
+                                    className="flex flex-col gap-2.5 px-4 py-3.5"
+                                  >
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div className="min-w-0">
+                                        <h3 className="truncate text-[14px] font-semibold text-[var(--sa-text)]">
+                                          {student.name}
+                                        </h3>
+                                        <div className="text-[12px] text-[var(--sa-text-muted)]">
+                                          {exam.name} ·{" "}
+                                          <span className="sa-num">
+                                            {student.admissionNo || "No ID"}
+                                          </span>
+                                        </div>
+                                      </div>
+                                      {passed === null ? (
+                                        <StatusIndicator
+                                          label="Pending"
+                                          tone="neutral"
+                                        />
+                                      ) : passed ? (
+                                        <StatusIndicator
+                                          label="Pass"
+                                          tone="success"
+                                        />
+                                      ) : (
+                                        <StatusIndicator
+                                          label="Fail"
+                                          tone="danger"
+                                        />
+                                      )}
+                                    </div>
+
+                                    <div className="flex items-center justify-between gap-3">
+                                      <div className="sa-num text-[13px] font-semibold text-[var(--sa-text)]">
+                                        {result && pct !== null
+                                          ? `${result.marks}/${result.totalMarks} · ${pct.toFixed(1)}% (${grade(pct)})`
+                                          : "Marks not entered"}
+                                      </div>
+                                      <ActionButton
+                                        variant={
+                                          result ? "secondary" : "primary"
+                                        }
+                                        type="button"
+                                        onClick={() =>
+                                          openResult(exam, student)
+                                        }
+                                        className="min-h-[44px]"
+                                      >
+                                        {result ? "Edit" : "Enter Marks"}
+                                      </ActionButton>
+                                    </div>
+                                  </article>
+                                );
+                              }
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </>
+                  )}
+                </>
+              )}
+
+              {/* =====================================================
+                  TAB 4: STUDENT PERFORMANCE
+              ===================================================== */}
+              {tab === "performance" && (
+                <>
+                  <FilterBar
+                    search={search}
+                    onSearchChange={setSearch}
+                    searchPlaceholder="Search student name, ID, or batch..."
+                    rightSlot={
+                      <span>
+                        <strong className="sa-num font-semibold text-[var(--sa-text)]">
+                          {filteredPerformanceStudents.length}
+                        </strong>{" "}
+                        students
+                      </span>
+                    }
+                  />
+
+                  {filteredPerformanceStudents.length === 0 ? (
+                    <EmptyState
+                      icon={<TrendingUp className="h-5 w-5" />}
+                      title="No student performance data"
+                      description="Admit students and enter examination marks to track performance analytics here."
+                    />
+                  ) : (
+                    <>
+                      {/* Desktop Performance Table */}
+                      <div className="hidden w-full overflow-x-auto md:block">
+                        <table className="w-full border-collapse text-left">
+                          <thead>
+                            <tr className="border-b border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] text-[11.5px] font-semibold text-[var(--sa-text-muted)]">
+                              <th className="py-2.5 pl-5 pr-3">Student</th>
+                              <th className="px-3 py-2.5">Batch</th>
+                              <th className="px-3 py-2.5 text-right">Exams</th>
+                              <th className="px-3 py-2.5">Average score</th>
+                              <th className="px-3 py-2.5 text-right">Grade</th>
+                              <th className="py-2.5 pl-3 pr-5 text-right">
+                                History
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[var(--sa-border)]">
+                            {filteredPerformanceStudents.map((student) => {
+                              const records = results.filter(
+                                (r) => r.studentId === student.id
                               );
-
-                              const pct = percentage(
-                                record.marks,
-                                record.totalMarks
-                              );
-
-                              const isPassed = exam
-                                ? record.marks >= exam.passingMarks
-                                : false;
+                              const average = records.length
+                                ? records.reduce(
+                                    (sum, r) =>
+                                      sum + percentage(r.marks, r.totalMarks),
+                                    0
+                                  ) / records.length
+                                : 0;
 
                               return (
-                                <tr key={record.id}>
-                                  <td>
-                                    {exam?.name || "Examination"}
-                                    <small>
-                                      {exam?.subject || ""}
-                                    </small>
+                                <tr
+                                  key={student.id}
+                                  onClick={() => setProfileStudent(student)}
+                                  className="cursor-pointer transition-colors hover:bg-[var(--sa-surface-hover)]"
+                                >
+                                  <td className="py-3 pl-5 pr-3">
+                                    <div className="text-[13.5px] font-semibold text-[var(--sa-text)]">
+                                      {student.name}
+                                    </div>
+                                    <div className="sa-num text-[12px] text-[var(--sa-text-muted)]">
+                                      {student.admissionNo || "No admission no."}
+                                    </div>
                                   </td>
-
-                                  <td>{record.date}</td>
-
-                                  <td>
-                                    {record.marks}/{record.totalMarks}
+                                  <td className="px-3 py-3 text-[13px] text-[var(--sa-text-secondary)]">
+                                    {student.batchName}
                                   </td>
-
-                                  <td>{pct.toFixed(1)}%</td>
-                                  <td>{grade(pct)}</td>
-                                  <td>{isPassed ? "Pass" : "Fail"}</td>
+                                  <td className="sa-num px-3 py-3 text-right text-[13px] text-[var(--sa-text-secondary)]">
+                                    {records.length}
+                                  </td>
+                                  <td className="px-3 py-3">
+                                    {records.length > 0 ? (
+                                      <div className="flex w-[160px] items-center gap-2.5">
+                                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--sa-surface-subtle)]">
+                                          <div
+                                            className="h-full rounded-full"
+                                            style={{
+                                              width: `${Math.min(100, Math.round(average))}%`,
+                                              backgroundColor:
+                                                average >= 60
+                                                  ? "var(--sa-success)"
+                                                  : average >= 40
+                                                    ? "var(--sa-warning)"
+                                                    : "var(--sa-danger)",
+                                            }}
+                                          />
+                                        </div>
+                                        <span className="sa-num w-12 text-right text-[12.5px] font-semibold text-[var(--sa-text)]">
+                                          {average.toFixed(1)}%
+                                        </span>
+                                      </div>
+                                    ) : (
+                                      <span className="text-[12.5px] text-[var(--sa-text-muted)]">
+                                        —
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="sa-num px-3 py-3 text-right text-[13px] font-semibold text-[var(--sa-text)]">
+                                    {records.length ? grade(average) : "—"}
+                                  </td>
+                                  <td
+                                    className="py-3 pl-3 pr-5 text-right"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <ActionButton
+                                      variant="secondary"
+                                      type="button"
+                                      onClick={() => setProfileStudent(student)}
+                                    >
+                                      View Profile
+                                    </ActionButton>
+                                  </td>
                                 </tr>
                               );
                             })}
                           </tbody>
                         </table>
                       </div>
-                    ) : (
-                      <div className={styles.empty}>
-                        <ClipboardList size={30} />
-                        <h3>No Examination Records</h3>
-                        <p>
-                          Results will appear here after marks are entered.
-                        </p>
+
+                      {/* Mobile Performance Cards */}
+                      <div className="divide-y divide-[var(--sa-border)] md:hidden">
+                        {filteredPerformanceStudents.map((student) => {
+                          const records = results.filter(
+                            (r) => r.studentId === student.id
+                          );
+                          const average = records.length
+                            ? records.reduce(
+                                (sum, r) =>
+                                  sum + percentage(r.marks, r.totalMarks),
+                                0
+                              ) / records.length
+                            : 0;
+
+                          return (
+                            <article
+                              key={student.id}
+                              onClick={() => setProfileStudent(student)}
+                              className="flex flex-col gap-2.5 px-4 py-3.5 active:bg-[var(--sa-surface-hover)]"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <h3 className="truncate text-[14.5px] font-semibold text-[var(--sa-text)]">
+                                    {student.name}
+                                  </h3>
+                                  <div className="text-[12px] text-[var(--sa-text-muted)]">
+                                    {student.batchName} ·{" "}
+                                    <span className="sa-num">
+                                      {records.length} exam
+                                      {records.length === 1 ? "" : "s"}
+                                    </span>
+                                  </div>
+                                </div>
+                                <span className="sa-num text-[14px] font-bold text-[var(--sa-text)]">
+                                  {records.length ? grade(average) : "—"}
+                                </span>
+                              </div>
+
+                              {records.length > 0 && (
+                                <div className="flex items-center gap-3">
+                                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--sa-surface-subtle)]">
+                                    <div
+                                      className="h-full rounded-full"
+                                      style={{
+                                        width: `${Math.min(100, Math.round(average))}%`,
+                                        backgroundColor:
+                                          average >= 60
+                                            ? "var(--sa-success)"
+                                            : average >= 40
+                                              ? "var(--sa-warning)"
+                                              : "var(--sa-danger)",
+                                      }}
+                                    />
+                                  </div>
+                                  <span className="sa-num text-[12.5px] font-semibold text-[var(--sa-text-secondary)]">
+                                    {average.toFixed(1)}%
+                                  </span>
+                                </div>
+                              )}
+                            </article>
+                          );
+                        })}
                       </div>
-                    )}
-                  </div>
-
-                  <div className={styles.modalActions}>
-                    <button
-                      type="button"
-                      className={styles.secondary}
-                      onClick={() => setSelectedStudent(null)}
-                    >
-                      Close Profile
-                    </button>
-                  </div>
+                    </>
+                  )}
                 </>
-              );
-            })()}
+              )}
+            </>
+          )}
+        </AdminTabPanel>
+      </div>
+
+      {/* =====================================================
+          SHEET 1: CREATE / EDIT EXAMINATION
+      ===================================================== */}
+      <AdaptiveSheet
+        open={examModal}
+        onClose={() => setExamModal(false)}
+        title={editingExam ? "Edit Examination" : "Create Examination"}
+        subtitle="Configure schedule, batch assignment, marks, and pass criteria."
+        width="md"
+        footer={
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <ActionButton
+              variant="secondary"
+              type="button"
+              onClick={() => setExamModal(false)}
+              className="min-h-[44px] sm:min-h-[36px]"
+            >
+              Cancel
+            </ActionButton>
+            <ActionButton
+              variant="primary"
+              type="submit"
+              form="exam-editor-form"
+              icon={<CheckCircle2 className="h-4 w-4" />}
+              className="min-h-[44px] sm:min-h-[36px]"
+            >
+              Save Examination
+            </ActionButton>
           </div>
-        </div>
-      )}
-
-      {/* CREATE / EDIT EXAM MODAL */}
-      {examModal && (
-        <div className={styles.overlay}>
-          <form
-            className={styles.modal}
-            onSubmit={saveExam}
-          >
-            <div className={styles.modalHead}>
-              <div>
-                <h2>
-                  {editingExam
-                    ? "Edit Examination"
-                    : "Create Examination"}
-                </h2>
-                <p>Enter examination details below.</p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setExamModal(false)}
-              >
-                <X />
-              </button>
+        }
+      >
+        <form
+          id="exam-editor-form"
+          onSubmit={saveExam}
+          className="flex flex-col gap-4"
+        >
+          {examFormError && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-danger-soft)] px-3.5 py-3 text-[13px] text-[var(--sa-danger)]">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{examFormError}</span>
             </div>
+          )}
 
-            <label>
-              Examination Name
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <label className={`${LABEL_CLASS} sm:col-span-2`}>
+              <span>
+                Examination name{" "}
+                <span className="text-[var(--sa-danger)]">*</span>
+              </span>
               <input
                 required
                 value={examForm.name}
                 onChange={(e) =>
-                  setExamForm({
-                    ...examForm,
-                    name: e.target.value,
-                  })
+                  setExamForm({ ...examForm, name: e.target.value })
                 }
                 placeholder="e.g. First Internal Assessment"
+                className={INPUT_CLASS}
               />
             </label>
 
-            <div className={styles.formGrid}>
-              <label>
-                Exam Mode
-                <select
-                  value={examForm.mode}
-                  onChange={(e) =>
-                    setExamForm({
-                      ...examForm,
-                      mode: e.target.value as "Online" | "Offline",
-                    })
-                  }
-                >
-                  <option>Offline</option>
-                  <option>Online</option>
-                </select>
-              </label>
-
-              <label>
-                Batch
-                <select
-                  required
-                  value={examForm.batchId}
-                  onChange={(e) =>
-                    setExamForm({
-                      ...examForm,
-                      batchId: e.target.value,
-                    })
-                  }
-                >
-                  <option value="">Select batch</option>
-
-                  {batches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label>
-                Subject
-                <input
-                  required
-                  value={examForm.subject}
-                  onChange={(e) =>
-                    setExamForm({
-                      ...examForm,
-                      subject: e.target.value,
-                    })
-                  }
-                />
-              </label>
-
-              <label>
-                Exam Date
-                <input
-                  required
-                  type="date"
-                  value={examForm.examDate}
-                  onChange={(e) =>
-                    setExamForm({
-                      ...examForm,
-                      examDate: e.target.value,
-                    })
-                  }
-                />
-              </label>
-
-              <label>
-                Total Marks
-                <input
-                  required
-                  type="number"
-                  min="1"
-                  value={examForm.totalMarks}
-                  onChange={(e) =>
-                    setExamForm({
-                      ...examForm,
-                      totalMarks: e.target.value,
-                    })
-                  }
-                />
-              </label>
-
-              <label>
-                Passing Marks
-                <input
-                  required
-                  type="number"
-                  min="0"
-                  value={examForm.passingMarks}
-                  onChange={(e) =>
-                    setExamForm({
-                      ...examForm,
-                      passingMarks: e.target.value,
-                    })
-                  }
-                />
-              </label>
-
-              <label>
-                Duration (minutes)
-                <input
-                  type="number"
-                  min="0"
-                  value={examForm.duration}
-                  onChange={(e) =>
-                    setExamForm({
-                      ...examForm,
-                      duration: e.target.value,
-                    })
-                  }
-                />
-              </label>
-
-              <label>
-                Status
-                <select
-                  value={examForm.status}
-                  onChange={(e) =>
-                    setExamForm({
-                      ...examForm,
-                      status: e.target.value,
-                    })
-                  }
-                >
-                  <option>Scheduled</option>
-                  <option>Ongoing</option>
-                  <option>Completed</option>
-                  <option>Cancelled</option>
-                </select>
-              </label>
-            </div>
-
-            <div className={styles.modalActions}>
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={() => setExamModal(false)}
-              >
-                Cancel
-              </button>
-
-              <button
-                className={styles.primary}
-                type="submit"
-              >
-                Save Examination
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* ADD QUESTION PAPER / ANY FILE MODAL */}
-      {paperModal && selectedExam && (
-        <div className={styles.overlay}>
-          <form
-            className={styles.modal}
-            onSubmit={addPaper}
-            onDragEnter={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-
-              if (!paperSaving) {
-                setPaperDragActive(true);
-              }
-            }}
-            onDragOver={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-
-              if (!paperSaving) {
-                setPaperDragActive(true);
-              }
-            }}
-            onDragLeave={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-
-              if (e.currentTarget === e.target) {
-                setPaperDragActive(false);
-              }
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-
-              setPaperDragActive(false);
-
-              if (!paperSaving) {
-                selectQuestionPaperFile(
-                  e.dataTransfer.files?.[0]
-                );
-              }
-            }}
-          >
-            <div className={styles.modalHead}>
-              <div>
-                <h2>Add Question Paper</h2>
-                <p>{selectedExam.name}</p>
-              </div>
-
-              <button
-                type="button"
-                disabled={paperSaving}
-                onClick={() => {
-                  setPaperModal(false);
-                  setPaperDragActive(false);
-                }}
-              >
-                <X />
-              </button>
-            </div>
-
-            <label>
-              Paper Title
-              <input
-                required
-                value={paperForm.title}
+            <label className={LABEL_CLASS}>
+              <span>Exam mode</span>
+              <select
+                value={examForm.mode}
                 onChange={(e) =>
-                  setPaperForm({
-                    ...paperForm,
-                    title: e.target.value,
+                  setExamForm({
+                    ...examForm,
+                    mode: e.target.value as "Online" | "Offline",
                   })
                 }
-                placeholder="Enter file title"
+                className={INPUT_CLASS}
+              >
+                <option>Offline</option>
+                <option>Online</option>
+              </select>
+            </label>
+
+            <label className={LABEL_CLASS}>
+              <span>
+                Batch <span className="text-[var(--sa-danger)]">*</span>
+              </span>
+              <select
+                required
+                value={examForm.batchId}
+                onChange={(e) =>
+                  setExamForm({ ...examForm, batchId: e.target.value })
+                }
+                className={INPUT_CLASS}
+              >
+                <option value="">Select batch</option>
+                {batches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className={LABEL_CLASS}>
+              <span>
+                Subject <span className="text-[var(--sa-danger)]">*</span>
+              </span>
+              <input
+                required
+                value={examForm.subject}
+                onChange={(e) =>
+                  setExamForm({ ...examForm, subject: e.target.value })
+                }
+                placeholder="Subject name"
+                className={INPUT_CLASS}
               />
             </label>
 
-            <div
-              style={{
-                border: paperDragActive
-                  ? "2px dashed #2563eb"
-                  : "2px dashed #cbd5e1",
-                background: paperDragActive
-                  ? "#eff6ff"
-                  : "#f8fafc",
-                borderRadius: "12px",
-                padding: "24px 16px",
-                textAlign: "center",
-                transition: "all 0.2s ease",
-              }}
-            >
-              <Upload
-                size={30}
-                style={{
-                  margin: "0 auto 10px",
-                  color: "#2563eb",
-                }}
+            <label className={LABEL_CLASS}>
+              <span>
+                Exam date <span className="text-[var(--sa-danger)]">*</span>
+              </span>
+              <input
+                required
+                type="date"
+                value={examForm.examDate}
+                onChange={(e) =>
+                  setExamForm({ ...examForm, examDate: e.target.value })
+                }
+                className={`${INPUT_CLASS} sa-num`}
               />
+            </label>
 
-              <strong
-                style={{
-                  display: "block",
-                  marginBottom: "6px",
-                }}
+            <label className={LABEL_CLASS}>
+              <span>
+                Total marks <span className="text-[var(--sa-danger)]">*</span>
+              </span>
+              <input
+                required
+                type="number"
+                min="1"
+                value={examForm.totalMarks}
+                onChange={(e) =>
+                  setExamForm({ ...examForm, totalMarks: e.target.value })
+                }
+                className={`${INPUT_CLASS} sa-num`}
+              />
+            </label>
+
+            <label className={LABEL_CLASS}>
+              <span>
+                Passing marks{" "}
+                <span className="text-[var(--sa-danger)]">*</span>
+              </span>
+              <input
+                required
+                type="number"
+                min="0"
+                value={examForm.passingMarks}
+                onChange={(e) =>
+                  setExamForm({ ...examForm, passingMarks: e.target.value })
+                }
+                className={`${INPUT_CLASS} sa-num`}
+              />
+            </label>
+
+            <label className={LABEL_CLASS}>
+              <span>Duration (minutes)</span>
+              <input
+                type="number"
+                min="0"
+                value={examForm.duration}
+                onChange={(e) =>
+                  setExamForm({ ...examForm, duration: e.target.value })
+                }
+                className={`${INPUT_CLASS} sa-num`}
+              />
+            </label>
+
+            <label className={LABEL_CLASS}>
+              <span>Status</span>
+              <select
+                value={examForm.status}
+                onChange={(e) =>
+                  setExamForm({ ...examForm, status: e.target.value })
+                }
+                className={INPUT_CLASS}
               >
+                <option>Scheduled</option>
+                <option>Ongoing</option>
+                <option>Completed</option>
+                <option>Cancelled</option>
+              </select>
+            </label>
+          </div>
+        </form>
+      </AdaptiveSheet>
+
+      {/* =====================================================
+          SHEET 2: UPLOAD QUESTION PAPER
+      ===================================================== */}
+      <AdaptiveSheet
+        open={Boolean(paperModal && paperTargetExam)}
+        onClose={() => {
+          if (!paperSaving) {
+            setPaperModal(false);
+            setPaperDragActive(false);
+          }
+        }}
+        title="Add Question Paper"
+        subtitle={
+          paperTargetExam
+            ? `${paperTargetExam.name} · ${paperTargetExam.subject}`
+            : undefined
+        }
+        width="md"
+        footer={
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <ActionButton
+              variant="secondary"
+              type="button"
+              disabled={paperSaving}
+              onClick={() => {
+                setPaperModal(false);
+                setPaperDragActive(false);
+              }}
+              className="min-h-[44px] sm:min-h-[36px]"
+            >
+              Cancel
+            </ActionButton>
+            <ActionButton
+              variant="primary"
+              type="submit"
+              form="question-paper-form"
+              loading={paperSaving}
+              icon={<Upload className="h-4 w-4" />}
+              className="min-h-[44px] sm:min-h-[36px]"
+            >
+              {paperSaving ? "Uploading..." : "Save File"}
+            </ActionButton>
+          </div>
+        }
+      >
+        <form
+          id="question-paper-form"
+          onSubmit={addPaper}
+          className="flex flex-col gap-4"
+        >
+          {paperFormError && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-danger-soft)] px-3.5 py-3 text-[13px] text-[var(--sa-danger)]">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{paperFormError}</span>
+            </div>
+          )}
+
+          <label className={LABEL_CLASS}>
+            <span>
+              Paper title <span className="text-[var(--sa-danger)]">*</span>
+            </span>
+            <input
+              required
+              value={paperForm.title}
+              onChange={(e) =>
+                setPaperForm({ ...paperForm, title: e.target.value })
+              }
+              placeholder="e.g. Set A Question Paper"
+              className={INPUT_CLASS}
+            />
+          </label>
+
+          <div className="flex flex-col gap-2">
+            <span className="text-[12.5px] font-medium text-[var(--sa-text-secondary)]">
+              Question paper file <span className="text-[var(--sa-danger)]">*</span>
+            </span>
+            <label
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (!paperSaving) setPaperDragActive(true);
+              }}
+              onDragLeave={() => setPaperDragActive(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setPaperDragActive(false);
+                if (!paperSaving) {
+                  selectQuestionPaperFile(e.dataTransfer.files?.[0]);
+                }
+              }}
+              className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed px-4 py-6 text-center transition-colors ${
+                paperDragActive
+                  ? "border-[var(--sa-accent)] bg-[var(--sa-accent-soft)]"
+                  : "border-[var(--sa-border-strong)] bg-[var(--sa-surface-subtle)] hover:border-[var(--sa-accent)] hover:bg-[var(--sa-surface-hover)]"
+              }`}
+            >
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-text-secondary)]">
+                <Upload className="h-4 w-4" />
+              </div>
+              <div className="text-[13.5px] font-semibold text-[var(--sa-text)]">
                 {paperDragActive
                   ? "Drop your file here"
-                  : "Drag & drop your file"}
-              </strong>
-
-              <p
-                style={{
-                  margin: "0 0 12px",
-                  color: "#64748b",
-                }}
-              >
-                Or choose any file from your computer
-              </p>
-
+                  : "Drag & drop or click to choose a file"}
+              </div>
+              <div className="text-[12px] text-[var(--sa-text-muted)]">
+                Any file type is supported
+              </div>
               <input
                 type="file"
                 accept="*/*"
                 disabled={paperSaving}
+                className="sr-only"
                 onChange={(e) => {
-                  selectQuestionPaperFile(
-                    e.currentTarget.files?.[0]
-                  );
+                  selectQuestionPaperFile(e.currentTarget.files?.[0]);
                   e.currentTarget.value = "";
                 }}
-                style={{
-                  display: "block",
-                  width: "100%",
-                  maxWidth: "100%",
-                  fontSize: "13px",
-                }}
               />
-
-              <small
-                style={{
-                  display: "block",
-                  marginTop: "10px",
-                  color: "#64748b",
-                }}
-              >
-                Any file type is allowed
-              </small>
-            </div>
+            </label>
 
             {paperForm.file && (
-              <div
-                style={{
-                  marginTop: "12px",
-                  padding: "10px 12px",
-                  border: "1px solid #dbeafe",
-                  borderRadius: "9px",
-                  background: "#eff6ff",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "10px",
-                }}
-              >
-                <span
-                  style={{
-                    minWidth: 0,
-                    overflowWrap: "anywhere",
-                  }}
-                >
-                  <strong
-                    style={{
-                      display: "block",
-                      fontSize: "13px",
-                    }}
-                  >
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] px-3 py-2.5">
+                <div className="min-w-0">
+                  <div className="truncate text-[13px] font-semibold text-[var(--sa-text)]">
                     {paperForm.file.name}
-                  </strong>
-
-                  <small style={{ color: "#64748b" }}>
+                  </div>
+                  <div className="sa-num text-[11.5px] text-[var(--sa-text-muted)]">
                     {(paperForm.file.size / (1024 * 1024)).toFixed(2)} MB
-                  </small>
-                </span>
-
+                  </div>
+                </div>
                 <button
                   type="button"
                   disabled={paperSaving}
-                  onClick={() =>
-                    setPaperForm((current) => ({
-                      ...current,
-                      file: null,
-                    }))
-                  }
                   aria-label="Remove selected file"
-                  style={{
-                    border: 0,
-                    background: "transparent",
-                    cursor: "pointer",
-                    color: "#dc2626",
-                    flexShrink: 0,
-                  }}
+                  onClick={() =>
+                    setPaperForm((current) => ({ ...current, file: null }))
+                  }
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border-0 bg-transparent text-[var(--sa-danger)] hover:bg-[var(--sa-danger-soft)]"
                 >
-                  <X size={17} />
+                  <X className="h-4 w-4" />
                 </button>
               </div>
             )}
+          </div>
+        </form>
+      </AdaptiveSheet>
 
-            <div className={styles.modalActions}>
-              <button
-                type="button"
-                className={styles.secondary}
-                disabled={paperSaving}
-                onClick={() => {
-                  setPaperModal(false);
-                  setPaperDragActive(false);
-                }}
-              >
-                Cancel
-              </button>
-
-              <button
-                className={styles.primary}
-                type="submit"
-                disabled={paperSaving}
-              >
-                <Upload size={15} />
-                {paperSaving ? "Uploading..." : "Save File"}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* ENTER / EDIT RESULT MODAL */}
-      {resultModal && selectedExam && selectedStudent && (
-        <div className={styles.overlay}>
+      {/* =====================================================
+          SHEET 3: ENTER / EDIT STUDENT MARKS
+      ===================================================== */}
+      <AdaptiveSheet
+        open={Boolean(resultModal && resultTarget)}
+        onClose={() => setResultModal(false)}
+        title="Enter Student Result"
+        subtitle={
+          resultTarget
+            ? `${resultTarget.student.name} · ${resultTarget.exam.name}`
+            : undefined
+        }
+        width="sm"
+        footer={
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <ActionButton
+              variant="secondary"
+              type="button"
+              onClick={() => setResultModal(false)}
+              className="min-h-[44px] sm:min-h-[36px]"
+            >
+              Cancel
+            </ActionButton>
+            <ActionButton
+              variant="primary"
+              type="submit"
+              form="result-entry-form"
+              icon={<CheckCircle2 className="h-4 w-4" />}
+              className="min-h-[44px] sm:min-h-[36px]"
+            >
+              Save Result
+            </ActionButton>
+          </div>
+        }
+      >
+        {resultTarget && (
           <form
-            className={styles.modal}
+            id="result-entry-form"
             onSubmit={saveResult}
+            className="flex flex-col gap-4"
           >
-            <div className={styles.modalHead}>
-              <div>
-                <h2>Enter Student Result</h2>
-                <p>
-                  {selectedStudent.name} · {selectedExam.name}
-                </p>
+            {resultFormError && (
+              <div className="flex items-start gap-2.5 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-danger-soft)] px-3.5 py-3 text-[13px] text-[var(--sa-danger)]">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{resultFormError}</span>
               </div>
+            )}
 
-              <button
-                type="button"
-                onClick={() => setResultModal(false)}
-              >
-                <X />
-              </button>
-            </div>
-
-            <label>
-              Result Date
+            <label className={LABEL_CLASS}>
+              <span>Result date</span>
               <input
                 type="date"
                 required
                 value={resultForm.date}
                 onChange={(e) =>
-                  setResultForm({
-                    ...resultForm,
-                    date: e.target.value,
-                  })
+                  setResultForm({ ...resultForm, date: e.target.value })
                 }
+                className={`${INPUT_CLASS} sa-num`}
               />
             </label>
 
-            <label>
-              Marks Obtained (out of {selectedExam.totalMarks})
+            <label className={LABEL_CLASS}>
+              <span>
+                Marks obtained (out of {resultTarget.exam.totalMarks})
+              </span>
               <input
                 type="number"
                 required
                 min="0"
-                max={selectedExam.totalMarks}
+                max={resultTarget.exam.totalMarks}
                 step="0.01"
                 value={resultForm.marks}
                 onChange={(e) =>
-                  setResultForm({
-                    ...resultForm,
-                    marks: e.target.value,
-                  })
+                  setResultForm({ ...resultForm, marks: e.target.value })
                 }
+                placeholder={`0 – ${resultTarget.exam.totalMarks}`}
+                className={`${INPUT_CLASS} sa-num`}
               />
             </label>
 
-            <label>
-              Remarks
+            {liveMarksPreview && (
+              <div className="grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-[var(--sa-border)] bg-[var(--sa-border)]">
+                <div className="bg-[var(--sa-surface-subtle)] px-3 py-2.5">
+                  <div className="text-[11px] text-[var(--sa-text-muted)]">
+                    Percentage
+                  </div>
+                  <div className="sa-num mt-0.5 text-[15px] font-bold text-[var(--sa-text)]">
+                    {liveMarksPreview.pct.toFixed(1)}%
+                  </div>
+                </div>
+                <div className="bg-[var(--sa-surface-subtle)] px-3 py-2.5">
+                  <div className="text-[11px] text-[var(--sa-text-muted)]">
+                    Grade
+                  </div>
+                  <div className="sa-num mt-0.5 text-[15px] font-bold text-[var(--sa-text)]">
+                    {liveMarksPreview.letter}
+                  </div>
+                </div>
+                <div className="bg-[var(--sa-surface-subtle)] px-3 py-2.5">
+                  <div className="text-[11px] text-[var(--sa-text-muted)]">
+                    Outcome
+                  </div>
+                  <div className="mt-1">
+                    <StatusIndicator
+                      label={liveMarksPreview.isPassed ? "Pass" : "Fail"}
+                      tone={liveMarksPreview.isPassed ? "success" : "danger"}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <label className={LABEL_CLASS}>
+              <span>Remarks</span>
               <textarea
+                rows={3}
                 value={resultForm.remarks}
                 onChange={(e) =>
-                  setResultForm({
-                    ...resultForm,
-                    remarks: e.target.value,
-                  })
+                  setResultForm({ ...resultForm, remarks: e.target.value })
                 }
-                rows={3}
+                placeholder="Optional teacher remarks..."
+                className={TEXTAREA_CLASS}
               />
             </label>
-
-            <div className={styles.modalActions}>
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={() => setResultModal(false)}
-              >
-                Cancel
-              </button>
-
-              <button
-                className={styles.primary}
-                type="submit"
-              >
-                Save Result
-              </button>
-            </div>
           </form>
-        </div>
-      )}
-    </div>
+        )}
+      </AdaptiveSheet>
+
+      {/* =====================================================
+          SHEET 4: STUDENT PERFORMANCE PROFILE
+      ===================================================== */}
+      <AdaptiveSheet
+        open={Boolean(profileStudent)}
+        onClose={() => setProfileStudent(null)}
+        title={profileStudent ? profileStudent.name : "Student Performance"}
+        subtitle={
+          profileStudent
+            ? `${profileStudent.admissionNo || "No admission number"} · ${
+                profileStudent.batchName
+              }`
+            : undefined
+        }
+        width="lg"
+        footer={
+          <div className="flex justify-end">
+            <ActionButton
+              variant="secondary"
+              type="button"
+              onClick={() => setProfileStudent(null)}
+            >
+              Close Profile
+            </ActionButton>
+          </div>
+        }
+      >
+        {profileStudent &&
+          (() => {
+            const records = results.filter(
+              (r) => r.studentId === profileStudent.id
+            );
+            const average = records.length
+              ? records.reduce(
+                  (sum, r) => sum + percentage(r.marks, r.totalMarks),
+                  0
+                ) / records.length
+              : 0;
+            const passed = records.filter((r) => {
+              const exam = exams.find((e) => e.id === r.examId);
+              return exam ? r.marks >= exam.passingMarks : false;
+            }).length;
+            const failed = records.length - passed;
+
+            return (
+              <div className="flex flex-col gap-4">
+                <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[var(--sa-border)] bg-[var(--sa-border)] sm:grid-cols-4">
+                  <div className="bg-[var(--sa-surface)] px-3.5 py-3">
+                    <div className="text-[11px] font-medium text-[var(--sa-text-muted)]">
+                      Exams taken
+                    </div>
+                    <div className="sa-num mt-0.5 text-[18px] font-bold text-[var(--sa-text)]">
+                      {records.length}
+                    </div>
+                  </div>
+                  <div className="bg-[var(--sa-surface)] px-3.5 py-3">
+                    <div className="text-[11px] font-medium text-[var(--sa-text-muted)]">
+                      Average
+                    </div>
+                    <div className="sa-num mt-0.5 text-[18px] font-bold text-[var(--sa-text)]">
+                      {records.length ? `${average.toFixed(1)}%` : "—"}
+                    </div>
+                  </div>
+                  <div className="bg-[var(--sa-surface)] px-3.5 py-3">
+                    <div className="text-[11px] font-medium text-[var(--sa-text-muted)]">
+                      Overall grade
+                    </div>
+                    <div className="sa-num mt-0.5 text-[18px] font-bold text-[var(--sa-text)]">
+                      {records.length ? grade(average) : "—"}
+                    </div>
+                  </div>
+                  <div className="bg-[var(--sa-surface)] px-3.5 py-3">
+                    <div className="text-[11px] font-medium text-[var(--sa-text-muted)]">
+                      Pass / Fail
+                    </div>
+                    <div className="sa-num mt-0.5 text-[18px] font-bold text-[var(--sa-text)]">
+                      <span className="text-[var(--sa-success)]">{passed}</span>
+                      <span className="text-[var(--sa-text-muted)]"> / </span>
+                      <span className="text-[var(--sa-danger)]">{failed}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {records.length === 0 ? (
+                  <EmptyState
+                    icon={<ClipboardList className="h-5 w-5" />}
+                    title="No examination records yet"
+                    description="Results will appear here automatically after marks are entered."
+                  />
+                ) : (
+                  <div className="overflow-x-auto rounded-xl border border-[var(--sa-border)]">
+                    <table className="w-full border-collapse text-left">
+                      <thead>
+                        <tr className="border-b border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] text-[11.5px] font-semibold text-[var(--sa-text-muted)]">
+                          <th className="py-2.5 pl-3.5 pr-3">Examination</th>
+                          <th className="px-3 py-2.5">Date</th>
+                          <th className="px-3 py-2.5 text-right">Marks</th>
+                          <th className="px-3 py-2.5 text-right">%</th>
+                          <th className="px-3 py-2.5 text-right">Grade</th>
+                          <th className="py-2.5 pl-3 pr-3.5">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--sa-border)]">
+                        {records.map((record) => {
+                          const exam = exams.find(
+                            (e) => e.id === record.examId
+                          );
+                          const pct = percentage(
+                            record.marks,
+                            record.totalMarks
+                          );
+                          const isPassed = exam
+                            ? record.marks >= exam.passingMarks
+                            : false;
+
+                          return (
+                            <tr key={record.id}>
+                              <td className="py-2.5 pl-3.5 pr-3">
+                                <div className="text-[13px] font-semibold text-[var(--sa-text)]">
+                                  {exam?.name || "Examination"}
+                                </div>
+                                {exam?.subject && (
+                                  <div className="text-[11.5px] text-[var(--sa-text-muted)]">
+                                    {exam.subject}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="sa-num px-3 py-2.5 whitespace-nowrap text-[12px] text-[var(--sa-text-secondary)]">
+                                {formatDate(record.date)}
+                              </td>
+                              <td className="sa-num px-3 py-2.5 text-right text-[13px] font-medium text-[var(--sa-text)]">
+                                {record.marks}/{record.totalMarks}
+                              </td>
+                              <td className="sa-num px-3 py-2.5 text-right text-[12.5px] text-[var(--sa-text-secondary)]">
+                                {pct.toFixed(1)}%
+                              </td>
+                              <td className="sa-num px-3 py-2.5 text-right text-[13px] font-semibold text-[var(--sa-text)]">
+                                {grade(pct)}
+                              </td>
+                              <td className="py-2.5 pl-3 pr-3.5">
+                                <StatusIndicator
+                                  label={isPassed ? "Pass" : "Fail"}
+                                  tone={isPassed ? "success" : "danger"}
+                                />
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+      </AdaptiveSheet>
+    </AdminWorkspace>
   );
 }

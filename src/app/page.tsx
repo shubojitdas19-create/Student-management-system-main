@@ -4,9 +4,10 @@
 /* eslint-disable @typescript-eslint/no-unused-vars, react/no-unescaped-entities */
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import "./main/globals_updated.css";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 type Accent = "purple" | "blue" | "green" | "orange" | "pink" | "indigo";
 
@@ -359,7 +360,34 @@ function ModuleIcon({ icon }: {
 
 export default function MainPage() {
 
+    const router = useRouter();
+
     const [menuOpen, setMenuOpen] = useState(false);
+
+    const [redirectingToPortal, setRedirectingToPortal] = useState(false);
+
+    useEffect(() => {
+        try {
+            const raw = window.localStorage.getItem("studentflow:session");
+            if (!raw) return;
+            const parsed = JSON.parse(raw) as { email?: string; role?: string };
+            if (!parsed?.email && !parsed?.role) return;
+
+            setRedirectingToPortal(true);
+            if (parsed.role === "student") {
+                router.replace("/student/dashboard");
+                return;
+            }
+            const lastPath = window.localStorage.getItem("studentflow:lastAdminPath");
+            const target =
+                lastPath && lastPath.startsWith("/admin") && !lastPath.startsWith("//")
+                    ? lastPath
+                    : "/admin";
+            router.replace(target);
+        } catch {
+            // ignore invalid session
+        }
+    }, [router]);
 
     const scrollTo = useCallback((id: string) => {
 
@@ -372,6 +400,10 @@ export default function MainPage() {
         });
 
     }, []);
+
+    if (redirectingToPortal) {
+        return <main style={{ minHeight: "100vh", background: "#F8FAFC" }} />;
+    }
 
     return (<main className="studentFlowPage">
 

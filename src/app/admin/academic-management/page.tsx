@@ -2,15 +2,53 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
+import { motion } from "motion/react";
 import {
-  ArrowDownToLine, ArrowUpFromLine, Search, Plus, RefreshCw, Pencil,
-  Trash2, UsersRound, GraduationCap, Phone, Mail, ShieldBan,
-  ShieldCheck, X, ChevronLeft, ChevronRight, BookOpen, CalendarDays,
-  CheckCircle2, AlertCircle, UserPlus, Filter, ImagePlus, Eye, EyeOff,
+  AlertCircle,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  BookOpen,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Eye,
+  EyeOff,
+  GraduationCap,
+  ImagePlus,
+  KeyRound,
+  Mail,
+  Pencil,
+  Phone,
+  Plus,
+  RefreshCw,
+  ShieldBan,
+  ShieldCheck,
+  Trash2,
+  UserPlus,
+  UsersRound,
+  X,
 } from "lucide-react";
 import { makeId, readRecords, writeRecords } from "@/lib/store";
 import type { DataRecord } from "@/lib/store";
-import styles from "./academic-management.module.css";
+import {
+  ActionButton,
+  AdaptiveSheet,
+  AdminTabPanel,
+  AdminWorkspace,
+  EmptyState,
+  FilterBar,
+  KpiStrip,
+  PageToolbar,
+  SA_EASE,
+  SegmentedTabs,
+  StatusIndicator,
+  UnderlineTabs,
+  useAdminConfirm,
+  useAdminToast,
+} from "@/components/admin/ui";
 
 type AcademicMode = "admissions" | "students";
 
@@ -90,17 +128,23 @@ async function compressPhotoToDataUrl(file: File): Promise<string> {
     image.src = sourceUrl;
     await new Promise<void>((resolve, reject) => {
       image.onload = () => resolve();
-      image.onerror = () => reject(new Error("Could not read the selected photo."));
+      image.onerror = () =>
+        reject(new Error("Could not read the selected photo."));
     });
 
     const maxWidth = 480;
     const maxHeight = 600;
-    const scale = Math.min(1, maxWidth / image.width, maxHeight / image.height);
+    const scale = Math.min(
+      1,
+      maxWidth / image.width,
+      maxHeight / image.height
+    );
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(image.width * scale));
     canvas.height = Math.max(1, Math.round(image.height * scale));
     const context = canvas.getContext("2d");
-    if (!context) throw new Error("Photo compression is not supported by this browser.");
+    if (!context)
+      throw new Error("Photo compression is not supported by this browser.");
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
 
     let quality = 0.78;
@@ -110,7 +154,9 @@ async function compressPhotoToDataUrl(file: File): Promise<string> {
       dataUrl = canvas.toDataURL("image/jpeg", quality);
     }
     if (dataUrl.length > 300_000) {
-      throw new Error("Photo is too large after compression. Please choose a smaller image.");
+      throw new Error(
+        "Photo is too large after compression. Please choose a smaller image."
+      );
     }
     return dataUrl;
   } finally {
@@ -128,7 +174,9 @@ async function loadAcademicRows(): Promise<{
 
   const batches: BatchOption[] = batchRecords.map((batch) => ({
     id: String(batch.id),
-    name: String(batch.name || batch.title || batch.courseName || batch.course_name || ""),
+    name: String(
+      batch.name || batch.title || batch.courseName || batch.course_name || ""
+    ),
   }));
 
   const rows: StudentRow[] = students.map((student) => {
@@ -140,31 +188,72 @@ async function loadAcademicRows(): Promise<{
     const firstName = student.firstName || student.first_name || "";
     const middleName = student.middleName || student.middle_name || "";
     const lastName = student.lastName || student.last_name || "";
-    const name = student.name || [firstName, middleName, lastName].filter(Boolean).join(" ");
-    const photo = String(student.photoPath || student.photoUrl || student.photo_url || "");
-    const studentDbId = student.dbId ? Number(student.dbId) : (typeof student.id === "number" ? student.id : Number(String(student.id).replace("STU-", "")) || undefined);
+    const name =
+      student.name ||
+      [firstName, middleName, lastName].filter(Boolean).join(" ");
+    const photo = String(
+      student.photoPath || student.photoUrl || student.photo_url || ""
+    );
+    const studentDbId = student.dbId
+      ? Number(student.dbId)
+      : typeof student.id === "number"
+        ? student.id
+        : Number(String(student.id).replace("STU-", "")) || undefined;
 
     return {
       id: String(student.id),
       dbId: studentDbId,
-      admissionNo: String(student.admissionNo || student.admission_number || ""),
+      admissionNo: String(
+        student.admissionNo || student.admission_number || ""
+      ),
       name: String(name || "Unnamed student"),
       phone: String(student.phone || student.studentPhone || ""),
       status: String(student.status || "active").toLowerCase(),
-      classBatch: String(student.classBatch || batch?.name || student.course || student.courseName || ""),
-      createdAt: String(student.createdAt || student.created_at || student.admissionDate || ""),
+      classBatch: String(
+        student.classBatch ||
+          batch?.name ||
+          student.course ||
+          student.courseName ||
+          ""
+      ),
+      createdAt: String(
+        student.createdAt || student.created_at || student.admissionDate || ""
+      ),
       familyId: familyId || null,
-      familyName: String(family?.familyName || family?.family_name || student.familyName || ""),
-      fatherName: String(family?.fatherName || family?.father_name || student.fatherName || ""),
-      motherName: String(family?.motherName || family?.mother_name || student.motherName || ""),
-      guardianName: String(family?.guardianName || family?.guardian_name || student.guardianName || ""),
+      familyName: String(
+        family?.familyName || family?.family_name || student.familyName || ""
+      ),
+      fatherName: String(
+        family?.fatherName || family?.father_name || student.fatherName || ""
+      ),
+      motherName: String(
+        family?.motherName || family?.mother_name || student.motherName || ""
+      ),
+      guardianName: String(
+        family?.guardianName ||
+          family?.guardian_name ||
+          student.guardianName ||
+          ""
+      ),
       parentPhone: String(family?.phone || student.parentPhone || ""),
       parentEmail: String(family?.email || student.parentEmail || ""),
       photoPath: photo,
       photoUrl: photo,
-      loginId: String(student.loginId || student.studentLoginId || student.student_login_id || `SA-${student.admissionNo || student.admission_number || ""}`),
-      loginPassword: String(student.loginPassword || student.studentPassword || student.student_password || ""),
-      passwordUpdatedAt: String(student.passwordUpdatedAt || student.password_updated_at || ""),
+      loginId: String(
+        student.loginId ||
+          student.studentLoginId ||
+          student.student_login_id ||
+          `SA-${student.admissionNo || student.admission_number || ""}`
+      ),
+      loginPassword: String(
+        student.loginPassword ||
+          student.studentPassword ||
+          student.student_password ||
+          ""
+      ),
+      passwordUpdatedAt: String(
+        student.passwordUpdatedAt || student.password_updated_at || ""
+      ),
     };
   });
 
@@ -194,9 +283,7 @@ function downloadCsv(rows: StudentRow[]) {
 
   const csv = [
     columns.join(","),
-    ...rows.map((r) =>
-      columns.map((key) => csvCell(r[key])).join(",")
-    ),
+    ...rows.map((r) => columns.map((key) => csvCell(r[key])).join(",")),
   ].join("\r\n");
 
   const url = URL.createObjectURL(
@@ -245,20 +332,31 @@ function generateStudentPassword(length = 10): string {
     crypto.getRandomValues(values);
     return Array.from(values, (value) => chars[value % chars.length]).join("");
   }
-  return Array.from({ length }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+  return Array.from(
+    { length },
+    () => chars[Math.floor(Math.random() * chars.length)]
+  ).join("");
 }
 
-function AcademicRecords({
-  mode = "admissions",
-}: {
-  mode?: AcademicMode;
-}) {
+const INPUT_CLASS =
+  "h-[40px] w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] px-3 text-[13.5px] text-[var(--sa-text)] placeholder:text-[var(--sa-text-muted)] outline-none transition-all focus:border-[var(--sa-accent)] focus:ring-2 focus:ring-[var(--sa-accent-ring)] md:h-[38px]";
+
+const READONLY_INPUT_CLASS =
+  "h-[40px] w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-3 text-[13.5px] text-[var(--sa-text-secondary)] outline-none md:h-[38px]";
+
+const LABEL_CLASS =
+  "mb-1.5 block text-[12px] font-medium text-[var(--sa-text-secondary)]";
+
+export default function AcademicManagementPage() {
+  const toast = useAdminToast();
+  const confirm = useAdminConfirm();
+
+  const [activeTab, setActiveTab] = useState<AcademicMode>("admissions");
   const [rows, setRows] = useState<StudentRow[]>([]);
   const [batches, setBatches] = useState<BatchOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
 
@@ -271,15 +369,15 @@ function AcademicRecords({
   const [editing, setEditing] = useState<StudentRow | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [showStudentPassword, setShowStudentPassword] = useState(false);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState("");
   const [photoPath, setPhotoPath] = useState("");
   const photoInputRef = useRef<HTMLInputElement>(null);
-
   const importRef = useRef<HTMLInputElement>(null);
 
   const pageSize = 8;
-  const isStudents = mode === "students";
+  const isStudents = activeTab === "students";
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -290,22 +388,28 @@ function AcademicRecords({
       setRows(result.rows);
       setBatches(result.batches);
     } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : "Unable to load academic records."
-      );
+      const msg =
+        e instanceof Error ? e.message : "Unable to load academic records.";
+      setError(msg);
+      toast.error("Load failed", msg);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     void refresh();
 
     const handleDataUpdate = () => void refresh();
     const handleStorageUpdate = (event: StorageEvent) => {
-      if (!event.key || ["studentflow:students", "studentflow:families", "studentflow:batches"].includes(event.key)) {
+      if (
+        !event.key ||
+        [
+          "studentflow:students",
+          "studentflow:families",
+          "studentflow:batches",
+        ].includes(event.key)
+      ) {
         void refresh();
       }
     };
@@ -322,17 +426,22 @@ function AcademicRecords({
   const isSuspended = (status: string) =>
     status === "inactive" || status === "suspended";
 
-  const activeCount = rows.filter(
-    (r) => !isSuspended(r.status) && r.status !== "examinee"
-  ).length;
+  const activeCount = useMemo(
+    () =>
+      rows.filter((r) => !isSuspended(r.status) && r.status !== "examinee")
+        .length,
+    [rows]
+  );
 
-  const suspendedCount = rows.filter(
-    (r) => isSuspended(r.status)
-  ).length;
+  const suspendedCount = useMemo(
+    () => rows.filter((r) => isSuspended(r.status)).length,
+    [rows]
+  );
 
-  const examineeCount = rows.filter(
-    (r) => r.status === "examinee"
-  ).length;
+  const examineeCount = useMemo(
+    () => rows.filter((r) => r.status === "examinee").length,
+    [rows]
+  );
 
   const filtered = useMemo(() => {
     return rows.filter((row) => {
@@ -348,6 +457,7 @@ function AcademicRecords({
           row.fatherName,
           row.motherName,
           row.guardianName,
+          row.parentPhone,
         ].some((value) => value.toLowerCase().includes(search));
 
       const statusMatches =
@@ -368,14 +478,29 @@ function AcademicRecords({
     });
   }, [rows, query, statusFilter, isStudents, studentCategory]);
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filtered.length / pageSize)
-  );
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
 
   const visible = filtered.slice(
-    (page - 1) * pageSize,
-    page * pageSize
+    (safePage - 1) * pageSize,
+    safePage * pageSize
+  );
+
+  const handleCopy = useCallback(
+    async (key: string, value: string) => {
+      if (!value) return;
+      try {
+        await navigator.clipboard.writeText(value);
+        setCopiedField(key);
+        toast.info("Copied to clipboard");
+        setTimeout(() => {
+          setCopiedField((curr) => (curr === key ? null : curr));
+        }, 1600);
+      } catch {
+        toast.error("Copy failed", "Please copy the value manually.");
+      }
+    },
+    [toast]
   );
 
   const openAdd = () => {
@@ -404,13 +529,10 @@ function AcademicRecords({
     setForm({
       admissionNo: row.admissionNo,
       firstName: parts[0] || "",
-      middleName:
-        parts.length > 2 ? parts.slice(1, -1).join(" ") : "",
-      lastName:
-        parts.length > 1 ? parts[parts.length - 1] : "",
+      middleName: parts.length > 2 ? parts.slice(1, -1).join(" ") : "",
+      lastName: parts.length > 1 ? parts[parts.length - 1] : "",
       studentPhone: row.phone,
-      batchId:
-        batches.find((b) => b.name === row.classBatch)?.id || "",
+      batchId: batches.find((b) => b.name === row.classBatch)?.id || "",
       status: row.status,
       familyName: row.familyName,
       fatherName: row.fatherName,
@@ -424,10 +546,8 @@ function AcademicRecords({
     setModalOpen(true);
   };
 
-  /* ADMISSION SAVE — LOCAL STORAGE ONLY */
-  const saveStudent = async (
-    event: FormEvent<HTMLFormElement>
-  ) => {
+  /* ADMISSION SAVE — EXACT EXISTING STORAGE & MYSQL SYNC LOGIC */
+  const saveStudent = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSaving(true);
     setError("");
@@ -442,89 +562,170 @@ function AcademicRecords({
       const students = readRecords("students");
       const families = readRecords("families");
       const now = new Date().toISOString();
-      const duplicate = students.some((student) =>
-        String(student.admissionNo || student.admission_number || "").trim().toLowerCase() === admissionNo.toLowerCase() &&
-        String(student.id) !== String(editing?.id || "")
+      const duplicate = students.some(
+        (student) =>
+          String(student.admissionNo || student.admission_number || "")
+            .trim()
+            .toLowerCase() === admissionNo.toLowerCase() &&
+          String(student.id) !== String(editing?.id || "")
       );
-      if (duplicate) throw new Error("This admission number is already in use.");
+      if (duplicate)
+        throw new Error("This admission number is already in use.");
 
-      const hasFamily = [form.familyName, form.fatherName, form.motherName, form.guardianName, form.parentPhone, form.parentEmail].some((value) => value.trim());
+      const hasFamily = [
+        form.familyName,
+        form.fatherName,
+        form.motherName,
+        form.guardianName,
+        form.parentPhone,
+        form.parentEmail,
+      ].some((value) => value.trim());
       let familyId: string | null = editing?.familyId || null;
 
       if (hasFamily) {
-        const familyPayload: Record<string, any> = {
-          familyName: form.familyName.trim() || form.guardianName.trim() || `${firstName} Family`,
-          family_name: form.familyName.trim() || form.guardianName.trim() || `${firstName} Family`,
-          fatherName: form.fatherName.trim(), father_name: form.fatherName.trim(),
-          motherName: form.motherName.trim(), mother_name: form.motherName.trim(),
-          guardianName: form.guardianName.trim(), guardian_name: form.guardianName.trim(),
-          phone: form.parentPhone.trim(), email: form.parentEmail.trim(), updatedAt: now,
+        const familyPayload: Record<string, unknown> = {
+          familyName:
+            form.familyName.trim() ||
+            form.guardianName.trim() ||
+            `${firstName} Family`,
+          family_name:
+            form.familyName.trim() ||
+            form.guardianName.trim() ||
+            `${firstName} Family`,
+          fatherName: form.fatherName.trim(),
+          father_name: form.fatherName.trim(),
+          motherName: form.motherName.trim(),
+          mother_name: form.motherName.trim(),
+          guardianName: form.guardianName.trim(),
+          guardian_name: form.guardianName.trim(),
+          phone: form.parentPhone.trim(),
+          email: form.parentEmail.trim(),
+          updatedAt: now,
         };
 
-        if (familyId && families.some((family) => String(family.id) === String(familyId))) {
-          writeRecords("families", families.map((family) =>
-            String(family.id) === String(familyId) ? { ...family, ...familyPayload } : family
-          ));
+        if (
+          familyId &&
+          families.some((family) => String(family.id) === String(familyId))
+        ) {
+          writeRecords(
+            "families",
+            families.map((family) =>
+              String(family.id) === String(familyId)
+                ? { ...family, ...familyPayload }
+                : family
+            )
+          );
         } else {
           familyId = makeId("families");
-          const newFamily: DataRecord = { id: familyId, createdAt: now, updatedAt: now, ...familyPayload };
+          const newFamily: DataRecord = {
+            id: familyId,
+            createdAt: now,
+            updatedAt: now,
+            ...familyPayload,
+          };
           writeRecords("families", [newFamily, ...families]);
         }
       }
 
       const studentId = editing?.id || makeId("students");
-      const finalPhotoPath = photoFile ? await compressPhotoToDataUrl(photoFile) : photoPath;
-      const fullStudentName = [firstName, form.middleName.trim(), form.lastName.trim()].filter(Boolean).join(" ");
+      const finalPhotoPath = photoFile
+        ? await compressPhotoToDataUrl(photoFile)
+        : photoPath;
+      const fullStudentName = [
+        firstName,
+        form.middleName.trim(),
+        form.lastName.trim(),
+      ]
+        .filter(Boolean)
+        .join(" ");
       const selectedBatch = batches.find((batch) => batch.id === form.batchId);
-      const normalizedStatus = form.status === "inactive" || form.status === "suspended"
-        ? "inactive"
-        : form.status === "examinee" ? "examinee" : "active";
+      const normalizedStatus =
+        form.status === "inactive" || form.status === "suspended"
+          ? "inactive"
+          : form.status === "examinee"
+            ? "examinee"
+            : "active";
 
-      const existingStudent = students.find((student) => String(student.id) === String(studentId));
+      const existingStudent = students.find(
+        (student) => String(student.id) === String(studentId)
+      );
       const loginId = `SA-${admissionNo}`;
       const enteredPassword = form.studentPassword.trim();
       const currentPassword = String(
-        existingStudent?.loginPassword || existingStudent?.studentPassword || existingStudent?.student_password || ""
+        existingStudent?.loginPassword ||
+          existingStudent?.studentPassword ||
+          existingStudent?.student_password ||
+          ""
       );
-      const loginPassword = enteredPassword || currentPassword || generateStudentPassword();
+      const loginPassword =
+        enteredPassword || currentPassword || generateStudentPassword();
       const passwordUpdatedAt = enteredPassword
         ? now
-        : String(existingStudent?.passwordUpdatedAt || existingStudent?.password_updated_at || "");
+        : String(
+            existingStudent?.passwordUpdatedAt ||
+              existingStudent?.password_updated_at ||
+              ""
+          );
 
       const studentPayload: DataRecord = {
         id: studentId,
-        createdAt: students.find((student) => String(student.id) === String(studentId))?.createdAt || now,
+        createdAt: existingStudent?.createdAt || now,
         updatedAt: now,
-        admissionNo, admission_number: admissionNo,
-        loginId, studentLoginId: loginId, student_login_id: loginId,
-        loginPassword, studentPassword: loginPassword, student_password: loginPassword,
-        passwordUpdatedAt, password_updated_at: passwordUpdatedAt,
+        admissionNo,
+        admission_number: admissionNo,
+        loginId,
+        studentLoginId: loginId,
+        student_login_id: loginId,
+        loginPassword,
+        studentPassword: loginPassword,
+        student_password: loginPassword,
+        passwordUpdatedAt,
+        password_updated_at: passwordUpdatedAt,
         name: fullStudentName,
-        firstName, first_name: firstName,
-        middleName: form.middleName.trim(), middle_name: form.middleName.trim(),
-        lastName: form.lastName.trim(), last_name: form.lastName.trim(),
-        phone: form.studentPhone.trim(), studentPhone: form.studentPhone.trim(),
+        firstName,
+        first_name: firstName,
+        middleName: form.middleName.trim(),
+        middle_name: form.middleName.trim(),
+        lastName: form.lastName.trim(),
+        last_name: form.lastName.trim(),
+        phone: form.studentPhone.trim(),
+        studentPhone: form.studentPhone.trim(),
         status: normalizedStatus,
-        batchId: form.batchId || "", batch_id: form.batchId || "",
+        batchId: form.batchId || "",
+        batch_id: form.batchId || "",
         classBatch: selectedBatch?.name || "",
         course: selectedBatch?.name || "",
-        familyId, family_id: familyId,
+        familyId,
+        family_id: familyId,
         familyName: form.familyName.trim(),
-        fatherName: form.fatherName.trim(), motherName: form.motherName.trim(),
+        fatherName: form.fatherName.trim(),
+        motherName: form.motherName.trim(),
         guardianName: form.guardianName.trim(),
-        parentPhone: form.parentPhone.trim(), parentEmail: form.parentEmail.trim(),
-        photoPath: finalPhotoPath || "", photoUrl: finalPhotoPath || "", photo_url: finalPhotoPath || "",
-        admissionDate: students.find((student) => String(student.id) === String(studentId))?.admissionDate || now,
+        parentPhone: form.parentPhone.trim(),
+        parentEmail: form.parentEmail.trim(),
+        photoPath: finalPhotoPath || "",
+        photoUrl: finalPhotoPath || "",
+        photo_url: finalPhotoPath || "",
+        admissionDate: existingStudent?.admissionDate || now,
       };
 
       const updatedStudents = editing
-        ? students.map((student) => String(student.id) === String(studentId) ? { ...student, ...studentPayload } : student)
+        ? students.map((student) =>
+            String(student.id) === String(studentId)
+              ? { ...student, ...studentPayload }
+              : student
+          )
         : [studentPayload, ...students];
       writeRecords("students", updatedStudents);
 
       // Save directly to MySQL database via API
       try {
-        const studentDbId = editing?.dbId || (typeof editing?.id === "number" ? editing.id : Number(String(editing?.id || "").replace("STU-", "")) || undefined);
+        const studentDbId =
+          editing?.dbId ||
+          (typeof editing?.id === "number"
+            ? editing.id
+            : Number(String(editing?.id || "").replace("STU-", "")) ||
+              undefined);
         await fetch("/api/admin/students", {
           method: editing ? "PUT" : "POST",
           headers: { "Content-Type": "application/json" },
@@ -550,9 +751,12 @@ function AcademicRecords({
       setPhotoFile(null);
       setPhotoPreview("");
       setPhotoPath("");
-      setNotice(editing
-        ? "Student record updated successfully."
-        : "Admission completed. Student added to the Students list.");
+      toast.success(
+        editing ? "Student updated" : "Admission completed",
+        editing
+          ? `${fullStudentName}'s record has been updated.`
+          : `${fullStudentName} has been added to the student register.`
+      );
       await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to save student.");
@@ -562,65 +766,115 @@ function AcademicRecords({
   };
 
   const deleteStudent = async (row: StudentRow) => {
-    if (!window.confirm(`Permanently delete ${fullName(row)} (${row.admissionNo})? This cannot be undone.`)) return;
+    const ok = await confirm({
+      title: "Delete student record?",
+      description: `Permanently delete ${fullName(row)}${row.admissionNo ? ` (${row.admissionNo})` : ""}? This action cannot be undone.`,
+      confirmLabel: "Delete student",
+      cancelLabel: "Cancel",
+      tone: "danger",
+    });
+    if (!ok) return;
+
     try {
-      writeRecords("students", readRecords("students").filter((student) => String(student.id) !== String(row.id)));
-      const dbId = row.dbId || Number(String(row.id).replace("STU-", "")) || undefined;
+      writeRecords(
+        "students",
+        readRecords("students").filter(
+          (student) => String(student.id) !== String(row.id)
+        )
+      );
+      const dbId =
+        row.dbId || Number(String(row.id).replace("STU-", "")) || undefined;
       if (dbId) {
-        await fetch(`/api/admin/students?id=${dbId}`, { method: "DELETE" }).catch(console.error);
+        await fetch(`/api/admin/students?id=${dbId}`, {
+          method: "DELETE",
+        }).catch(console.error);
       }
-      setNotice("Student record deleted.");
+      toast.success("Student deleted", `${fullName(row)} was removed.`);
       await refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to delete student.");
+      const msg =
+        e instanceof Error ? e.message : "Unable to delete student.";
+      setError(msg);
+      toast.error("Delete failed", msg);
     }
   };
 
   const toggleSuspend = async (row: StudentRow) => {
     const next = isSuspended(row.status) ? "active" : "inactive";
     const action = next === "inactive" ? "Suspend" : "Reactivate";
-    if (!window.confirm(`${action} ${fullName(row)}?`)) return;
+    const ok = await confirm({
+      title: `${action} student?`,
+      description:
+        next === "inactive"
+          ? `${fullName(row)} will be marked as suspended and moved out of active enrollment.`
+          : `${fullName(row)} will be restored to active enrollment status.`,
+      confirmLabel: action,
+      cancelLabel: "Cancel",
+      tone: next === "inactive" ? "danger" : "primary",
+    });
+    if (!ok) return;
 
     try {
       const students = readRecords("students");
-      writeRecords("students", students.map((student) =>
-        String(student.id) === String(row.id)
-          ? { ...student, status: next, updatedAt: new Date().toISOString() }
-          : student
-      ));
-      const dbId = row.dbId || Number(String(row.id).replace("STU-", "")) || undefined;
+      writeRecords(
+        "students",
+        students.map((student) =>
+          String(student.id) === String(row.id)
+            ? { ...student, status: next, updatedAt: new Date().toISOString() }
+            : student
+        )
+      );
+      const dbId =
+        row.dbId || Number(String(row.id).replace("STU-", "")) || undefined;
       if (dbId) {
         await fetch("/api/admin/students", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: dbId, status: next === "active" ? "Active" : "Inactive" }),
+          body: JSON.stringify({
+            id: dbId,
+            status: next === "active" ? "Active" : "Inactive",
+          }),
         }).catch(console.error);
       }
-      setNotice(next === "inactive" ? "Student suspended." : "Student reactivated.");
+      toast.success(
+        next === "inactive" ? "Student suspended" : "Student reactivated",
+        `${fullName(row)} status updated.`
+      );
       await refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to update student status.");
+      const msg =
+        e instanceof Error ? e.message : "Unable to update student status.";
+      setError(msg);
+      toast.error("Update failed", msg);
     }
   };
 
-  /* CSV IMPORT */
-
+  /* CSV IMPORT — EXACT EXISTING PARSING & RECORD CREATION LOGIC */
   const importCsv = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
     setSaving(true);
     setError("");
-    setNotice("");
 
     try {
-      const lines = (await file.text()).replace(/^\uFEFF/, "").split(/\r?\n/).filter((line) => line.trim());
+      const lines = (await file.text())
+        .replace(/^\uFEFF/, "")
+        .split(/\r?\n/)
+        .filter((line) => line.trim());
       if (lines.length < 2) throw new Error("CSV file has no student rows.");
 
-      const headers = parseCsvLine(lines[0]).map((header) => header.toLowerCase().replace(/\s+/g, "").replace(/_/g, ""));
-      const index = (...names: string[]) => headers.findIndex((header) => names.includes(header));
+      const headers = parseCsvLine(lines[0]).map((header) =>
+        header.toLowerCase().replace(/\s+/g, "").replace(/_/g, "")
+      );
+      const index = (...names: string[]) =>
+        headers.findIndex((header) => names.includes(header));
       const nameIndex = index("name", "studentname", "fullname");
-      const admissionIndex = index("admissionno", "admissionnumber", "admissionid");
+      const admissionIndex = index(
+        "admissionno",
+        "admissionnumber",
+        "admissionid"
+      );
       const phoneIndex = index("phone", "studentphone", "mobile");
       const courseIndex = index("course", "class", "batch", "classbatch");
       const fatherIndex = index("fathername", "father");
@@ -634,7 +888,13 @@ function AcademicRecords({
       }
 
       const students = readRecords("students");
-      const existingNumbers = new Set(students.map((student) => String(student.admissionNo || student.admission_number || "").trim().toLowerCase()));
+      const existingNumbers = new Set(
+        students.map((student) =>
+          String(student.admissionNo || student.admission_number || "")
+            .trim()
+            .toLowerCase()
+        )
+      );
       const families = readRecords("families");
       const now = new Date().toISOString();
       const importedRows: DataRecord[] = [];
@@ -645,8 +905,14 @@ function AcademicRecords({
         const values = parseCsvLine(lines[i]);
         const name = (values[nameIndex] || "").trim();
         const admissionNo = (values[admissionIndex] || "").trim();
-        if (!name || !admissionNo) { failures.push(`Row ${i + 1}: missing name/admission number`); continue; }
-        if (existingNumbers.has(admissionNo.toLowerCase())) { failures.push(`Row ${i + 1}: duplicate admission number`); continue; }
+        if (!name || !admissionNo) {
+          failures.push(`Row ${i + 1}: missing name/admission number`);
+          continue;
+        }
+        if (existingNumbers.has(admissionNo.toLowerCase())) {
+          failures.push(`Row ${i + 1}: duplicate admission number`);
+          continue;
+        }
 
         const parts = name.split(/\s+/);
         const firstName = parts[0] || "";
@@ -654,640 +920,518 @@ function AcademicRecords({
         const lastName = parts.length > 1 ? parts[parts.length - 1] : "";
         const fatherName = fatherIndex >= 0 ? values[fatherIndex] || "" : "";
         const motherName = motherIndex >= 0 ? values[motherIndex] || "" : "";
-        const guardianName = guardianIndex >= 0 ? values[guardianIndex] || "" : "";
-        const parentPhone = parentPhoneIndex >= 0 ? values[parentPhoneIndex] || "" : "";
-        const parentEmail = parentEmailIndex >= 0 ? values[parentEmailIndex] || "" : "";
+        const guardianName =
+          guardianIndex >= 0 ? values[guardianIndex] || "" : "";
+        const parentPhone =
+          parentPhoneIndex >= 0 ? values[parentPhoneIndex] || "" : "";
+        const parentEmail =
+          parentEmailIndex >= 0 ? values[parentEmailIndex] || "" : "";
         let familyId: string | null = null;
 
-        if ([fatherName, motherName, guardianName, parentPhone, parentEmail].some(Boolean)) {
+        if (
+          [
+            fatherName,
+            motherName,
+            guardianName,
+            parentPhone,
+            parentEmail,
+          ].some(Boolean)
+        ) {
           familyId = makeId("families");
           importedFamilies.push({
-            id: familyId, createdAt: now, updatedAt: now,
+            id: familyId,
+            createdAt: now,
+            updatedAt: now,
             familyName: guardianName || `${firstName} Family`,
             family_name: guardianName || `${firstName} Family`,
-            fatherName, father_name: fatherName,
-            motherName, mother_name: motherName,
-            guardianName, guardian_name: guardianName,
-            phone: parentPhone, email: parentEmail,
+            fatherName,
+            father_name: fatherName,
+            motherName,
+            mother_name: motherName,
+            guardianName,
+            guardian_name: guardianName,
+            phone: parentPhone,
+            email: parentEmail,
           });
         }
 
         const course = courseIndex >= 0 ? values[courseIndex] || "" : "";
         const phone = phoneIndex >= 0 ? values[phoneIndex] || "" : "";
         importedRows.push({
-          id: makeId("students"), createdAt: now, updatedAt: now,
-          name, admissionNo, admission_number: admissionNo,
-          firstName, first_name: firstName, middleName, middle_name: middleName,
-          lastName, last_name: lastName, phone, studentPhone: phone,
-          course, classBatch: course, status: "active",
-          familyId, family_id: familyId,
-          fatherName, motherName, guardianName, parentPhone, parentEmail,
+          id: makeId("students"),
+          createdAt: now,
+          updatedAt: now,
+          name,
+          admissionNo,
+          admission_number: admissionNo,
+          firstName,
+          first_name: firstName,
+          middleName,
+          middle_name: middleName,
+          lastName,
+          last_name: lastName,
+          phone,
+          studentPhone: phone,
+          course,
+          classBatch: course,
+          status: "active",
+          familyId,
+          family_id: familyId,
+          fatherName,
+          motherName,
+          guardianName,
+          parentPhone,
+          parentEmail,
         });
         existingNumbers.add(admissionNo.toLowerCase());
       }
 
-      if (importedFamilies.length) writeRecords("families", [...importedFamilies, ...families]);
-      if (importedRows.length) writeRecords("students", [...importedRows, ...students]);
-      setNotice(`${importedRows.length} student(s) imported successfully.${failures.length ? ` ${failures.length} row(s) skipped.` : ""}`);
-      if (failures.length) setError(failures.slice(0, 5).join(" • "));
+      if (importedFamilies.length)
+        writeRecords("families", [...importedFamilies, ...families]);
+      if (importedRows.length)
+        writeRecords("students", [...importedRows, ...students]);
+
+      toast.success(
+        "CSV import complete",
+        `${importedRows.length} student(s) imported.${failures.length ? ` ${failures.length} row(s) skipped.` : ""}`
+      );
+      if (failures.length) setError(failures.slice(0, 5).join(" · "));
       await refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to import CSV.");
+      const msg = e instanceof Error ? e.message : "Unable to import CSV.";
+      setError(msg);
+      toast.error("Import failed", msg);
     } finally {
       setSaving(false);
       event.target.value = "";
     }
   };
 
+  const renderStatus = (row: StudentRow) => {
+    if (isSuspended(row.status)) {
+      return <StatusIndicator label="Suspended" tone="danger" />;
+    }
+    if (row.status === "examinee") {
+      return <StatusIndicator label="Examinee" tone="info" />;
+    }
+    return <StatusIndicator label="Active" tone="success" />;
+  };
+
+  const kpiItems = useMemo(
+    () => [
+      {
+        id: "total",
+        label: isStudents ? "Total students" : "Total admissions",
+        value: rows.length.toLocaleString("en-IN"),
+        hint: "All registered records",
+        icon: <UsersRound className="h-4 w-4" />,
+        tone: "accent" as const,
+      },
+      {
+        id: "active",
+        label: "Active students",
+        value: activeCount.toLocaleString("en-IN"),
+        hint: "Currently enrolled",
+        icon: <CheckCircle2 className="h-4 w-4" />,
+        tone: "success" as const,
+      },
+      {
+        id: "suspended",
+        label: "Suspended",
+        value: suspendedCount.toLocaleString("en-IN"),
+        hint: "Temporarily inactive",
+        icon: <ShieldBan className="h-4 w-4" />,
+        tone: "warning" as const,
+      },
+      {
+        id: "date",
+        label: "Admission date",
+        value: todayLabel(),
+        hint: `${examineeCount} examinee ${examineeCount === 1 ? "record" : "records"}`,
+        icon: <CalendarDays className="h-4 w-4" />,
+        tone: "default" as const,
+      },
+    ],
+    [isStudents, rows.length, activeCount, suspendedCount, examineeCount]
+  );
+
   return (
-    <main className={styles.page}>
-      <header className={styles.hero}>
-        <div className={styles.heroCopy}>
-          <div className={styles.eyebrow}>
-            <span /> STUDY ARENA <i>/</i> ACADEMIC MANAGEMENT
-          </div>
+    <AdminWorkspace>
+      {/* Hidden CSV file input */}
+      <input
+        ref={importRef}
+        type="file"
+        accept=".csv,text/csv"
+        hidden
+        onChange={importCsv}
+      />
 
-          <h1>
-            {isStudents ? "Student Directory" : "Admissions"}
-          </h1>
-
-          <p>
-            {isStudents
-              ? "Your official student register — admitted learners only, with secure record controls."
-              : "Complete a student admission with parent and guardian details in one structured form."}
-          </p>
-        </div>
-
-        <div className={styles.heroIcon}>
-          {isStudents ? (
-            <GraduationCap size={42} strokeWidth={1.7} />
-          ) : (
-            <UserPlus size={42} strokeWidth={1.7} />
-          )}
-        </div>
-      </header>
-
-      <section className={styles.metrics}>
-        <article className={`${styles.metric} ${styles.metricViolet}`}>
-          <span className={styles.metricIcon}>
-            <UsersRound size={28} />
-          </span>
-          <div>
-            <small>
-              {isStudents ? "TOTAL STUDENTS" : "TOTAL ADMISSIONS"}
-            </small>
-            <strong>{rows.length}</strong>
-            <em>All registered records</em>
-          </div>
-        </article>
-
-        <article className={`${styles.metric} ${styles.metricMint}`}>
-          <span className={styles.metricIcon}>
-            <CheckCircle2 size={28} />
-          </span>
-          <div>
-            <small>ACTIVE STUDENTS</small>
-            <strong>{activeCount}</strong>
-            <em>Currently enrolled</em>
-          </div>
-        </article>
-
-        <article className={`${styles.metric} ${styles.metricAmber}`}>
-          <span className={styles.metricIcon}>
-            <ShieldBan size={28} />
-          </span>
-          <div>
-            <small>SUSPENDED</small>
-            <strong>{suspendedCount}</strong>
-            <em>Temporarily inactive</em>
-          </div>
-        </article>
-
-        <article className={`${styles.metric} ${styles.metricBlue}`}>
-          <span className={styles.metricIcon}>
-            <CalendarDays size={28} />
-          </span>
-          <div>
-            <small>ADMISSION DATE</small>
-            <strong className={styles.dateMetric}>
-              {todayLabel()}
-            </strong>
-            <em>Current academic activity</em>
-          </div>
-        </article>
-      </section>
-
-      <section className={styles.listCard}>
-        <div className={styles.listTop}>
-          <div>
-            <span className={styles.sectionKicker}>
-              {isStudents ? "ACADEMIC RECORDS" : "ADMISSION DESK"}
-            </span>
-
-            <h2>
-              {isStudents ? "Enrolled students" : "Admission register"}
-            </h2>
-
-            <p>
-              {isStudents
-                ? "Only completed admissions appear in this directory."
-                : "Every completed admission is added to the student directory automatically."}
-            </p>
-          </div>
-
-          <div className={styles.topActions}>
+      {/* 1. FLUSH WORKSPACE HEADER */}
+      <PageToolbar
+        title="Academic Management"
+        subtitle={
+          isStudents
+            ? "Official enrolled student directory with status, family, and portal access controls."
+            : "Register new student admissions together with parent and guardian records."
+        }
+        actions={
+          <>
             {isStudents && (
-              <>
-                <input
-                  ref={importRef}
-                  type="file"
-                  accept=".csv,text/csv"
-                  hidden
-                  onChange={importCsv}
-                />
-
-                <button
-                  className={styles.secondaryButton}
-                  onClick={() => importRef.current?.click()}
-                  disabled={saving}
-                >
-                  <ArrowUpFromLine size={19} />
-                  Import CSV
-                </button>
-
-                <button
-                  className={styles.secondaryButton}
-                  onClick={() => downloadCsv(filtered)}
-                >
-                  <ArrowDownToLine size={19} />
-                  Export CSV
-                </button>
-              </>
-            )}
-
-            {!isStudents && (
-              <button
-                className={styles.secondaryButton}
-                onClick={() => downloadCsv(filtered)}
+              <ActionButton
+                type="button"
+                variant="secondary"
+                disabled={saving}
+                onClick={() => importRef.current?.click()}
+                icon={<ArrowUpFromLine className="h-3.5 w-3.5" />}
               >
-                <ArrowDownToLine size={19} />
-                Export CSV
-              </button>
+                Import CSV
+              </ActionButton>
             )}
+            <ActionButton
+              type="button"
+              variant="secondary"
+              onClick={() => downloadCsv(filtered)}
+              icon={<ArrowDownToLine className="h-3.5 w-3.5" />}
+            >
+              Export CSV
+            </ActionButton>
+            <ActionButton
+              type="button"
+              variant="primary"
+              onClick={openAdd}
+              icon={<Plus className="h-4 w-4" />}
+            >
+              Add admission
+            </ActionButton>
+          </>
+        }
+      />
 
-            {!isStudents && (
-              <button
-                className={styles.primaryButton}
-                onClick={openAdd}
-              >
-                <Plus size={21} />
-                Add admission
-              </button>
-            )}
-          </div>
-        </div>
+      {/* 2. SMOOTH ANIMATED WORKSPACE TABS (ADMISSIONS / STUDENTS) */}
+      <UnderlineTabs<AcademicMode>
+        layoutId="sa-academic-mode-tab"
+        active={activeTab}
+        onChange={(next) => {
+          setActiveTab(next);
+          setPage(1);
+          setError("");
+        }}
+        tabs={[
+          {
+            id: "admissions",
+            label: "Admissions",
+            count: rows.length,
+            icon: <UserPlus className="h-4 w-4" />,
+          },
+          {
+            id: "students",
+            label: "Students Directory",
+            count: activeCount,
+            icon: <GraduationCap className="h-4 w-4" />,
+          },
+        ]}
+      />
 
-        <div className={styles.filterBar}>
-          <label className={styles.searchField}>
-            <Search size={21} />
-            <input
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
+      {/* 3. EDGE-TO-EDGE 4-KPI STRIP */}
+      <KpiStrip items={kpiItems} columns={4} />
+
+      {/* 4. FLUSH FILTER & CATEGORY BAR */}
+      <FilterBar
+        search={query}
+        onSearchChange={(val) => {
+          setQuery(val);
+          setPage(1);
+        }}
+        searchPlaceholder="Search name, admission no., batch, or phone..."
+        filters={
+          isStudents ? (
+            <SegmentedTabs<"active" | "suspended" | "examinee">
+              layoutId="sa-student-category-pill"
+              value={studentCategory}
+              onChange={(next) => {
+                setStudentCategory(next);
+                setStatusFilter("all");
                 setPage(1);
               }}
-              placeholder="Search name, admission no., parent or phone..."
+              options={[
+                { id: "active", label: "Active", count: activeCount },
+                { id: "suspended", label: "Suspended", count: suspendedCount },
+                { id: "examinee", label: "Examinees", count: examineeCount },
+              ]}
             />
-          </label>
-
-          <label className={styles.statusFilter}>
-            <Filter size={18} />
+          ) : (
             <select
+              aria-label="Filter by student status"
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
+              className="h-[40px] rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] px-3 text-[13px] font-medium text-[var(--sa-text)] outline-none transition-colors focus:border-[var(--sa-accent)] md:h-[36px]"
             >
-              <option value="all">All students</option>
+              <option value="all">All statuses</option>
               <option value="active">Active</option>
               <option value="inactive">Suspended</option>
             </select>
-          </label>
+          )
+        }
+        rightSlot={
+          <>
+            <span className="sa-num hidden text-[12px] text-[var(--sa-text-muted)] sm:inline">
+              {filtered.length} {filtered.length === 1 ? "record" : "records"}
+            </span>
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              aria-label="Refresh records"
+              title="Refresh records"
+              className="flex h-[36px] w-[36px] items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-text-secondary)] transition-colors hover:bg-[var(--sa-surface-hover)] hover:text-[var(--sa-text)] active:scale-95"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+              />
+            </button>
+          </>
+        }
+      />
 
+      {/* Optional inline error alert (e.g. CSV skipped rows) */}
+      {error && !modalOpen && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 border-b border-[var(--sa-border)] bg-[var(--sa-danger-soft)] px-4 py-2.5 text-[13px] text-[var(--sa-danger)] md:px-5"
+        >
+          <span className="flex min-w-0 items-center gap-2 font-medium">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span className="truncate">{error}</span>
+          </span>
           <button
-            className={styles.iconButton}
-            onClick={() => void refresh()}
-            aria-label="Refresh records"
-            title="Refresh"
+            type="button"
+            onClick={() => setError("")}
+            aria-label="Dismiss error"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border-0 bg-transparent text-[var(--sa-danger)] hover:bg-black/5"
           >
-            <RefreshCw size={20} />
+            <X className="h-4 w-4" />
           </button>
         </div>
+      )}
 
-        {(error || notice) && (
-          <div
-            className={
-              error ? styles.errorNotice : styles.successNotice
-            }
-          >
-            <span>
-              {error ? (
-                <AlertCircle size={19} />
-              ) : (
-                <CheckCircle2 size={19} />
-              )}
-            </span>
-
-            <p>{error || notice}</p>
-
-            <button
-              onClick={() => {
-                setError("");
-                setNotice("");
-              }}
-              aria-label="Dismiss"
-            >
-              <X size={17} />
-            </button>
-          </div>
-        )}
-
-        {/* STUDENTS ONLY: CATEGORY TABS */}
-        {isStudents && (
-          <div
-            className={styles.studentCategoryTabs}
-            role="tablist"
-            aria-label="Student categories"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={studentCategory === "active"}
-              className={
-                studentCategory === "active"
-                  ? styles.studentCategoryActive
-                  : styles.studentCategoryTab
-              }
-              onClick={() => {
-                setStudentCategory("active");
-                setStatusFilter("all");
-                setPage(1);
-              }}
-            >
-              Active Students <span>{activeCount}</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={studentCategory === "suspended"}
-              className={
-                studentCategory === "suspended"
-                  ? styles.studentCategoryActive
-                  : styles.studentCategoryTab
-              }
-              onClick={() => {
-                setStudentCategory("suspended");
-                setStatusFilter("all");
-                setPage(1);
-              }}
-            >
-              Suspended IDs <span>{suspendedCount}</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={studentCategory === "examinee"}
-              className={
-                studentCategory === "examinee"
-                  ? styles.studentCategoryActive
-                  : styles.studentCategoryTab
-              }
-              onClick={() => {
-                setStudentCategory("examinee");
-                setStatusFilter("all");
-                setPage(1);
-              }}
-            >
-              Examinee Students <span>{examineeCount}</span>
-            </button>
-          </div>
-        )}
-
-        {/* STUDENTS: CARD LIST | ADMISSIONS: EXISTING TABLE */}
-        {isStudents ? (
-          <div className={styles.studentCards}>
-            {loading ? (
-              <div className={styles.emptyState}>
-                <span className={styles.loadingSpinner} />
-                Loading student records...
+      {/* 5. MAIN FULL-SCREEN RECORD WORKSPACE (SMOOTH TAB PANEL TRANSITION) */}
+      <AdminTabPanel
+        tabKey={`${activeTab}-${isStudents ? studentCategory : statusFilter}`}
+        className="flex flex-1 flex-col bg-[var(--sa-surface)]"
+      >
+        {loading ? (
+          <div className="divide-y divide-[var(--sa-border-subtle)]">
+            {[0, 1, 2, 3, 4, 5].map((idx) => (
+              <div
+                key={idx}
+                className="flex items-center justify-between gap-4 px-5 py-3.5"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="sa-skeleton h-9 w-9 rounded-full" />
+                  <div className="space-y-1.5">
+                    <div className="sa-skeleton h-3.5 w-40 rounded" />
+                    <div className="sa-skeleton h-3 w-24 rounded" />
+                  </div>
+                </div>
+                <div className="hidden gap-8 md:flex">
+                  <div className="sa-skeleton h-3.5 w-24 rounded" />
+                  <div className="sa-skeleton h-3.5 w-28 rounded" />
+                  <div className="sa-skeleton h-3.5 w-16 rounded" />
+                </div>
               </div>
-            ) : visible.length > 0 ? (
-              visible.map((row) => (
-                <article
-                  className={styles.studentCard}
-                  key={row.id}
-                >
-                  <div className={styles.studentCardSection}>
-                    <span className={styles.studentCardLabel}>
-                      STUDENT INFO
-                    </span>
-
-                    <div className={styles.studentCardIdentity}>
-                      {row.photoUrl ? (
-                        <img
-                          className={styles.studentCardPhoto}
-                          src={row.photoUrl}
-                          alt={`${fullName(row)} profile`}
-                        />
-                      ) : (
-                        <span className={styles.studentCardAvatar}>
-                          {fullName(row).charAt(0).toUpperCase()}
-                        </span>
-                      )}
-
-                      <div>
-                        <strong>{fullName(row)}</strong>
-                        <small>
-                          {row.admissionNo || "No admission number"}
-                        </small>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className={styles.studentCardSection}>
-                    <span className={styles.studentCardLabel}>
-                      COURSE / GRADE
-                    </span>
-
-                    <div className={styles.studentCourse}>
-                      {row.classBatch || "Not assigned"}
-                    </div>
-                  </div>
-
-                  <div className={styles.studentCardSection}>
-                    <span className={styles.studentCardLabel}>
-                      CONTACT
-                    </span>
-
-                    <div className={styles.studentCardContact}>
-                      <span>
-                        <Phone size={16} />
-                        {row.phone || row.parentPhone || "Not provided"}
-                      </span>
-
-                      {row.parentEmail && (
-                        <span>
-                          <Mail size={16} />
-                          {row.parentEmail}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className={styles.studentCardSection}>
-                    <span className={styles.studentCardLabel}>
-                      STATUS
-                    </span>
-
-                    <div className={styles.studentCardStatus}>
-                      <span
-                        className={`${styles.studentStatusBadge} ${
-                          isSuspended(row.status)
-                            ? styles.studentSuspended
-                            : styles.studentActive
-                        }`}
-                      >
-                        {isSuspended(row.status)
-                          ? "SUSPENDED"
-                          : "ACTIVE"}
-                      </span>
-
-                      {row.status === "examinee" && (
-                        <span className={styles.examineeBadge}>
-                          EXAMINEE
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className={styles.studentCardOperations}>
-                    <span className={styles.studentCardLabel}>
-                      OPERATIONS
-                    </span>
-
-                    <div className={styles.studentCardActions}>
-                      <button
-                        type="button"
-                        onClick={() => openEdit(row)}
-                        title="Edit student"
-                        aria-label="Edit student"
-                      >
-                        <Pencil size={19} />
-                      </button>
-
-                      <button
-                        type="button"
-                        className={
-                          isSuspended(row.status)
-                            ? styles.cardRestore
-                            : styles.cardSuspend
-                        }
-                        onClick={() => void toggleSuspend(row)}
-                        title={
-                          isSuspended(row.status)
-                            ? "Reactivate student"
-                            : "Suspend student"
-                        }
-                        aria-label={
-                          isSuspended(row.status)
-                            ? "Reactivate student"
-                            : "Suspend student"
-                        }
-                      >
-                        {isSuspended(row.status) ? (
-                          <ShieldCheck size={20} />
-                        ) : (
-                          <ShieldBan size={20} />
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        className={styles.cardDelete}
-                        onClick={() => void deleteStudent(row)}
-                        title="Delete student"
-                        aria-label="Delete student"
-                      >
-                        <Trash2 size={19} />
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              ))
-            ) : (
-              <div className={styles.emptyState}>
-                <span className={styles.emptyIcon}>
-                  <GraduationCap size={32} />
-                </span>
-
-                <strong>
-                  {query
-                    ? "No matching students"
-                    : studentCategory === "active"
-                      ? "No active students"
+            ))}
+          </div>
+        ) : visible.length === 0 ? (
+          <div className="flex flex-1 items-center justify-center">
+            <EmptyState
+              icon={<GraduationCap className="h-5 w-5" />}
+              title={
+                query || statusFilter !== "all"
+                  ? "No matching records"
+                  : isStudents
+                    ? studentCategory === "active"
+                      ? "No active students yet"
                       : studentCategory === "suspended"
                         ? "No suspended students"
-                        : "No examinee students"}
-                </strong>
-
-                <small>
-                  {query
-                    ? "Try a different search term."
-                    : "Students in this category will appear here."}
-                </small>
-              </div>
-            )}
+                        : "No examinee students"
+                    : "No admissions yet"
+              }
+              description={
+                query || statusFilter !== "all"
+                  ? "Try adjusting your search or status filter to see more records."
+                  : "Complete a new admission to add the student and parent details together."
+              }
+              action={
+                query || statusFilter !== "all" ? (
+                  <ActionButton
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setQuery("");
+                      setStatusFilter("all");
+                      setPage(1);
+                    }}
+                  >
+                    Clear filters
+                  </ActionButton>
+                ) : (
+                  <ActionButton
+                    type="button"
+                    variant="primary"
+                    onClick={openAdd}
+                    icon={<Plus className="h-4 w-4" />}
+                  >
+                    Add first admission
+                  </ActionButton>
+                )
+              }
+            />
           </div>
         ) : (
-          <div className={styles.tableWrap}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th>STUDENT</th>
-                  <th>ADMISSION NO.</th>
-                  <th>CLASS / BATCH</th>
-                  <th>PARENT / GUARDIAN</th>
-                  <th>CONTACT</th>
-                  <th>STATUS</th>
-                  <th className={styles.actionColumn}>ACTIONS</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {loading ? (
-                  <tr>
-                    <td colSpan={7}>
-                      <div className={styles.emptyState}>
-                        <span className={styles.loadingSpinner} />
-                        Loading academic records...
-                      </div>
-                    </td>
+          <>
+            {/* DESKTOP HIGH-DENSITY FULL-WIDTH TABLE (md+) */}
+            <div className="sa-scroll hidden flex-1 overflow-x-auto md:block">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-[var(--sa-border)] bg-[var(--sa-surface-subtle)]/60 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--sa-text-muted)]">
+                    <th className="px-5 py-3">Student</th>
+                    <th className="px-4 py-3">Admission No.</th>
+                    <th className="px-4 py-3">Class / Batch</th>
+                    <th className="px-4 py-3">Parent / Guardian</th>
+                    <th className="px-4 py-3">Contact</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-5 py-3 text-right">Actions</th>
                   </tr>
-                ) : (
-                  visible.map((row) => (
-                    <tr key={row.id}>
-                      <td>
-                        <div className={styles.studentCell}>
+                </thead>
+                <tbody className="divide-y divide-[var(--sa-border-subtle)] text-[13.5px]">
+                  {visible.map((row, idx) => (
+                    <motion.tr
+                      key={row.id}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={{
+                        duration: 0.14,
+                        delay: idx * 0.02,
+                        ease: SA_EASE,
+                      }}
+                      className="transition-colors hover:bg-[var(--sa-surface-hover)]"
+                    >
+                      {/* Student identity */}
+                      <td className="px-5 py-3">
+                        <div className="flex items-center gap-3">
                           {row.photoUrl ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
                             <img
-                              className={styles.studentAvatar}
                               src={row.photoUrl}
                               alt={`${fullName(row)} profile`}
-                              style={{ objectFit: "cover" }}
+                              className="h-9 w-9 shrink-0 rounded-full border border-[var(--sa-border)] object-cover"
                             />
                           ) : (
-                            <span className={styles.studentAvatar}>
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--sa-surface-subtle)] text-[12.5px] font-semibold text-[var(--sa-text-secondary)]">
                               {fullName(row).charAt(0).toUpperCase()}
-                            </span>
+                            </div>
                           )}
-
-                          <div>
-                            <strong>{fullName(row)}</strong>
-                            <small>
+                          <div className="min-w-0">
+                            <div className="truncate font-medium text-[var(--sa-text)]">
+                              {fullName(row)}
+                            </div>
+                            <div className="mt-0.5 text-[11.5px] text-[var(--sa-text-muted)]">
                               Added{" "}
                               {row.createdAt
                                 ? new Date(row.createdAt).toLocaleDateString(
-                                    "en-IN"
+                                    "en-IN",
+                                    {
+                                      day: "2-digit",
+                                      month: "short",
+                                      year: "numeric",
+                                    }
                                   )
                                 : "—"}
-                            </small>
+                            </div>
                           </div>
                         </div>
                       </td>
 
-                      <td>
-                        <span className={styles.admissionCode}>
+                      {/* Admission No + Login ID */}
+                      <td className="px-4 py-3">
+                        <div className="sa-num text-[13px] font-medium text-[var(--sa-text)]">
                           {row.admissionNo || "—"}
+                        </div>
+                        {row.loginId && (
+                          <div className="sa-num mt-0.5 text-[11px] text-[var(--sa-text-muted)]">
+                            {row.loginId}
+                          </div>
+                        )}
+                      </td>
+
+                      {/* Class / Batch */}
+                      <td className="px-4 py-3">
+                        <span className="inline-flex items-center gap-1.5 text-[13px] text-[var(--sa-text-secondary)]">
+                          <BookOpen className="h-3.5 w-3.5 shrink-0 text-[var(--sa-text-muted)]" />
+                          <span className="truncate">
+                            {row.classBatch || "Not assigned"}
+                          </span>
                         </span>
                       </td>
 
-                      <td>
-                        <span className={styles.batchBadge}>
-                          <BookOpen size={15} />
-                          {row.classBatch || "Not assigned"}
-                        </span>
-                      </td>
-
-                      <td>
-                        <div className={styles.parentCell}>
-                          <strong>
-                            {row.guardianName ||
-                              row.fatherName ||
-                              row.motherName ||
-                              "Not provided"}
-                          </strong>
-
-                          <small>
+                      {/* Parent / Guardian */}
+                      <td className="px-4 py-3">
+                        <div className="font-medium text-[var(--sa-text)]">
+                          {row.guardianName ||
+                            row.fatherName ||
+                            row.motherName ||
+                            "Not provided"}
+                        </div>
+                        {(row.fatherName || row.motherName) && (
+                          <div className="mt-0.5 text-[11.5px] text-[var(--sa-text-muted)]">
                             {[
                               row.fatherName && `F: ${row.fatherName}`,
                               row.motherName && `M: ${row.motherName}`,
                             ]
                               .filter(Boolean)
                               .join(" · ")}
-                          </small>
-                        </div>
+                          </div>
+                        )}
                       </td>
 
-                      <td>
-                        <div className={styles.contactCell}>
-                          <span>
-                            <Phone size={14} />
+                      {/* Contact */}
+                      <td className="px-4 py-3">
+                        <div className="flex flex-col gap-0.5 text-[12.5px] text-[var(--sa-text-secondary)]">
+                          <span className="sa-num inline-flex items-center gap-1.5">
+                            <Phone className="h-3 w-3 shrink-0 text-[var(--sa-text-muted)]" />
                             {row.parentPhone || row.phone || "—"}
                           </span>
-
                           {row.parentEmail && (
-                            <span>
-                              <Mail size={14} />
-                              {row.parentEmail}
+                            <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--sa-text-muted)]">
+                              <Mail className="h-3 w-3 shrink-0" />
+                              <span className="max-w-[180px] truncate">
+                                {row.parentEmail}
+                              </span>
                             </span>
                           )}
                         </div>
                       </td>
 
-                      <td>
-                        <span
-                          className={`${styles.statusPill} ${
-                            isSuspended(row.status)
-                              ? styles.statusSuspended
-                              : styles.statusActive
-                          }`}
-                        >
-                          <i />
-                          {isSuspended(row.status)
-                            ? "Suspended"
-                            : "Active"}
-                        </span>
-                      </td>
+                      {/* Status */}
+                      <td className="px-4 py-3">{renderStatus(row)}</td>
 
-                      <td>
-                        <div className={styles.rowActions}>
+                      {/* Row Actions */}
+                      <td className="px-5 py-3">
+                        <div className="flex items-center justify-end gap-1">
                           <button
+                            type="button"
                             onClick={() => openEdit(row)}
                             title="Edit student"
-                            aria-label="Edit student"
+                            aria-label={`Edit ${fullName(row)}`}
+                            className="flex h-8 w-8 items-center justify-center rounded-lg border-0 bg-transparent text-[var(--sa-text-secondary)] transition-colors hover:bg-[var(--sa-surface-subtle)] hover:text-[var(--sa-text)]"
                           >
-                            <Pencil size={18} />
+                            <Pencil className="h-4 w-4" />
                           </button>
 
                           <button
-                            className={
-                              isSuspended(row.status)
-                                ? styles.restoreAction
-                                : styles.suspendAction
-                            }
+                            type="button"
                             onClick={() => void toggleSuspend(row)}
                             title={
                               isSuspended(row.status)
@@ -1296,583 +1440,617 @@ function AcademicRecords({
                             }
                             aria-label={
                               isSuspended(row.status)
-                                ? "Reactivate student"
-                                : "Suspend student"
+                                ? `Reactivate ${fullName(row)}`
+                                : `Suspend ${fullName(row)}`
                             }
+                            className={`flex h-8 w-8 items-center justify-center rounded-lg border-0 bg-transparent transition-colors ${
+                              isSuspended(row.status)
+                                ? "text-[var(--sa-success)] hover:bg-[var(--sa-success-soft)]"
+                                : "text-[var(--sa-warning)] hover:bg-[var(--sa-warning-soft)]"
+                            }`}
                           >
                             {isSuspended(row.status) ? (
-                              <ShieldCheck size={19} />
+                              <ShieldCheck className="h-4 w-4" />
                             ) : (
-                              <ShieldBan size={19} />
+                              <ShieldBan className="h-4 w-4" />
                             )}
                           </button>
 
                           <button
-                            className={styles.deleteAction}
+                            type="button"
                             onClick={() => void deleteStudent(row)}
                             title="Delete student"
-                            aria-label="Delete student"
+                            aria-label={`Delete ${fullName(row)}`}
+                            className="flex h-8 w-8 items-center justify-center rounded-lg border-0 bg-transparent text-[var(--sa-text-muted)] transition-colors hover:bg-[var(--sa-danger-soft)] hover:text-[var(--sa-danger)]"
                           >
-                            <Trash2 size={18} />
+                            <Trash2 className="h-4 w-4" />
                           </button>
                         </div>
                       </td>
-                    </tr>
-                  ))
-                )}
+                    </motion.tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
-                {!loading && visible.length === 0 && (
-                  <tr>
-                    <td colSpan={7}>
-                      <div className={styles.emptyState}>
-                        <span className={styles.emptyIcon}>
-                          <GraduationCap size={32} />
-                        </span>
-                        <strong>
-                          {query || statusFilter !== "all"
-                            ? "No matching admissions"
-                            : "No admissions yet"}
-                        </strong>
-                        <small>
-                          {query || statusFilter !== "all"
-                            ? "Try a different search or filter."
-                            : "Add the first admission. Student and parent details will be saved together."}
-                        </small>
-
-                        <button onClick={openAdd}>
-                          <Plus size={18} />
-                          Add first admission
-                        </button>
+            {/* MOBILE NATIVE STACKED RECORD CARDS (< md) */}
+            <div className="flex-1 divide-y divide-[var(--sa-border)] md:hidden">
+              {visible.map((row) => (
+                <article
+                  key={row.id}
+                  className="bg-[var(--sa-surface)] px-4 py-3.5"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      {row.photoUrl ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={row.photoUrl}
+                          alt={`${fullName(row)} profile`}
+                          className="h-10 w-10 shrink-0 rounded-full border border-[var(--sa-border)] object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--sa-surface-subtle)] text-[13px] font-semibold text-[var(--sa-text-secondary)]">
+                          {fullName(row).charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <h3 className="truncate text-[14.5px] font-semibold text-[var(--sa-text)]">
+                          {fullName(row)}
+                        </h3>
+                        <div className="sa-num mt-0.5 text-[12px] text-[var(--sa-text-muted)]">
+                          {row.admissionNo || "No admission no."}
+                        </div>
                       </div>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        <footer className={styles.pagination}>
-          <span>
-            Showing{" "}
-            <b>
-              {filtered.length
-                ? (page - 1) * pageSize + 1
-                : 0}
-              –{Math.min(page * pageSize, filtered.length)}
-            </b>{" "}
-            of <b>{filtered.length}</b> students
-          </span>
-
-          <div>
-            <button
-              disabled={page <= 1}
-              onClick={() =>
-                setPage((p) => Math.max(1, p - 1))
-              }
-            >
-              <ChevronLeft size={17} />
-              Previous
-            </button>
-
-            <strong>
-              {page} / {totalPages}
-            </strong>
-
-            <button
-              disabled={page >= totalPages}
-              onClick={() =>
-                setPage((p) => Math.min(totalPages, p + 1))
-              }
-            >
-              Next
-              <ChevronRight size={17} />
-            </button>
-          </div>
-        </footer>
-      </section>
-
-      {/* ADMISSION / EDIT MODAL — UNCHANGED */}
-      {modalOpen && (
-        <div
-          className={styles.modalBackdrop}
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) {
-              setModalOpen(false);
-            }
-          }}
-        >
-          <section
-            className={styles.modal}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="admissionTitle"
-          >
-            <header className={styles.modalHeader}>
-              <div>
-                <span className={styles.sectionKicker}>
-                  {editing
-                    ? "UPDATE STUDENT RECORD"
-                    : "NEW STUDENT ENROLMENT"}
-                </span>
-
-                <h2 id="admissionTitle">
-                  {editing
-                    ? "Edit admission details"
-                    : "Add new admission"}
-                </h2>
-
-                <p>
-                  Student and parent information is stored together
-                  in one admission.
-                </p>
-              </div>
-
-              <button
-                className={styles.closeButton}
-                onClick={() => setModalOpen(false)}
-                aria-label="Close"
-              >
-                <X size={22} />
-              </button>
-            </header>
-
-            <form
-              onSubmit={saveStudent}
-              className={styles.admissionForm}
-            >
-              <div className={styles.formSection}>
-                <div className={styles.formSectionTitle}>
-                  <span className={styles.formIconPurple}>
-                    <GraduationCap size={22} />
-                  </span>
-
-                  <div>
-                    <h3>Student information</h3>
-                    <p>Basic details of the learner</p>
+                    </div>
+                    {renderStatus(row)}
                   </div>
-                </div>
 
-                <div className={styles.studentPhotoField}>
-                  <div className={styles.studentPhotoPreview}>
-                    {photoPreview ? (
-                      <img src={photoPreview} alt="Student photo preview" />
-                    ) : (
-                      <ImagePlus size={32} />
-                    )}
-                  </div>
-                  <div className={styles.studentPhotoControls}>
-                    <strong>Student profile photo</strong>
-                    <small>Upload a clear passport-size photo. JPG, PNG or WEBP, up to 3 MB.</small>
-                    <div className={styles.studentPhotoButtons}>
-                      <input
-                        ref={photoInputRef}
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        hidden
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (!file) return;
-                          if (!file.type.startsWith("image/")) {
-                            setError("Please select a valid image file.");
-                            return;
-                          }
-                          if (file.size > 3 * 1024 * 1024) {
-                            setError("Student photo must be 3 MB or smaller.");
-                            e.target.value = "";
-                            return;
-                          }
-                          setError("");
-                          setPhotoFile(file);
-                          setPhotoPreview(URL.createObjectURL(file));
-                        }}
-                      />
-                      <button type="button" className={styles.photoChooseButton} onClick={() => photoInputRef.current?.click()}>
-                        <ImagePlus size={16} /> {photoPreview ? "Change photo" : "Choose photo"}
-                      </button>
-                      {photoPreview && (
-                        <button type="button" className={styles.photoRemoveButton} onClick={() => {
-                          setPhotoFile(null);
-                          setPhotoPreview("");
-                          setPhotoPath("");
-                          if (photoInputRef.current) photoInputRef.current.value = "";
-                        }}>
-                          <X size={15} /> Remove
-                        </button>
+                  <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 rounded-lg bg-[var(--sa-canvas)] px-3 py-2.5 text-[12.5px]">
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-[var(--sa-text-muted)]">
+                        Class / Batch
+                      </div>
+                      <div className="mt-0.5 truncate font-medium text-[var(--sa-text)]">
+                        {row.classBatch || "Not assigned"}
+                      </div>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-[var(--sa-text-muted)]">
+                        Guardian
+                      </div>
+                      <div className="mt-0.5 truncate font-medium text-[var(--sa-text)]">
+                        {row.guardianName ||
+                          row.fatherName ||
+                          row.motherName ||
+                          "Not provided"}
+                      </div>
+                    </div>
+                    <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-[var(--sa-text-secondary)]">
+                      <span className="sa-num inline-flex items-center gap-1.5">
+                        <Phone className="h-3.5 w-3.5 text-[var(--sa-text-muted)]" />
+                        {row.parentPhone || row.phone || "No phone"}
+                      </span>
+                      {row.parentEmail && (
+                        <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+                          <Mail className="h-3.5 w-3.5 shrink-0 text-[var(--sa-text-muted)]" />
+                          <span className="truncate">{row.parentEmail}</span>
+                        </span>
                       )}
                     </div>
                   </div>
-                </div>
 
-                <div className={styles.formGrid}>
-                  <label className={styles.span2}>
-                    Admission number *
-                    <input
-                      required
-                      value={form.admissionNo}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          admissionNo: e.target.value,
-                        })
-                      }
-                      placeholder="e.g. SA-2026-001"
-                    />
-                  </label>
-
-                  <label className={styles.span2}>
-                    Student Login ID (auto-generated)
-                    <input
-                      value={`SA-${form.admissionNo.trim() || "AdmissionNumber"}`}
-                      readOnly
-                    />
-                    <small>Student ID is generated automatically from the admission number.</small>
-                  </label>
-
-                  <label className={styles.span2}>
-                    {editing ? "Set student password (optional)" : "Student password (optional)"}
-                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <input
-                        type={showStudentPassword ? "text" : "password"}
-                        value={form.studentPassword}
-                        onChange={(e) => setForm({ ...form, studentPassword: e.target.value })}
-                        placeholder={editing ? "Leave blank to keep current password" : "Leave blank to generate automatically"}
-                        autoComplete="new-password"
-                        style={{ flex: 1, minWidth: 0 }}
-                      />
-                      <button
-                        type="button"
-                        aria-label={showStudentPassword ? "Hide password" : "Show password"}
-                        onClick={() => setShowStudentPassword((value) => !value)}
-                        style={{ border: "1px solid #d7e0ef", borderRadius: 9, padding: 10, background: "#fff", color: "#425675" }}
-                      >
-                        {showStudentPassword ? <EyeOff size={17} /> : <Eye size={17} />}
-                      </button>
-                    </div>
-                    <small>
-                      {editing
-                        ? "Enter a new password only if you want to reset it. Leave blank to keep the current password."
-                        : "Leave blank to generate a temporary password automatically. You can also set one manually."}
-                    </small>
-                  </label>
-
-                  {editing && (
-                    <div className={styles.span2} style={{ padding: 12, border: "1px solid #dbe4f2", borderRadius: 12, background: "#f8faff" }}>
-                      <strong style={{ display: "block", marginBottom: 7, color: "#243452", fontSize: 13 }}>Current student password</strong>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <input
-                          type={showStudentPassword ? "text" : "password"}
-                          value={form.studentPassword || editing.loginPassword || ""}
-                          readOnly
-                          placeholder="Password not set"
-                          style={{ flex: 1, minWidth: 0, background: "#fff" }}
-                        />
-                        <button type="button" onClick={() => setShowStudentPassword((value) => !value)} style={{ border: "1px solid #d7e0ef", borderRadius: 9, padding: 10, background: "#fff", color: "#425675" }}>
-                          {showStudentPassword ? "Hide" : "Show"}
-                        </button>
-                      </div>
-                      <small style={{ display: "block", marginTop: 7, color: "#64748b" }}>
-                        {editing.passwordUpdatedAt ? `Last updated: ${new Date(editing.passwordUpdatedAt).toLocaleString("en-IN")}` : "Initial / existing password"}
-                      </small>
-                    </div>
-                  )}
-
-                  <label>
-                    First name *
-                    <input
-                      required
-                      value={form.firstName}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          firstName: e.target.value,
-                        })
-                      }
-                      placeholder="First name"
-                    />
-                  </label>
-
-                  <label>
-                    Middle name
-                    <input
-                      value={form.middleName}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          middleName: e.target.value,
-                        })
-                      }
-                      placeholder="Middle name"
-                    />
-                  </label>
-
-                  <label>
-                    Last name
-                    <input
-                      value={form.lastName}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          lastName: e.target.value,
-                        })
-                      }
-                      placeholder="Last name"
-                    />
-                  </label>
-
-                  <label>
-                    Student phone
-                    <input
-                      type="tel"
-                      value={form.studentPhone}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          studentPhone: e.target.value,
-                        })
-                      }
-                      placeholder="Student contact number"
-                    />
-                  </label>
-
-                  <label>
-                    Class / Batch
-                    <select
-                      value={form.batchId}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          batchId: e.target.value,
-                        })
-                      }
+                  {/* >=44px Mobile Touch Actions */}
+                  <div className="mt-3 grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openEdit(row)}
+                      className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] px-2 text-[12.5px] font-medium text-[var(--sa-text)] active:scale-[0.98]"
                     >
-                      <option value="">Select class or batch</option>
-                      {batches.map((batch) => (
-                        <option key={batch.id} value={batch.id}>
-                          {batch.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      <Pencil className="h-3.5 w-3.5" />
+                      <span>Edit</span>
+                    </button>
 
-                  <label>
-                    Admission status
-                    <select
-                      value={form.status}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          status: e.target.value,
-                        })
-                      }
+                    <button
+                      type="button"
+                      onClick={() => void toggleSuspend(row)}
+                      className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] px-2 text-[12.5px] font-medium active:scale-[0.98] ${
+                        isSuspended(row.status)
+                          ? "text-[var(--sa-success)]"
+                          : "text-[var(--sa-warning)]"
+                      }`}
                     >
-                      <option value="active">Active</option>
-                      <option value="inactive">Suspended</option>
-                    </select>
-                  </label>
-                </div>
-              </div>
+                      {isSuspended(row.status) ? (
+                        <>
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          <span>Restore</span>
+                        </>
+                      ) : (
+                        <>
+                          <ShieldBan className="h-3.5 w-3.5" />
+                          <span>Suspend</span>
+                        </>
+                      )}
+                    </button>
 
-              <div className={styles.formDivider} />
-
-              <div className={styles.formSection}>
-                <div className={styles.formSectionTitle}>
-                  <span className={styles.formIconOrange}>
-                    <UsersRound size={22} />
-                  </span>
-
-                  <div>
-                    <h3>Parent & family information</h3>
-                    <p>Guardian and parent contact details</p>
+                    <button
+                      type="button"
+                      onClick={() => void deleteStudent(row)}
+                      className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] px-2 text-[12.5px] font-medium text-[var(--sa-danger)] active:scale-[0.98]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Delete</span>
+                    </button>
                   </div>
-                </div>
+                </article>
+              ))}
+            </div>
+          </>
+        )}
 
-                <div className={styles.formGrid}>
-                  
+        {/* 6. FLUSH PAGINATION FOOTER */}
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--sa-border)] bg-[var(--sa-surface)] px-4 py-3 text-[12.5px] text-[var(--sa-text-muted)] md:px-5">
+          <span className="sa-tabular">
+            Showing{" "}
+            <strong className="sa-num font-semibold text-[var(--sa-text)]">
+              {filtered.length ? (safePage - 1) * pageSize + 1 : 0}–
+              {Math.min(safePage * pageSize, filtered.length)}
+            </strong>{" "}
+            of{" "}
+            <strong className="sa-num font-semibold text-[var(--sa-text)]">
+              {filtered.length}
+            </strong>{" "}
+            students
+          </span>
 
-                  <label>
-                    Father&apos;s name
-                    <input
-                      value={form.fatherName}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          fatherName: e.target.value,
-                        })
-                      }
-                      placeholder="Father full name"
-                    />
-                  </label>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] px-3 text-[12.5px] font-medium text-[var(--sa-text)] transition-colors hover:bg-[var(--sa-surface-hover)] disabled:pointer-events-none disabled:opacity-45 md:min-h-[32px]"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+              <span>Previous</span>
+            </button>
 
-                  <label>
-                    Mother&apos;s name
-                    <input
-                      value={form.motherName}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          motherName: e.target.value,
-                        })
-                      }
-                      placeholder="Mother full name"
-                    />
-                  </label>
+            <span className="sa-num px-1.5 text-[12.5px] font-medium text-[var(--sa-text-secondary)]">
+              {safePage} / {totalPages}
+            </span>
 
-                  <label>
-                    Primary guardian
-                    <input
-                      value={form.guardianName}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          guardianName: e.target.value,
-                        })
-                      }
-                      placeholder="Guardian full name"
-                    />
-                  </label>
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] px-3 text-[12.5px] font-medium text-[var(--sa-text)] transition-colors hover:bg-[var(--sa-surface-hover)] disabled:pointer-events-none disabled:opacity-45 md:min-h-[32px]"
+            >
+              <span>Next</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </footer>
+      </AdminTabPanel>
 
-                  <label>
-                    Parent phone
-                    <input
-                      type="tel"
-                      value={form.parentPhone}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          parentPhone: e.target.value,
-                        })
-                      }
-                      placeholder="Parent contact number"
-                    />
-                  </label>
+      {/* 7. ADAPTIVE ADMISSION / EDIT SHEET (PC SLIDE-OVER DRAWER / MOBILE BOTTOM SHEET) */}
+      <AdaptiveSheet
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        width="lg"
+        title={editing ? "Edit student record" : "New student admission"}
+        subtitle="Student profile, portal credentials, and family contacts saved together."
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <ActionButton
+              type="button"
+              variant="secondary"
+              onClick={() => setModalOpen(false)}
+            >
+              Cancel
+            </ActionButton>
+            <ActionButton
+              type="submit"
+              form="sa-admission-form"
+              variant="primary"
+              loading={saving}
+              icon={<CheckCircle2 className="h-4 w-4" />}
+            >
+              {editing ? "Save changes" : "Complete admission"}
+            </ActionButton>
+          </div>
+        }
+      >
+        <form
+          id="sa-admission-form"
+          onSubmit={saveStudent}
+          className="space-y-6"
+        >
+          {error && (
+            <div
+              role="alert"
+              className="flex items-center gap-2 rounded-lg border border-[var(--sa-danger)]/25 bg-[var(--sa-danger-soft)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--sa-danger)]"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
 
-                  <label className={styles.span2}>
-                    Parent email
-                    <input
-                      type="email"
-                      value={form.parentEmail}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          parentEmail: e.target.value,
-                        })
-                      }
-                      placeholder="parent@example.com"
-                    />
-                  </label>
-                </div>
-              </div>
-
-              {error && (
-                <div className={styles.formError}>
-                  <AlertCircle size={18} />
-                  {error}
-                </div>
+          {/* Section 1: Photo Upload */}
+          <div className="flex flex-col gap-4 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-canvas)] p-4 sm:flex-row sm:items-center">
+            <div className="flex h-[68px] w-[68px] shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-text-muted)]">
+              {photoPreview ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={photoPreview}
+                  alt="Student photo preview"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <ImagePlus className="h-6 w-6" />
               )}
-
-              <footer className={styles.formFooter}>
-                <button
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-[13.5px] font-semibold text-[var(--sa-text)]">
+                Student profile photo
+              </div>
+              <p className="mt-0.5 text-[12px] text-[var(--sa-text-muted)]">
+                Clear passport-size photo in JPG, PNG, or WEBP format (up to 3 MB).
+              </p>
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  hidden
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (!file.type.startsWith("image/")) {
+                      setError("Please select a valid image file.");
+                      return;
+                    }
+                    if (file.size > 3 * 1024 * 1024) {
+                      setError("Student photo must be 3 MB or smaller.");
+                      e.target.value = "";
+                      return;
+                    }
+                    setError("");
+                    setPhotoFile(file);
+                    setPhotoPreview(URL.createObjectURL(file));
+                  }}
+                />
+                <ActionButton
                   type="button"
-                  className={styles.cancelButton}
-                  onClick={() => setModalOpen(false)}
+                  variant="secondary"
+                  onClick={() => photoInputRef.current?.click()}
+                  icon={<ImagePlus className="h-3.5 w-3.5" />}
                 >
-                  Cancel
-                </button>
-
-                <button
-                  type="submit"
-                  className={styles.primaryButton}
-                  disabled={saving}
-                >
-                  {saving
-                    ? "Saving..."
-                    : editing
-                      ? "Save changes"
-                      : "Complete admission"}
-                  <CheckCircle2 size={19} />
-                </button>
-              </footer>
-            </form>
-          </section>
-        </div>
-      )}
-    </main>
-  );
-}
-
-/* MAIN ACADEMIC MANAGEMENT ROUTE */
-
-export default function AcademicManagementPage() {
-  const [activeTab, setActiveTab] =
-    useState<AcademicMode>("admissions");
-
-  return (
-    <div className={styles.workspace}>
-      <header className={styles.workspaceHeader}>
-        <div>
-          <div className={styles.workspaceEyebrow}>
-            STUDY ARENA <span>/</span> INSTITUTION MANAGEMENT
+                  {photoPreview ? "Change photo" : "Choose photo"}
+                </ActionButton>
+                {photoPreview && (
+                  <ActionButton
+                    type="button"
+                    variant="ghost"
+                    onClick={() => {
+                      setPhotoFile(null);
+                      setPhotoPreview("");
+                      setPhotoPath("");
+                      if (photoInputRef.current)
+                        photoInputRef.current.value = "";
+                    }}
+                    icon={<X className="h-3.5 w-3.5" />}
+                  >
+                    Remove
+                  </ActionButton>
+                )}
+              </div>
+            </div>
           </div>
 
-          <h1>Academic Management</h1>
+          {/* Section 2: Student Details */}
+          <section className="space-y-4">
+            <div className="flex items-center gap-2 border-b border-[var(--sa-border-subtle)] pb-2">
+              <GraduationCap className="h-4 w-4 text-[var(--sa-accent)]" />
+              <h3 className="text-[13.5px] font-semibold text-[var(--sa-text)]">
+                Student information
+              </h3>
+            </div>
 
-          <p>
-            Manage student admissions and enrolled student records
-            in one academic workspace.
-          </p>
-        </div>
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div>
+                <label className={LABEL_CLASS}>Admission number *</label>
+                <input
+                  required
+                  value={form.admissionNo}
+                  onChange={(e) =>
+                    setForm({ ...form, admissionNo: e.target.value })
+                  }
+                  placeholder="e.g. SA-2026-001"
+                  className={`${INPUT_CLASS} sa-num`}
+                />
+              </div>
 
-        <span className={styles.workspaceCount}>
-          2 work areas
-        </span>
-      </header>
+              <div>
+                <label className={LABEL_CLASS}>
+                  Student Login ID (auto-generated)
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    value={`SA-${form.admissionNo.trim() || "AdmissionNumber"}`}
+                    readOnly
+                    className={`${READONLY_INPUT_CLASS} sa-num flex-1`}
+                  />
+                  {form.admissionNo.trim() && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleCopy(
+                          "loginId",
+                          `SA-${form.admissionNo.trim()}`
+                        )
+                      }
+                      aria-label="Copy login ID"
+                      className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-text-secondary)] hover:bg-[var(--sa-surface-hover)] md:h-[38px] md:w-[38px]"
+                    >
+                      {copiedField === "loginId" ? (
+                        <Check className="h-4 w-4 text-[var(--sa-success)]" />
+                      ) : (
+                        <Copy className="h-4 w-4" />
+                      )}
+                    </button>
+                  )}
+                </div>
+              </div>
 
-      <nav
-        className={styles.workspaceTabs}
-        aria-label="Academic Management sections"
-        role="tablist"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "admissions"}
-          className={
-            activeTab === "admissions"
-              ? styles.workspaceTabActive
-              : styles.workspaceTab
-          }
-          onClick={() => setActiveTab("admissions")}
-        >
-          <UserPlus size={19} />
-          Admissions
-        </button>
+              <div>
+                <label className={LABEL_CLASS}>First name *</label>
+                <input
+                  required
+                  value={form.firstName}
+                  onChange={(e) =>
+                    setForm({ ...form, firstName: e.target.value })
+                  }
+                  placeholder="First name"
+                  className={INPUT_CLASS}
+                />
+              </div>
 
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "students"}
-          className={
-            activeTab === "students"
-              ? styles.workspaceTabActive
-              : styles.workspaceTab
-          }
-          onClick={() => setActiveTab("students")}
-        >
-          <GraduationCap size={20} />
-          Students
-        </button>
-      </nav>
+              <div>
+                <label className={LABEL_CLASS}>Middle name</label>
+                <input
+                  value={form.middleName}
+                  onChange={(e) =>
+                    setForm({ ...form, middleName: e.target.value })
+                  }
+                  placeholder="Middle name"
+                  className={INPUT_CLASS}
+                />
+              </div>
 
-      <section
-        className={styles.workspacePanel}
-        role="tabpanel"
-      >
-        <AcademicRecords
-          key={activeTab}
-          mode={activeTab}
-        />
-      </section>
-    </div>
+              <div>
+                <label className={LABEL_CLASS}>Last name</label>
+                <input
+                  value={form.lastName}
+                  onChange={(e) =>
+                    setForm({ ...form, lastName: e.target.value })
+                  }
+                  placeholder="Last name"
+                  className={INPUT_CLASS}
+                />
+              </div>
+
+              <div>
+                <label className={LABEL_CLASS}>Student phone</label>
+                <input
+                  type="tel"
+                  value={form.studentPhone}
+                  onChange={(e) =>
+                    setForm({ ...form, studentPhone: e.target.value })
+                  }
+                  placeholder="Student contact number"
+                  className={`${INPUT_CLASS} sa-num`}
+                />
+              </div>
+
+              <div>
+                <label className={LABEL_CLASS}>Class / Batch</label>
+                <select
+                  value={form.batchId}
+                  onChange={(e) =>
+                    setForm({ ...form, batchId: e.target.value })
+                  }
+                  className={INPUT_CLASS}
+                >
+                  <option value="">Select class or batch</option>
+                  {batches.map((batch) => (
+                    <option key={batch.id} value={batch.id}>
+                      {batch.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className={LABEL_CLASS}>Admission status</label>
+                <select
+                  value={form.status}
+                  onChange={(e) => setForm({ ...form, status: e.target.value })}
+                  className={INPUT_CLASS}
+                >
+                  <option value="active">Active</option>
+                  <option value="inactive">Suspended</option>
+                  <option value="examinee">Examinee</option>
+                </select>
+              </div>
+            </div>
+          </section>
+
+          {/* Section 3: Student Portal Credentials */}
+          <section className="space-y-3.5 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-canvas)] p-4">
+            <div className="flex items-center gap-2">
+              <KeyRound className="h-4 w-4 text-[var(--sa-text-muted)]" />
+              <h3 className="text-[13px] font-semibold text-[var(--sa-text)]">
+                Student portal password
+              </h3>
+            </div>
+
+            <div>
+              <label className={LABEL_CLASS}>
+                {editing
+                  ? "Reset password (optional)"
+                  : "Set password (optional)"}
+              </label>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type={showStudentPassword ? "text" : "password"}
+                  value={form.studentPassword}
+                  onChange={(e) =>
+                    setForm({ ...form, studentPassword: e.target.value })
+                  }
+                  placeholder={
+                    editing
+                      ? "Leave blank to keep current password"
+                      : "Leave blank to generate automatically"
+                  }
+                  autoComplete="new-password"
+                  className={`${INPUT_CLASS} sa-num flex-1`}
+                />
+                <button
+                  type="button"
+                  aria-label={
+                    showStudentPassword ? "Hide password" : "Show password"
+                  }
+                  onClick={() => setShowStudentPassword((v) => !v)}
+                  className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-text-secondary)] hover:bg-[var(--sa-surface-hover)] md:h-[38px] md:w-[38px]"
+                >
+                  {showStudentPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+              <p className="mt-1 text-[11.5px] text-[var(--sa-text-muted)]">
+                {editing
+                  ? "Enter a new password only if you want to reset it."
+                  : "A secure temporary password will be created automatically if left blank."}
+              </p>
+            </div>
+
+            {editing && (
+              <div className="border-t border-[var(--sa-border)] pt-3">
+                <label className={LABEL_CLASS}>Current student password</label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type={showStudentPassword ? "text" : "password"}
+                    value={form.studentPassword || editing.loginPassword || ""}
+                    readOnly
+                    placeholder="Password not set"
+                    className={`${READONLY_INPUT_CLASS} sa-num flex-1`}
+                  />
+                  {(form.studentPassword || editing.loginPassword) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleCopy(
+                          "password",
+                          form.studentPassword || editing.loginPassword
+                        )
+                      }
+                      aria-label="Copy current password"
+                      className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-text-secondary)] hover:bg-[var(--sa-surface-hover)] md:h-[38px] md:w-[38px]"
+                    >
+                      {copiedField === "password" ? (
+                        <Check className="h-4 w-4 text-[var(--sa-success)]" />
+                      ) : (
+                        <Copy className="h-4 w-4" />
+                      )}
+                    </button>
+                  )}
+                </div>
+                <p className="mt-1 text-[11.5px] text-[var(--sa-text-muted)]">
+                  {editing.passwordUpdatedAt
+                    ? `Last updated: ${new Date(editing.passwordUpdatedAt).toLocaleString("en-IN")}`
+                    : "Initial / existing password"}
+                </p>
+              </div>
+            )}
+          </section>
+
+          {/* Section 4: Parent & Family Details */}
+          <section className="space-y-4">
+            <div className="flex items-center gap-2 border-b border-[var(--sa-border-subtle)] pb-2">
+              <UsersRound className="h-4 w-4 text-[var(--sa-accent)]" />
+              <h3 className="text-[13.5px] font-semibold text-[var(--sa-text)]">
+                Parent &amp; family information
+              </h3>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div>
+                <label className={LABEL_CLASS}>Father&apos;s name</label>
+                <input
+                  value={form.fatherName}
+                  onChange={(e) =>
+                    setForm({ ...form, fatherName: e.target.value })
+                  }
+                  placeholder="Father full name"
+                  className={INPUT_CLASS}
+                />
+              </div>
+
+              <div>
+                <label className={LABEL_CLASS}>Mother&apos;s name</label>
+                <input
+                  value={form.motherName}
+                  onChange={(e) =>
+                    setForm({ ...form, motherName: e.target.value })
+                  }
+                  placeholder="Mother full name"
+                  className={INPUT_CLASS}
+                />
+              </div>
+
+              <div>
+                <label className={LABEL_CLASS}>Primary guardian</label>
+                <input
+                  value={form.guardianName}
+                  onChange={(e) =>
+                    setForm({ ...form, guardianName: e.target.value })
+                  }
+                  placeholder="Guardian full name"
+                  className={INPUT_CLASS}
+                />
+              </div>
+
+              <div>
+                <label className={LABEL_CLASS}>Parent phone</label>
+                <input
+                  type="tel"
+                  value={form.parentPhone}
+                  onChange={(e) =>
+                    setForm({ ...form, parentPhone: e.target.value })
+                  }
+                  placeholder="Parent contact number"
+                  className={`${INPUT_CLASS} sa-num`}
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className={LABEL_CLASS}>Parent email</label>
+                <input
+                  type="email"
+                  value={form.parentEmail}
+                  onChange={(e) =>
+                    setForm({ ...form, parentEmail: e.target.value })
+                  }
+                  placeholder="parent@example.com"
+                  className={INPUT_CLASS}
+                />
+              </div>
+            </div>
+          </section>
+        </form>
+      </AdaptiveSheet>
+    </AdminWorkspace>
   );
 }

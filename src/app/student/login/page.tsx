@@ -3,10 +3,9 @@
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { GraduationCap, LockKeyhole, UserRound } from "lucide-react";
 import { readRecords } from "@/lib/store";
 import { STUDENT_SESSION_KEY, type StudentRecord } from "@/lib/student-portal";
-import styles from "./student-login.module.css";
+import { PremiumAuthShell } from "@/components/auth/PremiumAuthShell";
 
 export default function StudentLoginPage() {
   const router = useRouter();
@@ -86,110 +85,39 @@ export default function StudentLoginPage() {
   };
 
   return (
-    <main className={styles.page}>
-      <section className={styles.card}>
-        <div className={styles.brand}>
-          <span>
-            <GraduationCap size={25} />
-          </span>
-          <div>
-            <strong>STUDY ARENA</strong>
-            <small>Student Learning Portal</small>
-          </div>
-        </div>
-
-        <div className={styles.kicker}>STUDENT ACCESS</div>
-        <h1>Welcome back!</h1>
-        <p className={styles.sub}>
-          Sign in with the Student ID and password provided by your institute.
-        </p>
-
-        {/* Demo Student Credentials Banner */}
-        <div
-          style={{
-            background: "rgba(79, 70, 229, 0.08)",
-            border: "1px solid rgba(79, 70, 229, 0.25)",
-            borderRadius: "10px",
-            padding: "10px 14px",
-            marginBottom: "16px",
-            fontSize: "12px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "8px",
-          }}
-        >
-          <div>
-            <strong style={{ display: "block", color: "#4f46e5" }}>Demo Student ID:</strong>
-            <span style={{ color: "#475569" }}>STU-2026-001 / student123</span>
-          </div>
-          <button
-            type="button"
-            onClick={fillDemoStudent}
-            style={{
-              background: "#4f46e5",
-              color: "#fff",
-              border: "none",
-              borderRadius: "6px",
-              padding: "5px 10px",
-              fontSize: "11px",
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
+    <PremiumAuthShell
+      portal="student"
+      identifierLabel="Student ID / Admission No"
+      identifierType="text"
+      identifierPlaceholder="e.g. STU-2026-001"
+      identifierAutoComplete="username"
+      identifierValue={loginId}
+      onIdentifierChange={setLoginId}
+      passwordValue={password}
+      onPasswordChange={setPassword}
+      passwordPlaceholder="Enter your password"
+      error={error}
+      loading={loading}
+      submitLabel="Sign In to Student Portal"
+      loadingLabel="Signing in..."
+      onSubmit={submit}
+      demo={{
+        label: "Demo Student Access",
+        identifier: "STU-2026-001",
+        password: "student123",
+        onFill: fillDemoStudent,
+      }}
+      footer={
+        <>
+          Institute administrator?{" "}
+          <Link
+            href="/login"
+            className="font-semibold text-[var(--sa-accent)] no-underline hover:underline"
           >
-            Auto-fill
-          </button>
-        </div>
-
-        <form onSubmit={submit} className={styles.form}>
-          <label>
-            Student ID / Admission No
-            <div className={styles.field}>
-              <UserRound size={18} />
-              <input
-                value={loginId}
-                onChange={(e) => setLoginId(e.target.value)}
-                placeholder="e.g. STU-2026-001"
-                autoComplete="username"
-                required
-              />
-            </div>
-          </label>
-
-          <label>
-            Password
-            <div className={styles.field}>
-              <LockKeyhole size={18} />
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your password"
-                autoComplete="current-password"
-                required
-              />
-            </div>
-          </label>
-
-          {error && (
-            <div className={styles.error} role="alert">
-              {error}
-            </div>
-          )}
-
-          <button disabled={loading}>
-            {loading ? "Signing in…" : "Sign in to Student Portal"}
-          </button>
-        </form>
-
-        <p className={styles.help}>
-          Forgot your credentials? Contact your institute administrator.
-        </p>
-
-        <Link className={styles.admin} href="/login">
-          Administrator login
-        </Link>
-      </section>
-    </main>
+            Open Admin Login
+          </Link>
+        </>
+      }
+    />
   );
 }

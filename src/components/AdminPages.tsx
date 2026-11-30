@@ -1,28 +1,84 @@
 "use client";
 
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars, react-hooks/exhaustive-deps, @next/next/no-html-link-for-pages */
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars, react-hooks/exhaustive-deps */
 
 
 
 import {useEffect,useMemo,useState} from "react";
 import type { ReactNode, Dispatch, SetStateAction } from "react";
-
-
+import Link from "next/link";
+import {
+  Activity,
+  AlertCircle,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ArrowUpRight,
+  Building2,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Clock,
+  Compass,
+  Copy,
+  Database,
+  Download,
+  Eye,
+  Filter,
+  FolderOpen,
+  Pencil,
+  Plus,
+  Printer,
+  RefreshCw,
+  Save,
+  SlidersHorizontal,
+  Trash2,
+} from "lucide-react";
 
 import {moduleMap,modules} from "../lib/admin";
 import type { Field } from "../lib/admin";
 import AdmissionsPage from "@/components/AdmissionsPage";
 import NoticeBoardModule from "@/components/admin/NoticeBoardModule";
+import NotificationsModule from "@/components/admin/NotificationsModule";
 import DocumentsAchievementsModule from "@/components/admin/DocumentsAchievementsModule";
+import { ExecutiveDashboardView } from "@/components/admin/ExecutiveDashboardView";
+import {
+  ActionButton,
+  ActionLink,
+  AdaptiveSheet,
+  AdminWorkspace,
+  EmptyState,
+  FilterBar,
+  KpiStrip,
+  PageToolbar,
+  SegmentedTabs,
+  StatusIndicator,
+  UnderlineTabs,
+} from "@/components/admin/ui/AdminPrimitives";
+import { AdminTabPanel } from "@/components/admin/ui/AdminMotion";
+import { useAdminConfirm, useAdminToast } from "@/components/admin/ui/AdminFeedback";
 
 import {createClient} from "@/lib/supabase/client";
 import { getValidSupabaseUser } from "@/lib/supabase/valid-user";
 
-
-
-
 import {exportCsv,money,readRecords,removeRecord,upsertRecord,writeRecords} from "../lib/store";
 import type { DataRecord } from "../lib/store";
+
+function inferStatusTone(statusValue: string): "success" | "warning" | "danger" | "info" | "neutral" {
+  const s = statusValue.toLowerCase();
+  if (/(active|paid|approved|present|completed|published|confirmed|resolved|good|verified)/.test(s)) return "success";
+  if (/(pending|partial|draft|follow|scheduled|progress|open|waiting|review)/.test(s)) return "warning";
+  if (/(inactive|overdue|rejected|absent|cancel|expired|damaged|closed|failed|blocked)/.test(s)) return "danger";
+  if (/(new|info|enrolled|assigned)/.test(s)) return "info";
+  return "neutral";
+}
+
+function isMoneyField(key: string): boolean {
+  const k = key.toLowerCase();
+  return k.includes("amount") || k.includes("fees") || k === "paid" || k === "salary";
+}
 
 
 
@@ -155,38 +211,7 @@ export function AdminRouter({routeKey="dashboard",initialSearch="",initialTab,in
 
 
 
-function DashIcon({ name, size = 20 }: { name: string; size?: number }) {
-  const paths: Record<string, string> = {
-    students: "M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M20 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75",
-    batches: "M3 3h8v8H3z M13 3h8v5h-8z M13 10h8v11h-8z M3 13h8v8H3z",
-    fees: "M7 4h13 M7 8h13 M7 12h8 M7 16h5 M4 4v16",
-    dues: "M12 8v4l3 2 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
-    plus: "M12 5v14 M5 12h14",
-    attendance: "M9 11l3 3L22 4 M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11",
-    enquiry: "M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z",
-    homework: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M8 13h8 M8 17h8",
-    arrow: "M7 17 17 7 M7 7h10v10",
-    wallet: "M3 6.5A2.5 2.5 0 0 1 5.5 4H20v16H5.5A2.5 2.5 0 0 1 3 17.5z M3 7h17 M16 13h.01",
-    chart: "M3 3v18h18 M8 15l4-4 4 3 5-7",
-    calendar: "M8 2v4 M16 2v4 M3 10h18 M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2z",
-  };
 
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d={paths[name] || paths.chart} />
-    </svg>
-  );
-}
 
 function Dashboard() {
   const [students, setStudents] = useState<DataRecord[]>([]);
@@ -347,59 +372,13 @@ function Dashboard() {
   void feePayments;
   void tick;
 
-  const metrics = [
-    {
-      label: "Total students",
-      value: students.length,
-      detail: `${activeStudents} active · ${inactiveStudents} inactive`,
-      icon: "students",
-      tone: "violet",
-      href: "/admin/students",
-      trend: "Student directory",
-    },
-    {
-      label: "Active batches",
-      value: activeBatches,
-      detail: `${batches.length} total batches`,
-      icon: "batches",
-      tone: "blue",
-      href: "/admin/batches",
-      trend: "Academic groups",
-    },
-    {
-      label: "Fee collection",
-      value: money(totalCollection),
-      detail: "Total collected",
-      icon: "fees",
-      tone: "green",
-      href: "/admin/tuition-fees",
-      trend: "Tuition overview",
-    },
-    {
-      label: "Outstanding dues",
-      value: money(pending),
-      detail: `${fees.filter(
-        (r) =>
-          Number(r.amount || 0) -
-            Number(r.discount || 0) -
-            Number(r.paid_amount || 0) >
-          0
-      ).length} pending records`,
-      icon: "dues",
-      tone: "orange",
-      href: "/admin/tuition-fees",
-      trend: "Pending payments",
-    },
-  ];
-
-  const quickLinks = [
-    { icon: "plus", label: "Add student", hint: "Register a learner", href: "/admin/students/add", tone: "violet" },
-    { icon: "batches", label: "Create batch", hint: "Organise classes", href: "/admin/batches", tone: "blue" },
-    { icon: "attendance", label: "Take attendance", hint: "Mark daily presence", href: "/admin/attendance", tone: "green" },
-    { icon: "enquiry", label: "New enquiry", hint: "Manage admissions", href: "/admin/enquiries", tone: "orange" },
-    { icon: "wallet", label: "Record a fee", hint: "Update fee records", href: "/admin/tuition-fees", tone: "pink" },
-    { icon: "homework", label: "Create homework", hint: "Share assignments", href: "/admin/homework", tone: "slate" },
-  ];
+  const pendingFeeCount = fees.filter(
+    (r) =>
+      Number(r.amount || 0) -
+        Number(r.discount || 0) -
+        Number(r.paid_amount || 0) >
+      0
+  ).length;
 
   const dateLabel = new Date().toLocaleDateString("en-IN", {
     weekday: "long",
@@ -409,961 +388,29 @@ function Dashboard() {
   });
 
   return (
-    <div className="saas-dashboard saas-dashboard-v2">
-      <style jsx global>{`
-        .saas-dashboard-v2 {
-          --d-ink: #18243b;
-          --d-muted: #7d8aa3;
-          --d-line: #e8edf6;
-          --d-card: #ffffff;
-          --d-bg: #f5f7fc;
-          color: var(--d-ink);
-          display: grid;
-          gap: 22px;
-          min-width: 0;
-          animation: dashEnter .55s cubic-bezier(.2,.7,.2,1) both;
-        }
-        html.dark-more .saas-dashboard-v2 {
-          --d-ink: #eef3ff;
-          --d-muted: #a1aec5;
-          --d-line: rgba(148,163,184,.16);
-          --d-card: #172237;
-          --d-bg: #0c1424;
-        }
-        .saas-dashboard-v2 * { box-sizing: border-box; }
-        @keyframes dashEnter {
-          from { opacity: 0; transform: translateY(15px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes dashFloat {
-          0%,100% { transform: translateY(0) rotate(0deg); }
-          50% { transform: translateY(-9px) rotate(4deg); }
-        }
-        @keyframes dashCardIn {
-          from { opacity: 0; transform: translateY(15px) scale(.985); }
-          to { opacity: 1; transform: translateY(0) scale(1); }
-        }
-        @keyframes dashShimmer {
-          from { background-position: 100% 0; }
-          to { background-position: -100% 0; }
-        }
-        .d-head {
-          display:flex; justify-content:space-between; align-items:flex-end;
-          gap:16px; flex-wrap:wrap;
-        }
-        .d-eyebrow {
-          display:inline-flex; align-items:center; gap:8px;
-          color:#7062df; font-size:10px; font-weight:850;
-          letter-spacing:.17em; text-transform:uppercase;
-        }
-        .d-eyebrow:before {
-          content:""; width:22px; height:2px; border-radius:5px;
-          background:linear-gradient(90deg,#7062df,#38bdf8);
-        }
-        .d-title {
-          margin:9px 0 5px; color:var(--d-ink);
-          font-size:clamp(27px,3.2vw,39px); line-height:1.08;
-          font-weight:900; letter-spacing:-.055em;
-        }
-        .d-subtitle { margin:0; color:var(--d-muted); font-size:13px; line-height:1.6; }
-        .d-head-meta {
-          display:flex; align-items:center; gap:10px; padding:10px 14px;
-          border:1px solid var(--d-line); border-radius:14px;
-          background:var(--d-card); color:var(--d-muted);
-          font-size:11px; font-weight:700; box-shadow:0 5px 18px rgba(28,42,78,.035);
-        }
-        .d-live-dot { width:8px; height:8px; border-radius:50%; background:#20bd86; box-shadow:0 0 0 4px rgba(32,189,134,.12); }
-        .d-hero {
-          position:relative; isolation:isolate; overflow:hidden;
-          display:grid; grid-template-columns:minmax(0,1fr);
-          gap:22px; padding:clamp(24px,3.4vw,38px);
-          border-radius:27px; color:#fff;
-          background:
-            radial-gradient(circle at 82% 10%,rgba(255,255,255,.22),transparent 26%),
-            linear-gradient(118deg,#28205f 0%,#5748c9 52%,#327fc9 100%);
-          box-shadow:0 22px 55px rgba(69,72,172,.22);
-        }
-        .d-hero:before,.d-hero:after {
-          content:""; position:absolute; z-index:-1; border-radius:50%;
-          border:1px solid rgba(255,255,255,.15); pointer-events:none;
-        }
-        .d-hero:before { width:390px;height:390px;right:7%;top:-285px; }
-        .d-hero:after { width:270px;height:270px;right:-95px;bottom:-185px; }
-        .d-hero-copy { position:relative; z-index:1; }
-        .d-hero-kicker { color:#d7d3ff; font-size:10px; font-weight:850; letter-spacing:.18em; }
-        .d-hero h2 {
-          margin:12px 0 10px; color:#fff; font-size:clamp(27px,3vw,38px);
-          line-height:1.12; font-weight:900; letter-spacing:-.045em;
-        }
-        .d-hero p { max-width:560px; margin:0; color:rgba(255,255,255,.76); font-size:13px; line-height:1.75; }
-        .d-hero-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:24px; }
-        .d-hero-actions a {
-          display:inline-flex; align-items:center; justify-content:center; gap:8px;
-          min-height:42px; padding:0 16px; border-radius:12px;
-          font-size:11px; font-weight:850; text-decoration:none;
-          transition:transform .22s,box-shadow .22s,background .22s;
-        }
-        .d-hero-actions a:first-child { background:#fff; color:#43369f; box-shadow:0 8px 20px rgba(16,20,65,.15); }
-        .d-hero-actions a:last-child { color:#fff; border:1px solid rgba(255,255,255,.28); background:rgba(255,255,255,.09); }
-        .d-hero-actions a:hover { transform:translateY(-3px); box-shadow:0 10px 22px rgba(15,20,65,.18); }
-        .d-hero-art {
-          position:absolute;
-          right:24%;
-          bottom:4px;
-          width:min(34%,320px);
-          height:220px;
-          display:flex;
-          align-items:flex-end;
-          justify-content:center;
-          pointer-events:none;
-          opacity:.98;
-          animation:dashFloat 6s ease-in-out infinite;
-        }
-        .d-hero-art svg {
-          display:block;
-          width:100%;
-          height:100%;
-          overflow:visible;
-        }
-
-        .d-section-label {
-          margin:0 0 12px; color:var(--d-muted); font-size:10px;
-          font-weight:900; letter-spacing:.15em; text-transform:uppercase;
-        }
-        .d-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }
-        /* Colour-rich KPI cards — clean geometry, no decorative corner blobs */
-        .d-metric {
-          position:relative; isolation:isolate; overflow:hidden; min-width:0; display:block;
-          padding:20px; min-height:154px; border:1px solid rgba(255,255,255,.42);
-          border-radius:20px; color:#fff; text-decoration:none;
-          background:var(--metric-gradient);
-          box-shadow:0 12px 28px var(--metric-shadow),inset 0 1px 0 rgba(255,255,255,.22);
-          transition:transform .26s cubic-bezier(.2,.8,.2,1),box-shadow .26s,filter .26s;
-          animation:dashCardIn .55s both;
-        }
-        .d-metric:nth-child(2){animation-delay:70ms}
-        .d-metric:nth-child(3){animation-delay:140ms}
-        .d-metric:nth-child(4){animation-delay:210ms}
-        .d-metric:hover {
-          transform:translateY(-6px) scale(1.012);
-          box-shadow:0 19px 38px var(--metric-shadow),inset 0 1px 0 rgba(255,255,255,.3);
-          filter:saturate(1.08);
-        }
-        .d-metric:focus-visible { outline:3px solid rgba(91,124,250,.45); outline-offset:3px; }
-        .d-metric-top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-        .d-metric-icon {
-          display:grid; place-items:center; width:44px;height:44px;border-radius:14px;
-          background:rgba(255,255,255,.19); color:#fff;
-          border:1px solid rgba(255,255,255,.24);
-          box-shadow:inset 0 1px 0 rgba(255,255,255,.2);
-          backdrop-filter:blur(8px);
-        }
-        .d-metric-arrow {
-          display:grid;place-items:center;width:30px;height:30px;border-radius:10px;
-          background:rgba(255,255,255,.17);color:#fff;
-          border:1px solid rgba(255,255,255,.2);
-          transition:transform .22s,background .22s;
-        }
-        .d-metric:hover .d-metric-arrow { transform:translate(2px,-2px);background:rgba(255,255,255,.27); }
-        .d-metric-label { display:block; margin-top:17px; color:rgba(255,255,255,.82); font-size:11px; font-weight:800; letter-spacing:.015em; }
-        .d-metric-value { display:block; margin-top:5px; color:#fff; font-size:clamp(23px,2.1vw,31px); font-weight:950; letter-spacing:-.045em; overflow-wrap:anywhere; text-shadow:0 2px 12px rgba(20,25,70,.12); }
-        .d-metric-detail { display:block; margin-top:6px; color:rgba(255,255,255,.76); font-size:9px; font-weight:600; }
-        .d-tone-violet { --metric-gradient:linear-gradient(135deg,#6558e8 0%,#8174f2 55%,#a18cf8 100%);--metric-shadow:rgba(94,79,220,.24); }
-        .d-tone-blue { --metric-gradient:linear-gradient(135deg,#147cc8 0%,#279ee8 55%,#55b8f5 100%);--metric-shadow:rgba(27,137,211,.23); }
-        .d-tone-green { --metric-gradient:linear-gradient(135deg,#079b78 0%,#18b990 55%,#52d4ad 100%);--metric-shadow:rgba(13,164,126,.22); }
-        .d-tone-orange { --metric-gradient:linear-gradient(135deg,#e56d24 0%,#f28b36 55%,#ffb45d 100%);--metric-shadow:rgba(226,119,43,.23); }
-        .d-panel {
-          min-width:0; padding:21px; border:1px solid var(--d-line);
-          border-radius:21px; background:var(--d-card);
-          box-shadow:0 8px 26px rgba(24,38,76,.035);
-        }
-        .d-panel-head { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; margin-bottom:17px; }
-        .d-panel-title { margin:4px 0 0; color:var(--d-ink); font-size:16px; font-weight:900; letter-spacing:-.025em; }
-        .d-panel-link { color:#7062df; font-size:10px; font-weight:850; text-decoration:none; white-space:nowrap; }
-        .d-shortcuts {
-          display:grid;
-          grid-template-columns:repeat(3,minmax(0,1fr));
-          gap:13px;
-        }
-        .d-shortcut {
-          --shortcut-accent:#7162e8;
-          --shortcut-soft:#f0edff;
-          --shortcut-wash:#faf9ff;
-          position:relative;
-          isolation:isolate;
-          min-width:0;
-          min-height:132px;
-          display:flex;
-          flex-direction:column;
-          align-items:flex-start;
-          gap:10px;
-          padding:16px;
-          overflow:hidden;
-          border:1px solid color-mix(in srgb,var(--shortcut-accent) 19%,#ffffff);
-          border-radius:18px;
-          color:var(--d-ink);
-          background:linear-gradient(145deg,#fff 0%,var(--shortcut-wash) 100%);
-          text-decoration:none;
-          box-shadow:0 5px 16px rgba(34,48,91,.035),inset 0 1px 0 #fff;
-          transition:transform .24s cubic-bezier(.2,.8,.2,1),border-color .24s,box-shadow .24s,background .24s;
-          animation:dashCardIn .48s both;
-        }
-        .d-shortcut:nth-child(2){animation-delay:45ms}
-        .d-shortcut:nth-child(3){animation-delay:90ms}
-        .d-shortcut:nth-child(4){animation-delay:135ms}
-        .d-shortcut:nth-child(5){animation-delay:180ms}
-        .d-shortcut:nth-child(6){animation-delay:225ms}
-        .d-shortcut:before {
-          content:"";
-          position:absolute;
-          z-index:-1;
-          top:0;left:0;right:0;
-          height:3px;
-          background:linear-gradient(90deg,var(--shortcut-accent),color-mix(in srgb,var(--shortcut-accent) 30%,#fff));
-          opacity:.9;
-        }
-        .d-shortcut:hover {
-          transform:translateY(-5px);
-          border-color:color-mix(in srgb,var(--shortcut-accent) 48%,#fff);
-          box-shadow:0 15px 30px color-mix(in srgb,var(--shortcut-accent) 13%,transparent);
-        }
-        .d-shortcut:focus-visible {
-          outline:3px solid color-mix(in srgb,var(--shortcut-accent) 35%,transparent);
-          outline-offset:3px;
-        }
-        .d-shortcut-top {
-          width:100%;
-          display:flex;
-          align-items:center;
-          justify-content:space-between;
-          gap:10px;
-        }
-        .d-shortcut-icon {
-          display:grid;
-          place-items:center;
-          width:43px;height:43px;
-          border-radius:14px;
-          background:var(--shortcut-soft);
-          color:var(--shortcut-accent);
-          box-shadow:inset 0 1px 0 rgba(255,255,255,.9);
-          transition:transform .24s,background .24s,color .24s;
-        }
-        .d-shortcut:hover .d-shortcut-icon { transform:rotate(-5deg) scale(1.07); }
-        .d-shortcut-arrow {
-          display:grid;
-          place-items:center;
-          width:29px;height:29px;
-          border-radius:10px;
-          color:var(--shortcut-accent);
-          background:rgba(255,255,255,.82);
-          border:1px solid color-mix(in srgb,var(--shortcut-accent) 15%,#fff);
-          transition:transform .24s,background .24s;
-        }
-        .d-shortcut:hover .d-shortcut-arrow {
-          transform:translate(2px,-2px);
-          background:#fff;
-        }
-        .d-shortcut-copy { display:flex;flex-direction:column;gap:4px;min-width:0; }
-        .d-shortcut strong { color:var(--d-ink);font-size:12px;line-height:1.35;font-weight:900; }
-        .d-shortcut small { color:var(--d-muted);font-size:10px;line-height:1.45; }
-        .d-shortcut.violet{--shortcut-accent:#7058e8;--shortcut-soft:#eeeaff;--shortcut-wash:#f8f6ff}
-        .d-shortcut.blue{--shortcut-accent:#218bd8;--shortcut-soft:#e5f3ff;--shortcut-wash:#f4faff}
-        .d-shortcut.green{--shortcut-accent:#0da77a;--shortcut-soft:#def8ee;--shortcut-wash:#f1fcf7}
-        .d-shortcut.orange{--shortcut-accent:#e77b2d;--shortcut-soft:#fff0df;--shortcut-wash:#fff9f1}
-        .d-shortcut.pink{--shortcut-accent:#d95391;--shortcut-soft:#ffe8f2;--shortcut-wash:#fff6fa}
-        .d-shortcut.slate{--shortcut-accent:#607694;--shortcut-soft:#eaf0f8;--shortcut-wash:#f6f8fc}
-        html.dark-more .d-shortcut {
-          background:linear-gradient(145deg,#17243a 0%,#111c30 100%);
-          border-color:color-mix(in srgb,var(--shortcut-accent) 28%,#26334a);
-        }
-        html.dark-more .d-shortcut-arrow { background:#202e45;border-color:#34435c; }
-        .d-content-grid { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr); gap:16px; }
-        .d-student-row { display:flex;align-items:center;gap:11px;padding:12px 0;border-bottom:1px solid var(--d-line); }
-        .d-student-row:last-child { border-bottom:0; }
-        .d-avatar {
-          display:grid;place-items:center;flex:0 0 39px;width:39px;height:39px;
-          border-radius:14px;background:linear-gradient(145deg,#e8e5ff,#dcecff);
-          color:#6256c5;font-size:13px;font-weight:900;
-        }
-        .d-student-info { flex:1;min-width:0; }
-        .d-student-info strong { display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--d-ink);font-size:11px;font-weight:850; }
-        .d-student-info span { display:block;margin-top:4px;color:var(--d-muted);font-size:9px; }
-        .d-status { padding:6px 9px;border-radius:99px;background:#e5faf1;color:#13976b;font-size:9px;font-weight:850; }
-        .d-batch-row { margin:17px 0 20px; }
-        .d-batch-head { display:flex;justify-content:space-between;gap:10px;color:var(--d-ink);font-size:10px; }
-        .d-batch-head strong { font-weight:850; }
-        .d-batch-head span { color:var(--d-muted); }
-        .d-progress { height:9px;margin-top:9px;border-radius:99px;background:var(--d-bg);overflow:hidden; }
-        .d-progress span { display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#7968eb,#43a7e8);transition:width .8s cubic-bezier(.2,.7,.2,1); }
-        .d-bottom-grid { display:grid;grid-template-columns:minmax(0,1.1fr) minmax(280px,.9fr);gap:16px; }
-        .d-finance-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px; }
-        .d-finance-item { padding:15px;border:1px solid var(--d-line);border-radius:15px;background:var(--d-bg); }
-        .d-finance-item span { display:block;color:var(--d-muted);font-size:9px;font-weight:750; }
-        .d-finance-item strong { display:block;margin-top:7px;color:var(--d-ink);font-size:clamp(16px,1.8vw,21px);font-weight:900;letter-spacing:-.035em;overflow-wrap:anywhere; }
-        .d-finance-item.income strong { color:#129b70; }
-        .d-finance-item.expense strong { color:#e17b65; }
-        .d-attendance-layout { display:flex;align-items:center;gap:22px; }
-        .d-donut {
-          position:relative;display:grid;place-items:center;flex:0 0 132px;width:132px;height:132px;
-          border-radius:50%;
-          background:conic-gradient(#21b98a 0 var(--present),#f07c83 var(--present) var(--absent-end),#e8b65c var(--absent-end) 100%);
-        }
-        .d-donut:before { content:"";position:absolute;inset:12px;border-radius:50%;background:var(--d-card); }
-        .d-donut-center { position:relative;z-index:1;text-align:center; }
-        .d-donut-center strong { display:block;color:var(--d-ink);font-size:25px;font-weight:900;letter-spacing:-.05em; }
-        .d-donut-center span { display:block;margin-top:2px;color:var(--d-muted);font-size:9px;font-weight:750; }
-        .d-legend { display:grid;gap:12px;min-width:0; }
-        .d-legend-item { display:flex;align-items:center;gap:8px;color:var(--d-muted);font-size:10px; }
-        .d-legend-dot { width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#21b98a; }
-        .d-legend-dot.absent { background:#f07c83; }
-        .d-legend-dot.leave { background:#e8b65c; }
-        .d-legend-item strong { margin-left:auto;color:var(--d-ink);font-size:11px; }
-        .d-empty { padding:25px 12px;text-align:center;color:var(--d-muted);font-size:11px;line-height:1.6; }
-        .d-empty a { display:inline-block;margin-top:8px;color:#7062df;font-weight:850;text-decoration:none; }
-        .d-loading { height:13px;border-radius:9px;background:linear-gradient(90deg,#edf0f7 25%,#fafbfe 45%,#edf0f7 65%);background-size:200% 100%;animation:dashShimmer 1.2s linear infinite; }
-        .d-footer { display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;color:var(--d-muted);font-size:10px; }
-        .d-footer a { color:#7062df;font-weight:850;text-decoration:none; }
-        html.dark-more .d-metric,html.dark-more .d-panel,html.dark-more .d-shortcut { background:var(--d-card);border-color:var(--d-line);color:var(--d-ink); }
-        html.dark-more .d-finance-item { background:#111b2d;border-color:var(--d-line); }
-        html.dark-more .d-progress { background:#26334a; }
-        html.dark-more .d-avatar { background:#292b51;color:#c9c5ff; }
-        html.dark-more .d-status { background:rgba(22,156,107,.15);color:#6ee7b7; }
-        @media(max-width:1120px) {
-          .d-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
-          .d-shortcuts { grid-template-columns:repeat(2,minmax(0,1fr)); }
-        }
-        @media(max-width:820px) {
-          .d-hero { grid-template-columns:1fr; }
-          .d-content-grid,.d-bottom-grid { grid-template-columns:1fr; }
-        }
-        
-        @media(max-width:600px) {
-          .saas-dashboard-v2 .d-hero {
-            grid-template-columns:minmax(0,1fr);
-            min-height:0;
-            padding:22px 19px 18px;
-            gap:15px;
-          }
-          .saas-dashboard-v2 .d-hero-copy {
-            max-width:100%;
-            padding-right:0;
-          }
-          .saas-dashboard-v2 .d-hero h2 {
-            max-width:65%;
-            font-size:25px;
-          }
-          .saas-dashboard-v2 .d-hero p {
-            max-width:64%;
-            font-size:11px;
-          }
-          .saas-dashboard-v2 .d-hero-art {
-            right:4px;
-            top:20px;
-            bottom:auto;
-            width:43%;
-            height:145px;
-          }
-        }
-
-        @media(max-width:600px) {
-          .saas-dashboard-v2 { gap:14px; }
-          .d-head { align-items:flex-start; }
-          .d-title { font-size:29px; }
-          .d-subtitle { font-size:12px; }
-          .d-head-meta { width:100%;justify-content:flex-start; }
-          .d-hero { padding:21px;border-radius:20px;gap:16px; }
-          .d-hero h2 { font-size:27px; }
-          .d-hero p { font-size:12px; }
-          .d-hero-actions { margin-top:18px; }
-          .d-hero-actions a { flex:1;min-width:0;padding:0 10px;font-size:10px; }
-          .d-metrics { gap:9px; }
-          .d-metric { padding:14px;border-radius:16px; }
-          .d-metric-icon { width:37px;height:37px;border-radius:12px; }
-          .d-metric-label { margin-top:12px;font-size:10px; }
-          .d-metric-value { font-size:20px; }
-          .d-metric-detail { font-size:8px;line-height:1.45; }
-          .d-panel { padding:15px;border-radius:17px; }
-          .d-panel-title { font-size:15px; }
-          .d-shortcuts { grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
-          .d-shortcut { min-height:124px;padding:13px;gap:10px;border-radius:16px; }
-          .d-shortcut-icon { width:40px;height:40px;border-radius:13px; }
-          .d-shortcut strong { font-size:11px; }
-          .d-shortcut small { font-size:9px; }
-          .d-content-grid,.d-bottom-grid { gap:12px; }
-          .d-attendance-layout { gap:15px; }
-          .d-donut { flex-basis:112px;width:112px;height:112px; }
-          .d-donut-center strong { font-size:22px; }
-          .d-legend { flex:1;gap:10px; }
-        }
-        @media(max-width:360px) {
-          .d-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
-          .d-metric { padding:11px; }
-          .d-metric-value { font-size:17px; }
-          .d-attendance-layout { flex-direction:column;align-items:flex-start; }
-          .d-legend { width:100%; }
-        }
-
-        /* ==========================================
-           DISTINCT DASHBOARD LOWER-SECTION DESIGNS
-           Recent admissions / batch distribution /
-           financial snapshot / attendance
-        ========================================== */
-
-        /* Recent admissions — clean directory rows with individual identity */
-        .saas-dashboard-v2 .d-content-grid > .d-panel:first-child {
-          position:relative;
-          overflow:hidden;
-          background:
-            linear-gradient(145deg,rgba(239,244,255,.82),rgba(255,255,255,1) 42%),
-            var(--d-card);
-          border-color:#dfe8ff;
-          box-shadow:0 14px 34px rgba(63,91,160,.075);
-        }
-        .saas-dashboard-v2 .d-content-grid > .d-panel:first-child:before {
-          content:"";
-          position:absolute;
-          top:0;left:0;right:0;height:4px;
-          background:linear-gradient(90deg,#526dff,#40b9df,#46c99b);
-        }
-        .saas-dashboard-v2 .d-student-row {
-          position:relative;
-          margin:0 0 9px;
-          padding:12px 13px;
-          border:1px solid #e8edfb;
-          border-radius:15px;
-          background:rgba(255,255,255,.86);
-          transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease;
-        }
-        .saas-dashboard-v2 .d-student-row:hover {
-          transform:translateX(4px);
-          border-color:#cbd8ff;
-          box-shadow:0 8px 20px rgba(76,103,177,.09);
-        }
-        .saas-dashboard-v2 .d-student-row:last-child { margin-bottom:0; }
-        .saas-dashboard-v2 .d-avatar {
-          flex-basis:43px;width:43px;height:43px;
-          border-radius:14px;
-          color:#fff;
-          background:linear-gradient(145deg,#665df2,#45a9e8);
-          box-shadow:0 6px 14px rgba(91,105,226,.2);
-          font-size:14px;
-        }
-        .saas-dashboard-v2 .d-student-row:nth-of-type(2) .d-avatar {
-          background:linear-gradient(145deg,#0fae9a,#56c9a9);
-          box-shadow:0 6px 14px rgba(15,174,154,.18);
-        }
-        .saas-dashboard-v2 .d-student-row:nth-of-type(3) .d-avatar {
-          background:linear-gradient(145deg,#ef8a42,#f3b64d);
-          box-shadow:0 6px 14px rgba(239,138,66,.18);
-        }
-        .saas-dashboard-v2 .d-student-info strong { font-size:12px;letter-spacing:-.01em; }
-        .saas-dashboard-v2 .d-student-info span { font-size:10px; }
-        .saas-dashboard-v2 .d-status {
-          padding:7px 11px;
-          border:1px solid #c9f1df;
-          background:linear-gradient(135deg,#e7fbf1,#d8f7e9);
-          color:#07845c;
-          font-size:9px;
-          letter-spacing:.02em;
-        }
-
-        /* Batch distribution — separate colour-coded tracks */
-        .saas-dashboard-v2 .d-content-grid > .d-panel:nth-child(2) {
-          position:relative;
-          overflow:hidden;
-          background:linear-gradient(145deg,#f5f2ff 0%,#fff 65%);
-          border-color:#e7defe;
-          box-shadow:0 14px 34px rgba(112,84,190,.07);
-        }
-        .saas-dashboard-v2 .d-content-grid > .d-panel:nth-child(2):before {
-          content:"";
-          position:absolute;
-          top:0;left:0;right:0;height:4px;
-          background:linear-gradient(90deg,#8a5cf6,#c084fc,#f0abfc);
-        }
-        .saas-dashboard-v2 .d-batch-row {
-          margin:13px 0 14px;
-          padding:13px 14px 14px;
-          border:1px solid #ece6ff;
-          border-radius:14px;
-          background:rgba(255,255,255,.88);
-          transition:transform .2s ease,box-shadow .2s ease;
-        }
-        .saas-dashboard-v2 .d-batch-row:hover {
-          transform:translateY(-2px);
-          box-shadow:0 8px 18px rgba(111,82,190,.09);
-        }
-        .saas-dashboard-v2 .d-batch-head {
-          align-items:center;
-          font-size:11px;
-        }
-        .saas-dashboard-v2 .d-batch-head strong { font-size:11px; }
-        .saas-dashboard-v2 .d-batch-head span {
-          padding:4px 8px;
-          border-radius:99px;
-          background:#f1edff;
-          color:#7652c8;
-          font-size:9px;
-          font-weight:800;
-        }
-        .saas-dashboard-v2 .d-progress {
-          height:10px;
-          margin-top:11px;
-          background:#eeeafd;
-          box-shadow:inset 0 1px 2px rgba(72,48,130,.07);
-        }
-        .saas-dashboard-v2 .d-batch-row:nth-of-type(2) .d-progress span {
-          background:linear-gradient(90deg,#0eae9a,#55d3b4);
-        }
-        .saas-dashboard-v2 .d-batch-row:nth-of-type(3) .d-progress span {
-          background:linear-gradient(90deg,#f08a45,#f5bd59);
-        }
-        .saas-dashboard-v2 .d-batch-row:nth-of-type(4) .d-progress span {
-          background:linear-gradient(90deg,#3389e8,#5fc2f0);
-        }
-
-        /* Financial snapshot — four clearly differentiated metric tiles */
-        .saas-dashboard-v2 .d-bottom-grid > .d-panel:first-child {
-          position:relative;
-          overflow:hidden;
-          background:linear-gradient(145deg,#f0f8ff 0%,#fff 55%);
-          border-color:#dceafd;
-          box-shadow:0 14px 34px rgba(46,111,173,.075);
-        }
-        .saas-dashboard-v2 .d-bottom-grid > .d-panel:first-child:before {
-          content:"";
-          position:absolute;
-          top:0;left:0;right:0;height:4px;
-          background:linear-gradient(90deg,#2388e8,#36b9c8,#24b887);
-        }
-        .saas-dashboard-v2 .d-finance-grid { gap:12px; }
-        .saas-dashboard-v2 .d-finance-item {
-          position:relative;
-          overflow:hidden;
-          min-height:91px;
-          padding:16px;
-          border:1px solid transparent;
-          border-radius:16px;
-          background:linear-gradient(145deg,#edf5ff,#f8fbff);
-          box-shadow:0 5px 14px rgba(45,80,140,.045);
-          transition:transform .2s ease,box-shadow .2s ease;
-        }
-        .saas-dashboard-v2 .d-finance-item:before {
-          content:"";
-          position:absolute;
-          left:0;top:0;bottom:0;width:4px;
-          background:#428ee8;
-        }
-        .saas-dashboard-v2 .d-finance-item:hover {
-          transform:translateY(-3px);
-          box-shadow:0 10px 20px rgba(45,80,140,.09);
-        }
-        .saas-dashboard-v2 .d-finance-item.income {
-          background:linear-gradient(145deg,#e5fbf2,#f5fdf9);
-          border-color:#d4f4e5;
-        }
-        .saas-dashboard-v2 .d-finance-item.income:before { background:#13ad7b; }
-        .saas-dashboard-v2 .d-finance-item.income strong { color:#079768; }
-        .saas-dashboard-v2 .d-finance-item.expense {
-          background:linear-gradient(145deg,#fff0e9,#fff9f5);
-          border-color:#ffe4d6;
-        }
-        .saas-dashboard-v2 .d-finance-item.expense:before { background:#f08055; }
-        .saas-dashboard-v2 .d-finance-item.expense strong { color:#e66b45; }
-        .saas-dashboard-v2 .d-finance-item:nth-child(3) {
-          background:linear-gradient(145deg,#f0edff,#faf9ff);
-          border-color:#e6e0ff;
-        }
-        .saas-dashboard-v2 .d-finance-item:nth-child(3):before { background:#8065e9; }
-        .saas-dashboard-v2 .d-finance-item:nth-child(3) strong { color:#6651c8; }
-        .saas-dashboard-v2 .d-finance-item:nth-child(4) {
-          background:linear-gradient(145deg,#fff7df,#fffdf4);
-          border-color:#f8edc9;
-        }
-        .saas-dashboard-v2 .d-finance-item:nth-child(4):before { background:#e5a52e; }
-        .saas-dashboard-v2 .d-finance-item:nth-child(4) strong { color:#bd841c; }
-        .saas-dashboard-v2 .d-finance-item span { font-size:10px;font-weight:800; }
-        .saas-dashboard-v2 .d-finance-item strong { font-size:clamp(17px,1.8vw,22px); }
-
-        /* Attendance — dedicated teal workspace */
-        .saas-dashboard-v2 .d-bottom-grid > .d-panel:nth-child(2) {
-          position:relative;
-          overflow:hidden;
-          background:linear-gradient(145deg,#edfbf8 0%,#fff 62%);
-          border-color:#d8f2eb;
-          box-shadow:0 14px 34px rgba(26,145,122,.07);
-        }
-        .saas-dashboard-v2 .d-bottom-grid > .d-panel:nth-child(2):before {
-          content:"";
-          position:absolute;
-          top:0;left:0;right:0;height:4px;
-          background:linear-gradient(90deg,#0eaa91,#42c6a4,#82d9bd);
-        }
-        .saas-dashboard-v2 .d-donut {
-          filter:drop-shadow(0 7px 12px rgba(19,157,125,.12));
-        }
-        .saas-dashboard-v2 .d-legend-item {
-          padding:8px 10px;
-          border:1px solid #e3f3ee;
-          border-radius:10px;
-          background:rgba(255,255,255,.8);
-          font-size:10px;
-        }
-
-        /* Header links: keep clean text links without decorative arrow glyphs */
-        .saas-dashboard-v2 .d-panel-link {
-          padding:7px 10px;
-          border:1px solid #e1e8ff;
-          border-radius:9px;
-          background:#f4f6ff;
-          color:#5d65d9;
-          transition:background .18s ease,transform .18s ease;
-        }
-        .saas-dashboard-v2 .d-panel-link:hover {
-          transform:translateY(-1px);
-          background:#e9edff;
-        }
-
-        html.dark-more .saas-dashboard-v2 .d-content-grid > .d-panel:first-child,
-        html.dark-more .saas-dashboard-v2 .d-content-grid > .d-panel:nth-child(2),
-        html.dark-more .saas-dashboard-v2 .d-bottom-grid > .d-panel:first-child,
-        html.dark-more .saas-dashboard-v2 .d-bottom-grid > .d-panel:nth-child(2) {
-          background:var(--d-card);
-          border-color:var(--d-line);
-        }
-        html.dark-more .saas-dashboard-v2 .d-student-row,
-        html.dark-more .saas-dashboard-v2 .d-batch-row,
-        html.dark-more .saas-dashboard-v2 .d-legend-item {
-          background:#17243a;
-          border-color:#2b3b55;
-        }
-        html.dark-more .saas-dashboard-v2 .d-finance-item {
-          background:#17243a;
-          border-color:#2b3b55;
-        }
-        html.dark-more .saas-dashboard-v2 .d-finance-item strong {
-          color:#e8eefb;
-        }
-        html.dark-more .saas-dashboard-v2 .d-batch-head span,
-        html.dark-more .saas-dashboard-v2 .d-panel-link {
-          background:#202e45;
-          border-color:#34435c;
-          color:#c5caff;
-        }
-
-        @media(max-width:600px) {
-          .saas-dashboard-v2 .d-student-row { padding:10px;gap:9px; }
-          .saas-dashboard-v2 .d-avatar { width:39px;height:39px;flex-basis:39px; }
-          .saas-dashboard-v2 .d-finance-item { min-height:82px;padding:13px; }
-          .saas-dashboard-v2 .d-finance-item span { font-size:9px; }
-          .saas-dashboard-v2 .d-finance-item strong { font-size:16px; }
-          .saas-dashboard-v2 .d-batch-row { padding:11px; }
-        }
-
-        @media(prefers-reduced-motion:reduce) {
-          .saas-dashboard-v2 *, .saas-dashboard-v2 *:before, .saas-dashboard-v2 *:after {
-            animation:none!important;transition:none!important;scroll-behavior:auto!important;
-          }
-        }
-      `}</style>
-
-      <header className="d-head">
-        <div>
-          <span className="d-eyebrow">STUDY ARENA / ADMIN OVERVIEW</span>
-          <h1 className="d-title">
-            Welcome back, {accountName.split(" ")[0]}.
-          </h1>
-          <p className="d-subtitle">
-            Here&apos;s what&apos;s happening across your institution today.
-          </p>
-        </div>
-        <div className="d-head-meta">
-          <span className="d-live-dot" />
-          <DashIcon name="calendar" size={15} />
-          {dateLabel}
-        </div>
-      </header>
-
-      <section className="d-hero">
-        <div className="d-hero-copy">
-          <span className="d-hero-kicker">YOUR INSTITUTION AT A GLANCE</span>
-          <h2>Make every day<br />a step forward.</h2>
-          <p>
-            One clear view of your students, classes, attendance and finances.
-            Keep your institution organised and moving forward.
-          </p>
-          <div className="d-hero-actions">
-            <a href="/admin/students/add">
-              <DashIcon name="plus" size={16} /> Add a student
-            </a>
-            <a href="/admin/reports">
-              <DashIcon name="chart" size={15} /> Explore reports
-            </a>
-          </div>
-        </div>
-        <div className="d-hero-art" aria-hidden="true">
-          <svg viewBox="0 0 320 230" role="presentation">
-            <defs>
-              <linearGradient id="heroBookA" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#fff2a8" />
-                <stop offset="100%" stopColor="#ffad55" />
-              </linearGradient>
-              <linearGradient id="heroBookB" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#ff8fc5" />
-                <stop offset="100%" stopColor="#ed5a9d" />
-              </linearGradient>
-              <linearGradient id="heroBookC" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#91e8ff" />
-                <stop offset="100%" stopColor="#48a8e8" />
-              </linearGradient>
-              <linearGradient id="heroCap" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#25265e" />
-                <stop offset="100%" stopColor="#11183f" />
-              </linearGradient>
-              <filter id="heroShadow" x="-30%" y="-30%" width="160%" height="170%">
-                <feDropShadow dx="0" dy="9" stdDeviation="7" floodColor="#17164f" floodOpacity=".25" />
-              </filter>
-            </defs>
-            <g filter="url(#heroShadow)">
-              <path d="M74 168h165l-12 22H61z" fill="#f8faff" opacity=".95"/>
-              <path d="M68 145h177l-11 24H57z" fill="url(#heroBookB)"/>
-              <path d="M78 139h160l7 6H68z" fill="#ffc4df"/>
-              <path d="M86 119h151l-10 23H76z" fill="url(#heroBookA)"/>
-              <path d="M92 113h140l5 6H86z" fill="#fff0bd"/>
-              <path d="M101 93h128l-8 22H93z" fill="url(#heroBookC)"/>
-              <path d="M108 87h116l5 6H101z" fill="#c6f4ff"/>
-              <path d="m111 72 62-31 88 27-65 34z" fill="url(#heroCap)"/>
-              <path d="m196 102 7-35 10 4-8 34z" fill="#f5c85d"/>
-              <circle cx="205" cy="107" r="5" fill="#ffd86e"/>
-              <path d="M263 167c-7-22 3-44 19-53 10 18 8 37-7 52" fill="#65d5a3"/>
-              <path d="M264 166c-2-20 9-40 27-46 4 21-5 39-21 49" fill="#8be5b0"/>
-              <path d="M270 177c-1-16 10-29 24-31 1 16-8 28-22 34" fill="#40b98d"/>
-              <path d="M257 181h39l-5 9h-29z" fill="#f3a76c"/>
-            </g>
-            <circle cx="55" cy="68" r="8" fill="#fff" opacity=".4"/>
-            <circle cx="274" cy="47" r="5" fill="#ffd36d"/>
-            <path d="M42 102c10-9 18-9 27 0" stroke="#fff" strokeWidth="3" strokeLinecap="round" opacity=".55" fill="none"/>
-          </svg>
-        </div>
-      </section>
-
-      <section>
-        <p className="d-section-label">Institution performance</p>
-        <div className="d-metrics" aria-label="Institution statistics">
-          {metrics.map((item) => (
-            <a
-              className={`d-metric d-tone-${item.tone}`}
-              href={item.href}
-              key={item.label}
-            >
-              <div className="d-metric-top">
-                <span className="d-metric-icon">
-                  <DashIcon name={item.icon} size={21} />
-                </span>
-              </div>
-              <span className="d-metric-label">{item.label}</span>
-              <strong className="d-metric-value">
-                {loading ? "—" : item.value}
-              </strong>
-              <small className="d-metric-detail">{item.detail}</small>
-            </a>
-          ))}
-        </div>
-      </section>
-
-      <section className="d-panel">
-        <div className="d-panel-head">
-          <div>
-            <span className="d-eyebrow">WORKSPACE</span>
-            <h3 className="d-panel-title">Quick actions</h3>
-          </div>
-          <span className="d-subtitle">Your everyday tasks, one click away</span>
-        </div>
-        <div className="d-shortcuts">
-          {quickLinks.map((item) => (
-            <a
-              className={`d-shortcut ${item.tone}`}
-              href={item.href}
-              key={item.label}
-            >
-              <span className="d-shortcut-top">
-                <span className="d-shortcut-icon">
-                  <DashIcon name={item.icon} size={21} />
-                </span>
-              </span>
-              <span className="d-shortcut-copy">
-                <strong>{item.label}</strong>
-                <small>{item.hint}</small>
-              </span>
-            </a>
-          ))}
-        </div>
-      </section>
-
-      <div className="d-content-grid">
-        <section className="d-panel">
-          <div className="d-panel-head">
-            <div>
-              <span className="d-eyebrow">STUDENT DIRECTORY</span>
-              <h3 className="d-panel-title">Recent admissions</h3>
-            </div>
-            <a className="d-panel-link" href="/admin/students">View all</a>
-          </div>
-          {loading ? (
-            <div className="d-loading" />
-          ) : recentStudents.length ? (
-            recentStudents.map((student) => (
-              <div className="d-student-row" key={student.id}>
-                {student.photoUrl || student.photo_url || student.photoPath ? (
-                  <img
-                    className="d-avatar"
-                    src={String(student.photoUrl || student.photo_url || student.photoPath)}
-                    alt=""
-                    style={{ objectFit: "cover" }}
-                  />
-                ) : (
-                  <div className="d-avatar">
-                    {displayValue(student.name, "S").charAt(0).toUpperCase()}
-                  </div>
-                )}
-                <div className="d-student-info">
-                  <strong>{displayValue(student.name, "Student")}</strong>
-                  <span>
-                    {displayValue(student.classBatch, "No batch assigned")} ·{" "}
-                    {displayValue(student.admissionNo, "No admission no.")}
-                  </span>
-                </div>
-                <span className="d-status">
-                  {displayValue(student.status, "Active")}
-                </span>
-              </div>
-            ))
-          ) : (
-            <div className="d-empty">
-              No student records available yet.
-              <br />
-              <a href="/admin/students/add">Add your first student</a>
-            </div>
-          )}
-        </section>
-
-        <section className="d-panel">
-          <div className="d-panel-head">
-            <div>
-              <span className="d-eyebrow">ACADEMIC STRUCTURE</span>
-              <h3 className="d-panel-title">Batch distribution</h3>
-            </div>
-            <a className="d-panel-link" href="/admin/batches">Manage</a>
-          </div>
-          {loading ? (
-            <div className="d-loading" />
-          ) : batches.length ? (
-            batches.slice(0, 5).map((batch) => {
-              const count = students.filter(
-                (student) =>
-                  String(student.classBatch || "").toLowerCase() ===
-                  String(batch.name || "").toLowerCase()
-              ).length;
-              const capacity = Math.max(1, Number(batch.capacity || 1));
-              const percent = Math.min(100, (count / capacity) * 100);
-
-              return (
-                <div className="d-batch-row" key={batch.id}>
-                  <div className="d-batch-head">
-                    <strong>{displayValue(batch.name, "Unnamed batch")}</strong>
-                    <span>
-                      {count} / {displayValue(batch.capacity, "—")} students
-                    </span>
-                  </div>
-                  <div className="d-progress">
-                    <span style={{ width: `${percent}%` }} />
-                  </div>
-                </div>
-              );
-            })
-          ) : (
-            <div className="d-empty">
-              No batches have been created.
-              <br />
-              <a href="/admin/batches">Create a batch</a>
-            </div>
-          )}
-        </section>
-      </div>
-
-      <div className="d-bottom-grid">
-        <section className="d-panel">
-          <div className="d-panel-head">
-            <div>
-              <span className="d-eyebrow">FINANCIAL SNAPSHOT</span>
-              <h3 className="d-panel-title">Income &amp; expenses</h3>
-            </div>
-            <a className="d-panel-link" href="/admin/income-expense">Full report</a>
-          </div>
-          <div className="d-finance-grid">
-            <div className="d-finance-item income">
-              <span>Total income</span>
-              <strong>{money(totalIncome)}</strong>
-            </div>
-            <div className="d-finance-item expense">
-              <span>Total expenses</span>
-              <strong>{money(totalExpense)}</strong>
-            </div>
-            <div className="d-finance-item">
-              <span>Net balance</span>
-              <strong>{money(totalIncome - totalExpense)}</strong>
-            </div>
-            <div className="d-finance-item">
-              <span>Outstanding fees</span>
-              <strong>{money(pending)}</strong>
-            </div>
-          </div>
-        </section>
-
-        <section className="d-panel">
-          <div className="d-panel-head">
-            <div>
-              <span className="d-eyebrow">DAILY ATTENDANCE</span>
-              <h3 className="d-panel-title">Attendance overview</h3>
-            </div>
-            <a className="d-panel-link" href="/admin/attendance">Open</a>
-          </div>
-          <div className="d-attendance-layout">
-            <div
-              className="d-donut"
-              style={{
-                "--present": `${attendance.length ? (present / attendance.length) * 100 : 0}%`,
-                "--absent-end": `${attendance.length ? ((present + absent) / attendance.length) * 100 : 0}%`,
-              } as any}
-            >
-              <div className="d-donut-center">
-                <strong>{attendanceRate}%</strong>
-                <span>Present</span>
-              </div>
-            </div>
-            <div className="d-legend">
-              <div className="d-legend-item">
-                <i className="d-legend-dot" /> Present <strong>{present}</strong>
-              </div>
-              <div className="d-legend-item">
-                <i className="d-legend-dot absent" /> Absent <strong>{absent}</strong>
-              </div>
-              <div className="d-legend-item">
-                <i className="d-legend-dot leave" /> On leave <strong>{onLeave}</strong>
-              </div>
-            </div>
-          </div>
-        </section>
-      </div>
-
-      <footer className="d-footer">
-        <span>
-          {activeStaff} active staff · {totalEnquiries} enquiries ·{" "}
-          {students.length} student records
-        </span>
-        <a href="/admin/reports">Explore all reports</a>
-      </footer>
-    </div>
+    <ExecutiveDashboardView
+      accountName={accountName}
+      dateLabel={dateLabel}
+      loading={loading}
+      students={students}
+      batches={batches}
+      recentStudents={recentStudents}
+      activeStudents={activeStudents}
+      inactiveStudents={inactiveStudents}
+      activeBatches={activeBatches}
+      totalCollection={totalCollection}
+      pending={pending}
+      pendingFeeCount={pendingFeeCount}
+      totalIncome={totalIncome}
+      totalExpense={totalExpense}
+      present={present}
+      absent={absent}
+      onLeave={onLeave}
+      attendanceTotal={attendance.length}
+      attendanceRate={attendanceRate}
+      activeStaff={activeStaff}
+      totalEnquiries={totalEnquiries}
+    />
   );
 }
 
@@ -2173,16 +1220,28 @@ function AdminGroupWorkspace({ routeKey, initialTab, initialAction }: { routeKey
   }
 
   return (
-    <div className="module-page workspace-page">
-      <header className="module-hero workspace-hero">
-        <div><span className="eyebrow">STUDY ARENA / INSTITUTION MANAGEMENT</span><h2>{workspace.title}</h2><p>{workspace.description}</p></div>
-        <span className="workspace-module-count">{workspace.items.length} work areas</span>
-      </header>
-      <nav className="workspace-tabs" aria-label={`${workspace.title} work areas`} role="tablist">
-        {workspace.items.map((item) => <button key={item.key} type="button" role="tab" aria-selected={activeItem?.key === item.key} className={activeItem?.key === item.key ? "active" : ""} onClick={() => setActiveKey(item.key)}>{item.label}</button>)}
-      </nav>
-      <section className="workspace-content" role="tabpanel">{content}</section>
-    </div>
+    <AdminWorkspace>
+      <PageToolbar
+        title={workspace.title}
+        subtitle={workspace.description}
+        actions={
+          <span className="sa-num text-[12px] font-medium text-[var(--sa-text-muted)]">
+            {workspace.items.length} work area{workspace.items.length === 1 ? "" : "s"}
+          </span>
+        }
+      />
+      {workspace.items.length > 1 && (
+        <UnderlineTabs
+          layoutId={`sa-workspace-${routeKey}`}
+          tabs={workspace.items.map((item) => ({ id: item.key, label: item.label }))}
+          active={activeItem?.key ?? ""}
+          onChange={setActiveKey}
+        />
+      )}
+      <AdminTabPanel tabKey={activeItem?.key ?? "default"} className="flex-1">
+        {content}
+      </AdminTabPanel>
+    </AdminWorkspace>
   );
 }
 
@@ -2197,6 +1256,8 @@ type AdminModuleDefinition = {
 
 function CrudModule({def,initialSearch,initialAction}:{def:AdminModuleDefinition;initialSearch:string;initialAction?:"add"}){
   const supabaseKeys = ["students","batches","families","attendance"];
+  const toast = useAdminToast();
+  const confirm = useAdminConfirm();
 
   const [rows,setRows]=useState<DataRecord[]>([]);
   const [q,setQ]=useState(initialSearch);
@@ -2273,7 +1334,7 @@ function CrudModule({def,initialSearch,initialAction}:{def:AdminModuleDefinition
   useEffect(()=>{ if(page>pageCount) setPage(pageCount); },[page,pageCount]);
 
   const openAdd=()=>{
-    const init:any={};
+    const init:Record<string, unknown>={};
 
     def.fields.forEach((f:Field)=>{
       if(f.type === "date" || f.key.toLowerCase().includes("date")){
@@ -2303,7 +1364,7 @@ function CrudModule({def,initialSearch,initialAction}:{def:AdminModuleDefinition
   const save=async()=>{
     for(const f of def.fields){
       if(f.required&&!String(form[f.key]??"").trim()){
-        alert(`${f.label} is required`);
+        toast.error("Missing required field", `${f.label} is required.`);
         return;
       }
     }
@@ -2320,10 +1381,11 @@ function CrudModule({def,initialSearch,initialAction}:{def:AdminModuleDefinition
           setModal(false);
           setEditing(null);
           await load();
+          toast.success(editing ? "Record updated" : "Record saved", `${def.title} updated.`);
           return;
         }
       }catch(error){
-        console.warn(`Supabase save fallback to MySQL store:`, error);
+        console.warn(`Supabase save fallback to local store:`, error);
       }
     }
 
@@ -2331,10 +1393,17 @@ function CrudModule({def,initialSearch,initialAction}:{def:AdminModuleDefinition
     setModal(false);
     setEditing(null);
     await load();
+    toast.success(editing ? "Record updated" : "Record saved", `${def.title} updated.`);
   };
 
   const deleteRow=async(id:string)=>{
-    if(!confirm("Delete this record? This action cannot be undone.")) return;
+    const ok = await confirm({
+      title: `Delete ${def.title} record?`,
+      description: "This action removes the selected record and cannot be undone.",
+      confirmLabel: "Delete record",
+      tone: "danger",
+    });
+    if(!ok) return;
 
     if(supabaseKeys.includes(def.key)){
       try{
@@ -2342,18 +1411,17 @@ function CrudModule({def,initialSearch,initialAction}:{def:AdminModuleDefinition
 
         if(!result.error){
           await load();
+          toast.success("Record deleted");
           return;
         }
       }catch(error){
-        console.warn(`Supabase delete fallback to MySQL store:`, error);
+        console.warn(`Supabase delete fallback to local store:`, error);
       }
     }
 
     removeRecord(def.key,id);
     await load();
-
-    removeRecord(def.key,id);
-    await load();
+    toast.success("Record deleted");
   };
 
   const duplicate=(r:DataRecord)=>{
@@ -2399,6 +1467,7 @@ function CrudModule({def,initialSearch,initialAction}:{def:AdminModuleDefinition
     });
 
     void load();
+    toast.success("Record duplicated");
   };
 
   const latestUpdatedAt = rows.reduce((latest, row) => {
@@ -2421,269 +1490,650 @@ function CrudModule({def,initialSearch,initialAction}:{def:AdminModuleDefinition
         )
       :rows.length;
 
+  const visibleFields = def.fields.slice(0, 6);
+  const statusOptions = statusField?.options
+    ? [
+        { id: "All", label: "All", count: rows.length },
+        ...statusField.options.map((s) => ({
+          id: s,
+          label: s,
+          count: rows.filter((r) => r.status === s).length,
+        })),
+      ]
+    : [];
+
+  const handleSort = (fieldKey: string) => {
+    if (sortKey === fieldKey) setSort((v) => (v === "asc" ? "desc" : "asc"));
+    else {
+      setSortKey(fieldKey);
+      setSort("asc");
+    }
+    setPage(1);
+  };
+
   return (
-    <div className="module-page">
-      <div className="module-hero">
-        <div>
-          <span className="eyebrow">{def.title.toUpperCase()}</span>
-          <h2>{def.title}</h2>
-          <p>{def.description}</p>
-        </div>
-
-        <div className="hero-actions">
-          <button
-            className="secondary-btn"
-            onClick={()=>window.print()}
-          >
-            Print
-          </button>
-
-          <button
-            className="primary-btn"
-            onClick={openAdd}
-          >
-            ＋ {def.addLabel}
-          </button>
-        </div>
-      </div>
-
-      {loadError&&(
-        <div
-          style={{
-            margin:"0 0 20px",
-            padding:"14px 18px",
-            borderRadius:14,
-            background:"#fff1f1",
-            border:"1px solid #ffc4c4",
-            color:"#c62828",
-          }}
-        >
-          {loadError}
-        </div>
-      )}
-
-      <div className="module-metrics">
-        <div>
-          <span>Total Records</span>
-          <strong>{rows.length}</strong>
-          <small>All records</small>
-        </div>
-
-        <div>
-          <span>Filtered</span>
-          <strong>{filtered.length}</strong>
-          <small>Current view</small>
-        </div>
-
-        <div>
-          <span>{def.key==="tuition-fees"?"Outstanding":"Active / Open"}</span>
-          <strong>{metric}</strong>
-          <small>Live calculation</small>
-        </div>
-
-        <div>
-          <span>Last update</span>
-          <strong>
-            {latestUpdatedAt
-              ?new Date(latestUpdatedAt).toLocaleDateString("en-IN")
-              :"—"}
-          </strong>
-          <small>{supabaseKeys.includes(def.key)?"Supabase":"Local records"}</small>
-        </div>
-      </div>
-
-      <ContextActions
-        keyName={def.key}
-        openAdd={openAdd}
+    <AdminWorkspace>
+      <PageToolbar
+        title={def.title}
+        subtitle={def.description}
+        actions={
+          <>
+            <ActionButton
+              type="button"
+              variant="secondary"
+              icon={<Printer className="h-3.5 w-3.5" />}
+              onClick={() => window.print()}
+            >
+              Print
+            </ActionButton>
+            <ActionButton
+              type="button"
+              variant="primary"
+              icon={<Plus className="h-3.5 w-3.5" />}
+              onClick={openAdd}
+            >
+              {def.addLabel}
+            </ActionButton>
+          </>
+        }
       />
 
-      <section className="data-panel">
-        <div className="data-toolbar">
-          <div className="tabs">
-            <button
-              className={status==="All"?"on":""}
-              onClick={()=>{setStatus("All");setPage(1)}}
-            >
-              All ({rows.length})
-            </button>
+      {loadError && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 border-b border-[var(--sa-danger)]/30 bg-[var(--sa-danger-soft)] px-4 py-2.5 text-[13px] text-[var(--sa-danger)] md:px-5"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{loadError}</span>
+        </div>
+      )}
 
-            {statusField?.options?.map((s:string)=>(
-              <button
-                key={s}
-                className={status===s?"on":""}
-                onClick={()=>{setStatus(s);setPage(1)}}
-              >
-                {s} ({rows.filter(r=>r.status===s).length})
-              </button>
-            ))}
-          </div>
+      <KpiStrip
+        columns={4}
+        items={[
+          {
+            id: "total",
+            label: "Total Records",
+            value: rows.length,
+            hint: "All records",
+            icon: <Database className="h-4 w-4" />,
+            tone: "accent",
+          },
+          {
+            id: "filtered",
+            label: "Filtered",
+            value: filtered.length,
+            hint: "Current view",
+            icon: <Filter className="h-4 w-4" />,
+            tone: "default",
+          },
+          {
+            id: "active",
+            label: def.key === "tuition-fees" ? "Outstanding" : "Active / Open",
+            value: metric,
+            hint: "Live calculation",
+            icon: <Activity className="h-4 w-4" />,
+            tone: def.key === "tuition-fees" ? "warning" : "success",
+          },
+          {
+            id: "updated",
+            label: "Last Update",
+            value: latestUpdatedAt
+              ? new Date(latestUpdatedAt).toLocaleDateString("en-IN")
+              : "—",
+            hint: supabaseKeys.includes(def.key) ? "Synced workspace" : "Local records",
+            icon: <Clock className="h-4 w-4" />,
+            tone: "default",
+          },
+        ]}
+      />
 
-          <div className="toolbar-right">
+      <ContextActions keyName={def.key} openAdd={openAdd} />
+
+      <FilterBar
+        search={q}
+        onSearchChange={(val) => {
+          setQ(val);
+          setPage(1);
+        }}
+        searchPlaceholder={`Search ${def.title.toLowerCase()}...`}
+        filters={
+          statusOptions.length > 0 ? (
+            <SegmentedTabs
+              layoutId={`sa-crud-status-${def.key}`}
+              options={statusOptions}
+              value={status}
+              onChange={(next) => {
+                setStatus(next);
+                setPage(1);
+              }}
+            />
+          ) : undefined
+        }
+        rightSlot={
+          <>
             <select
+              aria-label="Rows per page"
               value={pageSize}
-              onChange={e=>{setPageSize(Number(e.target.value));setPage(1)}}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setPage(1);
+              }}
+              className="h-[36px] rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-2.5 text-[12.5px] font-medium text-[var(--sa-text)] outline-none focus:border-[var(--sa-accent)]"
             >
-              <option value={10}>10</option>
-              <option value={25}>25</option>
-              <option value={50}>50</option>
+              <option value={10}>10 / page</option>
+              <option value={25}>25 / page</option>
+              <option value={50}>50 / page</option>
             </select>
-
-            <button
-              onClick={()=>exportCsv(`${def.key}.csv`,filtered)}
+            <ActionButton
+              type="button"
+              variant="secondary"
+              icon={<Download className="h-3.5 w-3.5" />}
+              onClick={() => exportCsv(`${def.key}.csv`, filtered)}
             >
               Export CSV
-            </button>
+            </ActionButton>
+          </>
+        }
+      />
 
-            <button onClick={()=>window.print()}>
-              Print / Save PDF
-            </button>
-
-            <input
-              value={q}
-              onChange={e=>{setQ(e.target.value);setPage(1)}}
-              placeholder={`Search ${def.title.toLowerCase()}...`}
-            />
-          </div>
-        </div>
-
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-
-                {def.fields.slice(0,6).map((f:Field)=>(
-                  <th
-                    key={f.key}
-                    onClick={()=>{
-                      if(sortKey===f.key) setSort(v=>v==="asc"?"desc":"asc");
-                      else { setSortKey(f.key); setSort("asc"); }
-                      setPage(1);
-                    }}
-                  >
-                    {f.label} {sortKey===f.key?(sort==="asc"?"↑":"↓"):"↕"}
+      {/* Desktop Full-Width Hairline Data Table */}
+      <div className="sa-scroll hidden flex-1 overflow-x-auto bg-[var(--sa-surface)] md:block">
+        <table className="w-full border-collapse text-left text-[13px]">
+          <thead>
+            <tr className="border-b border-[var(--sa-border)] bg-[var(--sa-surface-subtle)]/70">
+              <th className="sa-num w-12 px-4 py-2.5 text-[11.5px] font-semibold text-[var(--sa-text-muted)]">
+                #
+              </th>
+              {visibleFields.map((f: Field) => {
+                const isSorted = sortKey === f.key;
+                return (
+                  <th key={f.key} className="px-4 py-2.5 text-[11.5px] font-semibold text-[var(--sa-text-secondary)]">
+                    <button
+                      type="button"
+                      onClick={() => handleSort(f.key)}
+                      className="inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-[11.5px] font-semibold text-inherit transition-colors hover:text-[var(--sa-text)]"
+                    >
+                      <span>{f.label}</span>
+                      {isSorted ? (
+                        sort === "asc" ? (
+                          <ArrowUp className="h-3 w-3 text-[var(--sa-accent)]" />
+                        ) : (
+                          <ArrowDown className="h-3 w-3 text-[var(--sa-accent)]" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="h-3 w-3 opacity-45" />
+                      )}
+                    </button>
                   </th>
-                ))}
+                );
+              })}
+              <th className="px-4 py-2.5 text-right text-[11.5px] font-semibold text-[var(--sa-text-secondary)]">
+                Actions
+              </th>
+            </tr>
+          </thead>
 
-                <th>ACTIONS</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {shown.map((r,i)=>(
-                <tr key={r.id}>
-                  <td>{(page-1)*pageSize+i+1}</td>
-
-                  {def.fields.slice(0,6).map((f:Field)=>(
-                    <td key={f.key}>
-                      {f.key==="status" ? (
-                        <span
-                          className={`pill ${String(r[f.key]||"")
-                            .toLowerCase()
-                            .replaceAll(" ","-")}`}
-                        >
-                          {displayValue(r[f.key])}
-                        </span>
+          <tbody className="divide-y divide-[var(--sa-border-subtle)]">
+            {shown.map((r, i) => (
+              <tr key={r.id} className="hover:bg-[var(--sa-surface-hover)]">
+                <td className="sa-num px-4 py-3 text-[12px] text-[var(--sa-text-muted)]">
+                  {(page - 1) * pageSize + i + 1}
+                </td>
+                {visibleFields.map((f: Field) => {
+                  const raw = r[f.key];
+                  return (
+                    <td
+                      key={f.key}
+                      className={`max-w-[240px] truncate px-4 py-3 text-[13px] ${
+                        isMoneyField(f.key)
+                          ? "sa-num font-medium text-[var(--sa-text)]"
+                          : "text-[var(--sa-text)]"
+                      }`}
+                    >
+                      {f.key === "status" ? (
+                        <StatusIndicator
+                          label={displayValue(raw)}
+                          tone={inferStatusTone(displayValue(raw, ""))}
+                        />
+                      ) : isMoneyField(f.key) ? (
+                        money(Number(raw ?? 0))
                       ) : (
-                        f.key.toLowerCase().includes("amount")||
-                        f.key.toLowerCase().includes("fees")||
-                        f.key==="paid"||
-                        f.key==="salary"
-                      ) ? (
-                        money(Number(r[f.key] ?? 0))
-                      ) : (
-                        String(r[f.key]??"—")
+                        displayValue(raw)
                       )}
                     </td>
-                  ))}
+                  );
+                })}
+                <td className="px-4 py-2.5 text-right">
+                  <div className="inline-flex items-center justify-end gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setViewing(r)}
+                      title="View details"
+                      aria-label="View details"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border-0 bg-transparent text-[var(--sa-text-muted)] transition-colors hover:bg-[var(--sa-surface-subtle)] hover:text-[var(--sa-text)]"
+                    >
+                      <Eye className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openEdit(r)}
+                      title="Edit record"
+                      aria-label="Edit record"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border-0 bg-transparent text-[var(--sa-text-muted)] transition-colors hover:bg-[var(--sa-surface-subtle)] hover:text-[var(--sa-accent)]"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => duplicate(r)}
+                      title="Duplicate record"
+                      aria-label="Duplicate record"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border-0 bg-transparent text-[var(--sa-text-muted)] transition-colors hover:bg-[var(--sa-surface-subtle)] hover:text-[var(--sa-text)]"
+                    >
+                      <Copy className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void deleteRow(r.id)}
+                      title="Delete record"
+                      aria-label="Delete record"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border-0 bg-transparent text-[var(--sa-text-muted)] transition-colors hover:bg-[var(--sa-danger-soft)] hover:text-[var(--sa-danger)]"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
 
-                  <td>
-                    <div className="row-actions">
-                      <button onClick={()=>setViewing(r)}>◉</button>
-                      <button onClick={()=>openEdit(r)}>✎</button>
-                      <button onClick={()=>duplicate(r)}>⧉</button>
-                      <button
-                        className="danger"
-                        onClick={()=>deleteRow(r.id)}
+            {!shown.length && (
+              <tr>
+                <td colSpan={visibleFields.length + 2}>
+                  <EmptyState
+                    icon={<FolderOpen className="h-5 w-5" />}
+                    title={
+                      loadError
+                        ? "Unable to load records"
+                        : `No ${def.title.toLowerCase()} found`
+                    }
+                    description="Create a new entry or adjust your active filters."
+                    action={
+                      <ActionButton
+                        type="button"
+                        variant="primary"
+                        icon={<Plus className="h-3.5 w-3.5" />}
+                        onClick={openAdd}
                       >
-                        ⌫
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-
-              {!shown.length&&(
-                <tr>
-                  <td colSpan={Math.min(def.fields.length, 6) + 2}>
-                    <Empty
-                      text={
-                        loadError
-                          ? "Unable to load records"
-                          : `No ${def.title.toLowerCase()} found`
-                      }
-                      action={def.addLabel}
-                      href="#"
-                    />
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <div className="module-pagination">
-        <span>Showing {filtered.length ? (page-1)*pageSize+1 : 0}–{Math.min(page*pageSize,filtered.length)} of {filtered.length} records</span>
-        <div>
-          <button type="button" onClick={()=>setPage(1)} disabled={page<=1}>First</button>
-          <button type="button" onClick={()=>setPage((value)=>Math.max(1,value-1))} disabled={page<=1}>Previous</button>
-          <strong>Page {page} / {pageCount}</strong>
-          <button type="button" onClick={()=>setPage((value)=>Math.min(pageCount,value+1))} disabled={page>=pageCount}>Next</button>
-          <button type="button" onClick={()=>setPage(pageCount)} disabled={page>=pageCount}>Last</button>
-        </div>
+                        {def.addLabel}
+                      </ActionButton>
+                    }
+                  />
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
       </div>
 
-      {modal&&(
-        <Modal
-          title={editing?`Edit ${def.title}`:def.addLabel}
-          fields={def.fields}
-          form={form}
-          setForm={setForm}
-          onClose={()=>{
-            setModal(false);
-            setEditing(null);
-          }}
-          onSave={save}
-        />
-      )}
+      {/* Mobile Full-Bleed Stacked Record Cards */}
+      <div className="divide-y divide-[var(--sa-border)] bg-[var(--sa-surface)] md:hidden">
+        {shown.map((r) => {
+          const titleField = visibleFields[0];
+          const primaryTitle = displayValue(
+            r.name ?? r.title ?? r.student ?? r.staff ?? (titleField ? r[titleField.key] : r.id)
+          );
+          const detailFields = visibleFields.filter(
+            (f) => f.key !== "status" && f.key !== titleField?.key
+          ).slice(0, 4);
 
-      {viewing&&(
-        <ViewModal
-          row={viewing}
-          fields={def.fields}
-          onClose={()=>setViewing(null)}
-        />
-      )}
+          return (
+            <article
+              key={r.id}
+              className="sa-card-interactive px-4 py-3.5 active:bg-[var(--sa-surface-hover)]"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="truncate text-[14.5px] font-semibold text-[var(--sa-text)]">
+                    {primaryTitle}
+                  </h3>
+                  {statusField && (
+                    <div className="mt-1">
+                      <StatusIndicator
+                        label={displayValue(r.status)}
+                        tone={inferStatusTone(displayValue(r.status, ""))}
+                      />
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setViewing(r)}
+                  aria-label="Inspect record"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] text-[var(--sa-text-secondary)] active:scale-95"
+                >
+                  <Eye className="h-4 w-4" />
+                </button>
+              </div>
+
+              {detailFields.length > 0 && (
+                <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-[var(--sa-border-subtle)] pt-2.5">
+                  {detailFields.map((f) => (
+                    <div key={f.key} className="min-w-0">
+                      <div className="text-[11px] font-medium text-[var(--sa-text-muted)]">
+                        {f.label}
+                      </div>
+                      <div
+                        className={`mt-0.5 truncate text-[12.5px] font-medium text-[var(--sa-text)] ${
+                          isMoneyField(f.key) ? "sa-num" : ""
+                        }`}
+                      >
+                        {isMoneyField(f.key)
+                          ? money(Number(r[f.key] ?? 0))
+                          : displayValue(r[f.key])}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="mt-3 flex items-center gap-2 border-t border-[var(--sa-border-subtle)] pt-2.5">
+                <ActionButton
+                  type="button"
+                  variant="secondary"
+                  icon={<Pencil className="h-3.5 w-3.5" />}
+                  onClick={() => openEdit(r)}
+                  className="flex-1"
+                >
+                  Edit
+                </ActionButton>
+                <ActionButton
+                  type="button"
+                  variant="ghost"
+                  icon={<Copy className="h-3.5 w-3.5" />}
+                  onClick={() => duplicate(r)}
+                >
+                  Copy
+                </ActionButton>
+                <button
+                  type="button"
+                  onClick={() => void deleteRow(r.id)}
+                  aria-label="Delete record"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-danger)] active:scale-95"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            </article>
+          );
+        })}
+
+        {!shown.length && (
+          <EmptyState
+            icon={<FolderOpen className="h-5 w-5" />}
+            title={
+              loadError
+                ? "Unable to load records"
+                : `No ${def.title.toLowerCase()} found`
+            }
+            description="Create a new entry or adjust your active filters."
+            action={
+              <ActionButton
+                type="button"
+                variant="primary"
+                icon={<Plus className="h-3.5 w-3.5" />}
+                onClick={openAdd}
+              >
+                {def.addLabel}
+              </ActionButton>
+            }
+          />
+        )}
+      </div>
+
+      {/* Pagination Footer */}
+      <footer className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--sa-border)] bg-[var(--sa-surface)] px-4 py-2.5 md:px-5">
+        <span className="sa-num text-[12px] text-[var(--sa-text-muted)]">
+          Showing {filtered.length ? (page - 1) * pageSize + 1 : 0}–
+          {Math.min(page * pageSize, filtered.length)} of {filtered.length} records
+        </span>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setPage(1)}
+            disabled={page <= 1}
+            aria-label="First page"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-text-secondary)] transition-colors hover:bg-[var(--sa-surface-hover)] disabled:pointer-events-none disabled:opacity-40"
+          >
+            <ChevronsLeft className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setPage((value) => Math.max(1, value - 1))}
+            disabled={page <= 1}
+            aria-label="Previous page"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-text-secondary)] transition-colors hover:bg-[var(--sa-surface-hover)] disabled:pointer-events-none disabled:opacity-40"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <span className="sa-num px-2.5 text-[12.5px] font-semibold text-[var(--sa-text)]">
+            {page} / {pageCount}
+          </span>
+          <button
+            type="button"
+            onClick={() => setPage((value) => Math.min(pageCount, value + 1))}
+            disabled={page >= pageCount}
+            aria-label="Next page"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-text-secondary)] transition-colors hover:bg-[var(--sa-surface-hover)] disabled:pointer-events-none disabled:opacity-40"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setPage(pageCount)}
+            disabled={page >= pageCount}
+            aria-label="Last page"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-text-secondary)] transition-colors hover:bg-[var(--sa-surface-hover)] disabled:pointer-events-none disabled:opacity-40"
+          >
+            <ChevronsRight className="h-4 w-4" />
+          </button>
+        </div>
+      </footer>
+
+      <Modal
+        open={modal}
+        title={editing ? `Edit ${def.title}` : def.addLabel}
+        fields={def.fields}
+        form={form}
+        setForm={setForm}
+        onClose={() => {
+          setModal(false);
+          setEditing(null);
+        }}
+        onSave={save}
+      />
+
+      <ViewModal
+        row={viewing}
+        fields={def.fields}
+        onClose={() => setViewing(null)}
+      />
+    </AdminWorkspace>
+  );
+}
+
+function ContextActions({keyName,openAdd}:{keyName:string;openAdd:()=>void}){
+  const sets:Record<string,[string,string][]>={
+    staff:[["Mark Attendance","/admin/staff-attendance"],["Attendance Report","/admin/reports"],["Salary Report","/admin/payroll"]],
+    performance:[["Bulk Rating","/admin/performance"],["Individual Rating","/admin/performance"],["By Batch","/admin/performance"]],
+    "study-material":[["New Folder","/admin/study-material"],["Add Material","/admin/study-material"]],
+    "online-exams":[["Create Exam","/admin/online-exams"],["Publish","/admin/online-exams"]],
+    "income-expense":[["Add Income","/admin/income-expense"],["Add Expense","/admin/income-expense"],["Full Report","/admin/reports"]],
+    families:[["Multi-Student Families","/admin/families"],["Single-Student Families","/admin/families"]],
+    attendance:[["Daily Report","/admin/reports"],["Monthly Summary","/admin/reports"],["Absentee List","/admin/reports"]],
+    exams:[["Result Entry","/admin/exams"],["Schedule Exam","/admin/exams"]],
+    homework:[["Create Homework","/admin/homework"],["Track Completion","/admin/homework"]],
+    "leave-manager":[["Pending Requests","/admin/leave-manager"],["Approved","/admin/leave-manager"]],
+  };
+  const actions=sets[keyName];
+  if(!actions) return null;
+  return (
+    <div className="sa-no-scrollbar flex w-full items-center gap-2 overflow-x-auto border-b border-[var(--sa-border)] bg-[var(--sa-surface-subtle)]/50 px-4 py-2 md:px-5">
+      <span className="shrink-0 text-[11.5px] font-medium text-[var(--sa-text-muted)]">
+        Quick links
+      </span>
+      {actions.map(([label,href])=>(
+        <Link
+          href={href}
+          key={label}
+          onClick={(e)=>{
+            if(label.startsWith("Add ")||label.startsWith("Create ")||label==="New Folder"||label==="Mark Attendance"){
+              if(href===`/admin/${keyName}`){
+                e.preventDefault();
+                openAdd();
+              }
+            }
+          }}
+          className="inline-flex min-h-[32px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] px-2.5 text-[12px] font-medium text-[var(--sa-text-secondary)] no-underline transition-colors hover:border-[var(--sa-border-strong)] hover:text-[var(--sa-text)] active:scale-[0.98]"
+        >
+          <span>{label}</span>
+          <ArrowUpRight className="h-3.5 w-3.5 text-[var(--sa-text-muted)]" />
+        </Link>
+      ))}
     </div>
   );
 }
 
-function ContextActions({keyName,openAdd}:{keyName:string;openAdd:()=>void}){const sets:Record<string,[string,string][]>={staff:[["Mark Attendance","/admin/staff-attendance"],["Attendance Report","/admin/reports"],["Salary Report","/admin/payroll"]],performance:[["Bulk Rating","/admin/performance"],["Individual Rating","/admin/performance"],["By Batch","/admin/performance"]],"study-material":[["New Folder","/admin/study-material"],["Add Material","/admin/study-material"]],"online-exams":[["Create Exam","/admin/online-exams"],["Publish","/admin/online-exams"]],"income-expense":[["Add Income","/admin/income-expense"],["Add Expense","/admin/income-expense"],["Full Report","/admin/reports"]],families:[["Multi-Student Families","/admin/families"],["Single-Student Families","/admin/families"]],attendance:[["Daily Report","/admin/reports"],["Monthly Summary","/admin/reports"],["Absentee List","/admin/reports"]],exams:[["Result Entry","/admin/exams"],["Schedule Exam","/admin/exams"]],homework:[["Create Homework","/admin/homework"],["Track Completion","/admin/homework"]],"leave-manager":[["Pending Requests","/admin/leave-manager"],["Approved","/admin/leave-manager"]]};const actions=sets[keyName];if(!actions)return null;return <div className="context-actions">{actions.map(([label,href])=><a href={href} key={label} onClick={(e)=>{if(label.startsWith('Add ')||label.startsWith('Create ')||label==='New Folder'||label==='Mark Attendance'){if(href===`/admin/${keyName}`){e.preventDefault();openAdd()}}}}>{label}<b>↗</b></a>)}</div>}
+function Modal({open,title,fields,form,setForm,onClose,onSave}:{open:boolean;title:string;fields:Field[];form:Record<string,unknown>;setForm:Dispatch<SetStateAction<Record<string,unknown>>>;onClose:()=>void;onSave:()=>void}){
+  const inputCls = "h-[40px] w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] px-3 text-[13.5px] text-[var(--sa-text)] outline-none transition-all focus:border-[var(--sa-accent)] focus:ring-2 focus:ring-[var(--sa-accent-ring)]";
+  return (
+    <AdaptiveSheet
+      open={open}
+      onClose={onClose}
+      title={title}
+      subtitle="Complete the fields below and save to update records."
+      width="md"
+      footer={
+        <div className="flex items-center justify-end gap-2">
+          <ActionButton type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </ActionButton>
+          <ActionButton
+            type="button"
+            variant="primary"
+            icon={<Save className="h-3.5 w-3.5" />}
+            onClick={onSave}
+          >
+            Save Record
+          </ActionButton>
+        </div>
+      }
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSave();
+        }}
+        className="grid grid-cols-1 gap-3.5 sm:grid-cols-2"
+      >
+        {fields.map((f) => (
+          <label
+            key={f.key}
+            className={`flex flex-col gap-1.5 text-[12.5px] font-medium text-[var(--sa-text-secondary)] ${
+              f.type === "textarea" ? "sm:col-span-2" : ""
+            }`}
+          >
+            <span>
+              {f.label}
+              {f.required && <span className="ml-0.5 text-[var(--sa-danger)]">*</span>}
+            </span>
+            {f.type === "select" ? (
+              <select
+                required={f.required}
+                value={displayValue(form[f.key], "")}
+                onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                className={inputCls}
+              >
+                <option value="">Select</option>
+                {f.options?.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </select>
+            ) : f.type === "textarea" ? (
+              <textarea
+                required={f.required}
+                rows={4}
+                value={displayValue(form[f.key], "")}
+                onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                className="w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] p-3 text-[13.5px] text-[var(--sa-text)] outline-none transition-all focus:border-[var(--sa-accent)] focus:ring-2 focus:ring-[var(--sa-accent-ring)]"
+              />
+            ) : (
+              <input
+                required={f.required}
+                type={f.type || "text"}
+                value={displayValue(form[f.key], "")}
+                onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                className={inputCls}
+              />
+            )}
+          </label>
+        ))}
+      </form>
+    </AdaptiveSheet>
+  );
+}
 
-
-
-function Modal({title,fields,form,setForm,onClose,onSave}:{title:string;fields:Field[];form:Record<string,unknown>;setForm:Dispatch<SetStateAction<Record<string,unknown>>>;onClose:()=>void;onSave:()=>void}){return <div className="modal-backdrop"><form className="modal" onSubmit={event=>{event.preventDefault();onSave();}}><div className="modal-head"><div><span>RECORD FORM</span><h3>{title}</h3></div><button type="button" onClick={onClose} aria-label="Close form">×</button></div><div className="form-grid">{fields.map(f=><label key={f.key} className={f.type==='textarea'?'full':''}>{f.label}{f.required&&' *'}{f.type==='select'?<select required={f.required} value={displayValue(form[f.key], '')} onChange={e=>setForm({...form,[f.key]:e.target.value})}><option value="">Select</option>{f.options?.map(o=><option key={o}>{o}</option>)}</select>:f.type==='textarea'?<textarea required={f.required} rows={4} value={displayValue(form[f.key], '')} onChange={e=>setForm({...form,[f.key]:e.target.value})}/>:<input required={f.required} type={f.type||'text'} value={displayValue(form[f.key], '')} onChange={e=>setForm({...form,[f.key]:e.target.value})} />}</label>)}</div><div className="modal-actions"><button type="button" onClick={onClose}>Cancel</button><button type="submit" className="primary-btn">Save Record</button></div></form></div>}
-
-
-
-function ViewModal({row,fields,onClose}:{row:DataRecord;fields:Field[];onClose:()=>void}){return <div className="modal-backdrop"><div className="modal view-modal"><div className="modal-head"><div><span>RECORD DETAILS</span><h3>{displayValue(row.name ?? row.title ?? row.student ?? row.staff ?? row.id)}</h3></div><button onClick={onClose}>×</button></div><div className="detail-grid">{fields.map(f=><div key={f.key}><span>{f.label}</span><strong>{f.key.toLowerCase().includes('amount')||f.key.toLowerCase().includes('fees')||f.key==='paid'||f.key==='salary'?money(row[f.key]):String(row[f.key]??'—')}</strong></div>)}</div><div className="modal-actions"><button className="primary-btn" onClick={onClose}>Close</button></div></div></div>}
-
-
-
-
-
-
+function ViewModal({row,fields,onClose}:{row:DataRecord|null;fields:Field[];onClose:()=>void}){
+  return (
+    <AdaptiveSheet
+      open={Boolean(row)}
+      onClose={onClose}
+      title={row ? displayValue(row.name ?? row.title ?? row.student ?? row.staff ?? row.id) : "Record Details"}
+      subtitle="Full field breakdown for this record"
+      width="md"
+      footer={
+        <div className="flex justify-end">
+          <ActionButton type="button" variant="primary" onClick={onClose}>
+            Close
+          </ActionButton>
+        </div>
+      }
+    >
+      {row && (
+        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {fields.map((f) => (
+            <div
+              key={f.key}
+              className="rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] px-3.5 py-2.5"
+            >
+              <dt className="text-[11.5px] font-medium text-[var(--sa-text-muted)]">
+                {f.label}
+              </dt>
+              <dd
+                className={`mt-1 text-[13.5px] font-semibold text-[var(--sa-text)] ${
+                  isMoneyField(f.key) ? "sa-num" : ""
+                }`}
+              >
+                {f.key === "status" ? (
+                  <StatusIndicator
+                    label={displayValue(row[f.key])}
+                    tone={inferStatusTone(displayValue(row[f.key], ""))}
+                  />
+                ) : isMoneyField(f.key) ? (
+                  money(row[f.key])
+                ) : (
+                  displayValue(row[f.key])
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </AdaptiveSheet>
+  );
+}
 
 function Reports() {
   const [students, setStudents] = useState<DataRecord[]>([]);
@@ -2740,57 +2190,277 @@ function Reports() {
   ];
 
   return (
-    <div className="module-page">
-      <div className="module-hero">
-        <div><span className="eyebrow">STUDY ARENA / INSIGHTS</span><h2>Reports & Analytics</h2><p>Review institute records and export the data used in each report.</p></div>
-        <div className="hero-actions"><button className="secondary-btn" type="button" onClick={() => void refresh()} disabled={loading}>↻ Refresh</button><button className="primary-btn" type="button" onClick={() => window.print()}>Print Reports</button></div>
-      </div>
-      {error && <div role="alert" className="module-alert">Some live reports could not load: {error}</div>}
-      <div className="report-summary">
-        <div><b>{loading ? "—" : students.length}</b><span>Students</span></div>
-        <div><b>{loading ? "—" : attendance.length}</b><span>Attendance records</span></div>
-        <div><b>{loading ? "—" : fees.length}</b><span>Fee records</span></div>
-        <div><b>{transactions.length}</b><span>Transactions</span></div>
-        <div><b>{staff.length}</b><span>Staff records</span></div>
-      </div>
-      <div className="report-grid">
+    <AdminWorkspace>
+      <PageToolbar
+        title="Reports & Analytics"
+        subtitle="Review institute records and export the data used in each report."
+        actions={
+          <>
+            <ActionButton
+              type="button"
+              variant="secondary"
+              disabled={loading}
+              icon={<RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />}
+              onClick={() => void refresh()}
+            >
+              Refresh
+            </ActionButton>
+            <ActionButton
+              type="button"
+              variant="primary"
+              icon={<Printer className="h-3.5 w-3.5" />}
+              onClick={() => window.print()}
+            >
+              Print Reports
+            </ActionButton>
+          </>
+        }
+      />
+
+      {error && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 border-b border-[var(--sa-warning)]/30 bg-[var(--sa-warning-soft)] px-4 py-2.5 text-[12.5px] text-[var(--sa-warning)] md:px-5"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>Some live reports could not load: {error}</span>
+        </div>
+      )}
+
+      <KpiStrip
+        columns={5}
+        items={[
+          { id: "students", label: "Students", value: loading ? "—" : students.length, tone: "accent" },
+          { id: "attendance", label: "Attendance", value: loading ? "—" : attendance.length, tone: "success" },
+          { id: "fees", label: "Fee Records", value: loading ? "—" : fees.length, tone: "warning" },
+          { id: "transactions", label: "Transactions", value: transactions.length, tone: "default" },
+          { id: "staff", label: "Staff Records", value: staff.length, tone: "default" },
+        ]}
+      />
+
+      <div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2 md:p-5 xl:grid-cols-3">
         {cards.map((card) => (
-          <section className="report-card" key={card.title}>
-            <span>{card.title}</span><h3>{card.description}</h3>
-            <div>{card.links.map((label) => <a href={card.href} key={label}>{label}<b>↗</b></a>)}</div>
-            <div className="report-card-actions"><a href={card.href}>Open module</a><button type="button" onClick={() => exportCsv(card.file, card.data)} disabled={!card.data.length}>Export CSV</button></div>
-            <small>{loading ? "Refreshing live data…" : `${card.data.length} record(s) available`}</small>
+          <section
+            key={card.title}
+            className="sa-card-interactive flex flex-col justify-between rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] p-4"
+          >
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[15px] font-semibold text-[var(--sa-text)]">{card.title}</h3>
+                <span className="sa-num text-[11.5px] text-[var(--sa-text-muted)]">
+                  {loading ? "Syncing..." : `${card.data.length} rows`}
+                </span>
+              </div>
+              <p className="mt-1 text-[12.5px] text-[var(--sa-text-muted)]">{card.description}</p>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {card.links.map((label) => (
+                  <Link
+                    href={card.href}
+                    key={label}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-2.5 py-1 text-[12px] font-medium text-[var(--sa-text-secondary)] no-underline transition-colors hover:border-[var(--sa-border-strong)] hover:text-[var(--sa-text)]"
+                  >
+                    <span>{label}</span>
+                    <ArrowUpRight className="h-3 w-3" />
+                  </Link>
+                ))}
+              </div>
+            </div>
+            <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--sa-border-subtle)] pt-3">
+              <ActionLink href={card.href} variant="ghost">
+                Open module
+              </ActionLink>
+              <ActionButton
+                type="button"
+                variant="secondary"
+                icon={<Download className="h-3.5 w-3.5" />}
+                onClick={() => exportCsv(card.file, card.data)}
+                disabled={!card.data.length}
+              >
+                Export CSV
+              </ActionButton>
+            </div>
           </section>
         ))}
       </div>
-    </div>
+    </AdminWorkspace>
   );
 }
 
+function AcademyProfile(){
+  const toast = useAdminToast();
+  const [saved,setSaved]=useState(false);
+  const [form,setForm]=useState<Record<string,string>>(()=> {
+    const savedRecord = readRecords("academy-profile")[0];
+    const base: Record<string,string> = {name:"Your Institution",director:"Animesh Debnath",email:"",mobile:"",address:"",academicYear:"2026-27"};
+    if (savedRecord) Object.entries(savedRecord).forEach(([key,value]) => { if (typeof value === "string") base[key] = value; });
+    return base;
+  });
+  const save=()=>{
+    upsertRecord("academy-profile",form,typeof form.id === "string" ? form.id : undefined);
+    setSaved(true);
+    toast.success("Academy profile saved");
+    setTimeout(()=>setSaved(false),1800);
+  };
+  const inputCls = "h-[40px] w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-3 text-[13.5px] text-[var(--sa-text)] outline-none transition-all focus:border-[var(--sa-accent)] focus:bg-[var(--sa-surface)] focus:ring-2 focus:ring-[var(--sa-accent-ring)]";
 
+  return (
+    <AdminWorkspace>
+      <PageToolbar
+        title="Academy Profile"
+        subtitle="Update your institution identity, director details, and academic session."
+        leading={
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--sa-accent-soft)] text-[var(--sa-accent)]">
+            <Building2 className="h-4 w-4" />
+          </span>
+        }
+        actions={
+          <ActionButton
+            type="button"
+            variant="primary"
+            icon={saved ? <Check className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
+            onClick={save}
+          >
+            {saved ? "Saved" : "Save Changes"}
+          </ActionButton>
+        }
+      />
 
-function AcademyProfile(){const [saved,setSaved]=useState(false);const [form,setForm]=useState<Record<string,string>>(()=> {
-  const saved = readRecords("academy-profile")[0];
-  const base: Record<string,string> = {name:"Your Institution",director:"Animesh Debnath",email:"",mobile:"",address:"",academicYear:"2026-27"};
-  if (saved) Object.entries(saved).forEach(([key,value]) => { if (typeof value === "string") base[key] = value; });
-  return base;
-});const save=()=>{upsertRecord('academy-profile',form,typeof form.id === 'string' ? form.id : undefined);setSaved(true);setTimeout(()=>setSaved(false),1800)};return <div className="module-page"><div className="module-hero"><div><span className="eyebrow">ACADEMY PROFILE</span><h2>Academy Profile</h2><p>Update your academy information.</p></div></div><section className="settings-card"><div className="settings-title"><div><span>ACADEMY DETAILS</span><h3>Institute information</h3></div></div><div className="form-grid">{[['name','Academy name'],['director','Director name'],['email','Email'],['mobile','Mobile'],['address','Address'],['academicYear','Academic year']].map(([k,l])=><label key={k}>{l}<input value={form[k] ?? ''} onChange={e=>setForm({...form,[k]:e.target.value})}/></label>)}</div><button className="primary-btn" onClick={save}>{saved?'✓ Saved':'Save Changes'}</button></section><section className="report-summary"><div><b>READY</b><span>Workspace</span></div><div><b>2026-27</b><span>Academic year</span></div><div><b>LOCAL</b><span>Data storage</span></div></section></div>}
+      <KpiStrip
+        columns={3}
+        items={[
+          { id: "workspace", label: "Workspace", value: "Ready", tone: "success" },
+          { id: "year", label: "Academic Year", value: form.academicYear || "2026-27", tone: "accent" },
+          { id: "storage", label: "Data Storage", value: "Local", tone: "default" },
+        ]}
+      />
 
+      <section className="p-4 md:p-5">
+        <div className="rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] p-5">
+          <h3 className="text-[14.5px] font-semibold text-[var(--sa-text)]">Institute information</h3>
+          <p className="mt-0.5 text-[12.5px] text-[var(--sa-text-muted)]">
+            Shown across receipts, reports, and administrative documents.
+          </p>
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              ["name","Academy name"],
+              ["director","Director name"],
+              ["email","Email"],
+              ["mobile","Mobile"],
+              ["address","Address"],
+              ["academicYear","Academic year"],
+            ].map(([k,l])=>(
+              <label key={k} className="flex flex-col gap-1.5 text-[12.5px] font-medium text-[var(--sa-text-secondary)]">
+                <span>{l}</span>
+                <input
+                  value={form[k] ?? ""}
+                  onChange={(e)=>setForm({...form,[k]:e.target.value})}
+                  className={inputCls}
+                />
+              </label>
+            ))}
+          </div>
+        </div>
+      </section>
+    </AdminWorkspace>
+  );
+}
 
+function Settings(){
+  const toast = useAdminToast();
+  const [form,setForm]=useState<Record<string,string>>(()=> {
+    const saved = readRecords("settings")[0];
+    const base: Record<string,string> = {theme:"Dark",timezone:"Asia/Kolkata",academicYear:"2026-27",currency:"INR",attendanceMode:"Daily"};
+    if (saved) Object.entries(saved).forEach(([key,value]) => { if (typeof value === "string") base[key] = value; });
+    return base;
+  });
+  const save=()=>{
+    upsertRecord("settings",form,typeof form.id === "string" ? form.id : undefined);
+    toast.success("Settings saved");
+  };
+  const inputCls = "h-[40px] w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-3 text-[13.5px] text-[var(--sa-text)] outline-none transition-all focus:border-[var(--sa-accent)] focus:bg-[var(--sa-surface)] focus:ring-2 focus:ring-[var(--sa-accent-ring)]";
 
-function Settings(){const [form,setForm]=useState<Record<string,string>>(()=> {
-  const saved = readRecords("settings")[0];
-  const base: Record<string,string> = {theme:"Dark",timezone:"Asia/Kolkata",academicYear:"2026-27",currency:"INR",attendanceMode:"Daily"};
-  if (saved) Object.entries(saved).forEach(([key,value]) => { if (typeof value === "string") base[key] = value; });
-  return base;
-});const save=()=>upsertRecord('settings',form,typeof form.id === 'string' ? form.id : undefined);return <div className="module-page"><div className="module-hero"><div><span className="eyebrow">SYSTEM</span><h2>Settings</h2><p>Configure institute and system preferences.</p></div></div><section className="settings-card"><div className="settings-title"><div><span>GENERAL SETTINGS</span><h3>System configuration</h3></div></div><div className="form-grid"><label>Theme<select value={form.theme ?? 'Dark'} onChange={e=>setForm({...form,theme:e.target.value})}><option>Dark</option><option>Light</option></select></label><label>Timezone<input value={form.timezone ?? 'Asia/Kolkata'} onChange={e=>setForm({...form,timezone:e.target.value})}/></label><label>Academic year<input value={form.academicYear ?? '2026-27'} onChange={e=>setForm({...form,academicYear:e.target.value})}/></label><label>Currency<select value={form.currency ?? 'INR'} onChange={e=>setForm({...form,currency:e.target.value})}><option>INR</option><option>USD</option></select></label><label>Attendance mode<select value={form.attendanceMode ?? 'Daily'} onChange={e=>setForm({...form,attendanceMode:e.target.value})}><option>Daily</option><option>Period-wise</option></select></label></div><button className="primary-btn" onClick={save}>Save Settings</button></section></div>}
+  return (
+    <AdminWorkspace>
+      <PageToolbar
+        title="Settings"
+        subtitle="Configure institute defaults, locale, currency, and attendance mode."
+        leading={
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--sa-accent-soft)] text-[var(--sa-accent)]">
+            <SlidersHorizontal className="h-4 w-4" />
+          </span>
+        }
+        actions={
+          <ActionButton
+            type="button"
+            variant="primary"
+            icon={<Save className="h-3.5 w-3.5" />}
+            onClick={save}
+          >
+            Save Settings
+          </ActionButton>
+        }
+      />
 
+      <section className="p-4 md:p-5">
+        <div className="rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] p-5">
+          <h3 className="text-[14.5px] font-semibold text-[var(--sa-text)]">System configuration</h3>
+          <p className="mt-0.5 text-[12.5px] text-[var(--sa-text-muted)]">
+            Changes apply immediately to local workspace preferences.
+          </p>
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <label className="flex flex-col gap-1.5 text-[12.5px] font-medium text-[var(--sa-text-secondary)]">
+              <span>Theme</span>
+              <select value={form.theme ?? "Dark"} onChange={(e)=>setForm({...form,theme:e.target.value})} className={inputCls}>
+                <option value="Dark">Dark</option>
+                <option value="Light">Light</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1.5 text-[12.5px] font-medium text-[var(--sa-text-secondary)]">
+              <span>Timezone</span>
+              <input value={form.timezone ?? "Asia/Kolkata"} onChange={(e)=>setForm({...form,timezone:e.target.value})} className={inputCls} />
+            </label>
+            <label className="flex flex-col gap-1.5 text-[12.5px] font-medium text-[var(--sa-text-secondary)]">
+              <span>Academic year</span>
+              <input value={form.academicYear ?? "2026-27"} onChange={(e)=>setForm({...form,academicYear:e.target.value})} className={inputCls} />
+            </label>
+            <label className="flex flex-col gap-1.5 text-[12.5px] font-medium text-[var(--sa-text-secondary)]">
+              <span>Currency</span>
+              <select value={form.currency ?? "INR"} onChange={(e)=>setForm({...form,currency:e.target.value})} className={inputCls}>
+                <option value="INR">INR</option>
+                <option value="USD">USD</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1.5 text-[12.5px] font-medium text-[var(--sa-text-secondary)]">
+              <span>Attendance mode</span>
+              <select value={form.attendanceMode ?? "Daily"} onChange={(e)=>setForm({...form,attendanceMode:e.target.value})} className={inputCls}>
+                <option value="Daily">Daily</option>
+                <option value="Period-wise">Period-wise</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </section>
+    </AdminWorkspace>
+  );
+}
 
+function Notifications(){return <NotificationsModule />}
 
-function Notifications(){const [rows,setRows]=useState(()=>readRecords('notifications'));const mark=()=>{writeRecords('notifications',rows.map(r=>({...r,status:'Read'})));setRows(readRecords('notifications'))};return <div className="module-page"><div className="module-hero"><div><span className="eyebrow">SYSTEM</span><h2>Notifications</h2><p>System alerts and generated activity notifications.</p></div><button className="primary-btn" onClick={mark}>Mark all read</button></div><section className="data-panel notification-list">{rows.length?rows.map(r=><div className="notification-row" key={r.id}><div>♢</div><section><strong>{displayValue(r.title, 'Notification')}</strong><p>{displayValue(r.message ?? r.details, 'System notification')}</p></section><span>{displayValue(r.status, 'Unread')}</span></div>):<Empty text="No notifications" action="Go to dashboard" href="/admin"/>}</section></div>}
-
-
-
-function NotFound(){return <div className="module-page"><section className="empty large"><div>404</div><strong>Module not found</strong><span>Use the sidebar to open a supported module.</span><a href="/admin">Back to dashboard</a></section></div>}
+function NotFound(){
+  return (
+    <AdminWorkspace className="items-center justify-center py-12">
+      <EmptyState
+        icon={<Compass className="h-5 w-5" />}
+        title="Module not found"
+        description="This workspace route does not exist. Use the navigation rail to open an active module."
+        action={
+          <ActionLink href="/admin" variant="primary">
+            Back to Dashboard
+          </ActionLink>
+        }
+      />
+    </AdminWorkspace>
+  );
+}
 
 

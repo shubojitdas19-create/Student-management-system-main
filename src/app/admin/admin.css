@@ -4,8 +4,8 @@
 :root{--bg:#f7f8fc;--surface:#fff;--surface-2:#fbfcff;--border:#dfe4ef;--text:#172039;--muted:#71809e;--muted-2:#96a0b8;--primary:#5b5ff5;--primary-2:#3f7cf4;--green:#12a77f;--orange:#f0a329;--red:#ef6b72;--blue:#36a8df;--yellow:#e3b34c}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-a,button,input,select,textarea{font:inherit}
-button{cursor:pointer}
+a:not([data-sa-ui="v2"] *),button:not([data-sa-ui="v2"] *),input:not([data-sa-ui="v2"] *),select:not([data-sa-ui="v2"] *),textarea:not([data-sa-ui="v2"] *){font:inherit}
+button:not([data-sa-ui="v2"] *){cursor:pointer}
 
 .admin-shell{min-height:100vh;display:flex;background:var(--bg);color:var(--text)}
 .admin-sidebar{width:244px;position:fixed;inset:0 auto 0 0;background:#fff;border-right:1px solid #e5e8f0;display:flex;flex-direction:column;z-index:50;box-shadow:8px 0 35px rgba(36,48,80,.035)}

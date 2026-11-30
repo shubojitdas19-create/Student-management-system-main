@@ -1,17 +1,69 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Rnd } from "react-rnd";
 import { QRCodeSVG } from "qrcode.react";
+import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  Award,
+  Bold,
+  CheckCircle2,
+  CreditCard,
+  Download,
+  ExternalLink,
+  FileCheck2,
+  ImagePlus,
+  Info,
+  Layers,
+  Minus,
+  Pencil,
+  Plus,
+  Printer,
+  Search,
+  Trash2,
+  Trophy,
+  Upload,
+  Users,
+  X,
+} from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { getValidSupabaseUser } from "@/lib/supabase/valid-user";
-import { exportCsv, readRecords, removeRecord, upsertRecord } from "@/lib/store";
+import {
+  exportCsv,
+  readRecords,
+  removeRecord,
+  upsertRecord,
+  type DataRecord,
+} from "@/lib/store";
 import { readBrandSettings } from "@/lib/brand-settings";
-import type { DataRecord } from "@/lib/store";
+import {
+  ActionButton,
+  AdaptiveSheet,
+  AdminTabPanel,
+  AdminWorkspace,
+  EmptyState,
+  KpiStrip,
+  PageToolbar,
+  SegmentedTabs,
+  StatusIndicator,
+  UnderlineTabs,
+  useAdminConfirm,
+  useAdminToast,
+} from "@/components/admin/ui";
+import type { KpiItem, TabOption } from "@/components/admin/ui";
 import styles from "./documents-achievements.module.css";
 
 type DocKind = "id-cards" | "certificates";
+const VALID_MODULE_KEYS = ["id-cards", "certificates", "gallery"] as const;
+type ModuleKey = (typeof VALID_MODULE_KEYS)[number];
+
+function isModuleKey(value: string | undefined): value is ModuleKey {
+  return !!value && VALID_MODULE_KEYS.includes(value as ModuleKey);
+}
+
 type DocStudent = DataRecord & {
   admissionNo: string;
   name: string;
@@ -27,6 +79,7 @@ type DocStudent = DataRecord & {
   division: string;
   session: string;
 };
+
 type CanvasElement = {
   id: string;
   field: string;
@@ -40,6 +93,7 @@ type CanvasElement = {
   bold: boolean;
   align: "left" | "center" | "right";
 };
+
 type DocTemplate = DataRecord & {
   title: string;
   description: string;
@@ -65,7 +119,11 @@ const FIELD_OPTIONS = [
   { field: "admission_no", label: "Admission Number", type: "text" as const },
   { field: "batch", label: "Class / Batch", type: "text" as const },
   { field: "course_name", label: "Course / Stream", type: "text" as const },
-  { field: "institution", label: "School / Institution Name", type: "text" as const },
+  {
+    field: "institution",
+    label: "School / Institution Name",
+    type: "text" as const,
+  },
   { field: "division", label: "Division / Grade", type: "text" as const },
   { field: "session", label: "Academic Session", type: "text" as const },
   { field: "father_name", label: "Father Name", type: "text" as const },
@@ -77,11 +135,30 @@ const FIELD_OPTIONS = [
   { field: "qr_code", label: "Student QR Code", type: "qr" as const },
 ];
 
+const GALLERY_CATEGORIES = [
+  "Awards & Achievements",
+  "Competition",
+  "Exhibition",
+  "Workshop",
+  "Class Activity",
+  "Event",
+  "Other",
+];
+
 const STORAGE = {
   templates: (kind: DocKind) => `documents:${kind}:templates`,
   issued: (kind: DocKind) => `documents:${kind}:issued`,
   gallery: "gallery",
 };
+
+const INPUT_CLASS =
+  "h-[40px] w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-3 text-[13px] text-[var(--sa-text)] placeholder:text-[var(--sa-text-muted)] outline-none transition-all focus:border-[var(--sa-accent)] focus:bg-[var(--sa-surface)] focus:ring-2 focus:ring-[var(--sa-accent-ring)] md:h-[36px]";
+
+const TEXTAREA_CLASS =
+  "w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-3 py-2 text-[13px] text-[var(--sa-text)] placeholder:text-[var(--sa-text-muted)] outline-none transition-all focus:border-[var(--sa-accent)] focus:bg-[var(--sa-surface)] focus:ring-2 focus:ring-[var(--sa-accent-ring)]";
+
+const LABEL_CLASS =
+  "mb-1.5 block text-[12px] font-medium text-[var(--sa-text-secondary)]";
 
 function nowDate() {
   return new Date().toISOString().slice(0, 10);
@@ -93,7 +170,9 @@ function studentProfileUrl(studentId: string) {
 }
 
 async function compressImage(file: File): Promise<string> {
-  if (!file.type.startsWith("image/")) throw new Error("Please choose an image file.");
+  if (!file.type.startsWith("image/")) {
+    throw new Error("Please choose an image file.");
+  }
   const bitmap = await createImageBitmap(file);
   const maxSide = 1500;
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
@@ -101,11 +180,17 @@ async function compressImage(file: File): Promise<string> {
   canvas.width = Math.max(1, Math.round(bitmap.width * scale));
   canvas.height = Math.max(1, Math.round(bitmap.height * scale));
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Image processing is not available in this browser.");
+  if (!ctx) {
+    throw new Error("Image processing is not available in this browser.");
+  }
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
   const data = canvas.toDataURL("image/jpeg", 0.78);
-  if (data.length > 1_100_000) throw new Error("This image is still too large. Please choose a smaller image.");
+  if (data.length > 1_100_000) {
+    throw new Error(
+      "This image is still too large. Please choose a smaller image."
+    );
+  }
   return data;
 }
 
@@ -127,43 +212,131 @@ function newTemplate(kind: DocKind): DocTemplate {
     width,
     height,
     elements: [
-      { id: "student_name", field: "student_name", label: "Student Name", type: "text", x: isCard ? 270 : 180, y: isCard ? 155 : 270, width: isCard ? 500 : 700, fontSize: isCard ? 34 : 42, color: "#172554", bold: true, align: "left" },
-      { id: "admission_no", field: "admission_no", label: "Admission Number", type: "text", x: isCard ? 270 : 180, y: isCard ? 220 : 355, width: 420, fontSize: 20, color: "#334155", bold: false, align: "left" },
-      { id: "qr_code", field: "qr_code", label: "Student QR Code", type: "qr", x: isCard ? 690 : 850, y: isCard ? 330 : 560, width: 120, fontSize: 16, color: "#0f172a", bold: false, align: "center" },
+      {
+        id: "student_name",
+        field: "student_name",
+        label: "Student Name",
+        type: "text",
+        x: isCard ? 270 : 180,
+        y: isCard ? 155 : 270,
+        width: isCard ? 500 : 700,
+        fontSize: isCard ? 34 : 42,
+        color: "#172554",
+        bold: true,
+        align: "left",
+      },
+      {
+        id: "admission_no",
+        field: "admission_no",
+        label: "Admission Number",
+        type: "text",
+        x: isCard ? 270 : 180,
+        y: isCard ? 220 : 355,
+        width: 420,
+        fontSize: 20,
+        color: "#334155",
+        bold: false,
+        align: "left",
+      },
+      {
+        id: "qr_code",
+        field: "qr_code",
+        label: "Student QR Code",
+        type: "qr",
+        x: isCard ? 690 : 850,
+        y: isCard ? 330 : 560,
+        width: 120,
+        fontSize: 16,
+        color: "#0f172a",
+        bold: false,
+        align: "center",
+      },
     ],
   };
 }
 
-function fieldValue(field: string, student: DocStudent, issueDate: string, institution: string) {
+function fieldValue(
+  field: string,
+  student: DocStudent,
+  issueDate: string,
+  institution: string
+) {
   switch (field) {
-    case "student_name": return student.name || "Student Name";
-    case "admission_no": return student.admissionNo || "—";
+    case "student_name":
+      return student.name || "Student Name";
+    case "admission_no":
+      return student.admissionNo || "—";
     case "batch":
-    case "course_name": return student.batch || "—";
-    case "registration_no": return student.admissionNo || "—";
-    case "division": return student.division || "—";
-    case "session": return student.session || "—";
-    case "institution": return institution || "STUDY ARENA";
-    case "father_name": return student.fatherName || "—";
-    case "mother_name": return student.motherName || "—";
-    case "guardian_name": return student.guardianName || "—";
-    case "phone": return student.phone || student.familyPhone || "—";
-    case "issue_date": return new Date(`${issueDate}T00:00:00`).toLocaleDateString("en-IN");
-    default: return "";
+    case "course_name":
+      return student.batch || "—";
+    case "registration_no":
+      return student.admissionNo || "—";
+    case "division":
+      return student.division || "—";
+    case "session":
+      return student.session || "—";
+    case "institution":
+      return institution || "STUDY ARENA";
+    case "father_name":
+      return student.fatherName || "—";
+    case "mother_name":
+      return student.motherName || "—";
+    case "guardian_name":
+      return student.guardianName || "—";
+    case "phone":
+      return student.phone || student.familyPhone || "—";
+    case "issue_date":
+      return new Date(`${issueDate}T00:00:00`).toLocaleDateString("en-IN");
+    default:
+      return "";
   }
 }
 
-export default function DocumentsAchievementsModule({ moduleKey }: { moduleKey?: string } = {}) {
-  const validModuleKeys = ["id-cards", "certificates", "gallery"] as const;
-  type ModuleKey = (typeof validModuleKeys)[number];
-  const isModuleKey = (value: string | undefined): value is ModuleKey =>
-    !!value && validModuleKeys.includes(value as ModuleKey);
-  const [activeModule, setActiveModule] = useState<ModuleKey>(isModuleKey(moduleKey) ? moduleKey : "id-cards");
+function str(value: unknown): string {
+  return typeof value === "string" ? value : value == null ? "" : String(value);
+}
+
+export default function DocumentsAchievementsModule({
+  moduleKey,
+}: { moduleKey?: string } = {}) {
+  const [activeModule, setActiveModule] = useState<ModuleKey>(
+    isModuleKey(moduleKey) ? moduleKey : "id-cards"
+  );
   const [students, setStudents] = useState<DocStudent[]>([]);
   const [loadingStudents, setLoadingStudents] = useState(true);
   const [studentError, setStudentError] = useState("");
   const [institution, setInstitution] = useState("STUDY ARENA");
-  const [notice, setNotice] = useState("");
+
+  const [counts, setCounts] = useState({
+    idTemplates: 0,
+    certTemplates: 0,
+    issuedTotal: 0,
+    galleryPublished: 0,
+    galleryTotal: 0,
+  });
+
+  const refreshCounts = () => {
+    const idT = readTemplates("id-cards").length;
+    const certT = readTemplates("certificates").length;
+    const issued =
+      readRecords(STORAGE.issued("id-cards")).length +
+      readRecords(STORAGE.issued("certificates")).length;
+    const gal = readRecords(STORAGE.gallery) as GalleryItem[];
+    setCounts({
+      idTemplates: idT,
+      certTemplates: certT,
+      issuedTotal: issued,
+      galleryPublished: gal.filter((g) => g.status === "Published").length,
+      galleryTotal: gal.length,
+    });
+  };
+
+  useEffect(() => {
+    refreshCounts();
+    const handler = () => refreshCounts();
+    window.addEventListener("studentflow-data", handler);
+    return () => window.removeEventListener("studentflow-data", handler);
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -171,100 +344,236 @@ export default function DocumentsAchievementsModule({ moduleKey }: { moduleKey?:
     if (brand.instituteName) {
       setInstitution(brand.instituteName);
     }
+
     (async () => {
       setLoadingStudents(true);
       setStudentError("");
       try {
         const localStudents = readRecords("students");
         if (localStudents && localStudents.length > 0) {
-          const mapped = localStudents.map((s: any) => ({
-            id: String(s.id || s.dbId),
-            createdAt: s.createdAt || "",
-            updatedAt: s.updatedAt || "",
-            admissionNo: s.admissionNo || "",
-            name: s.name || "",
-            phone: s.mobile || "",
-            status: s.status || "Active",
-            fatherName: s.fatherName || s.guardian || "",
-            motherName: s.motherName || "",
-            guardianName: s.guardian || "",
-            familyPhone: s.mobile || "",
-            email: s.email || "",
-            batch: s.classBatch || "",
-            photoUrl: s.photoUrl || "",
+          const mapped: DocStudent[] = localStudents.map((s) => ({
+            id: str(s.id || s.dbId),
+            createdAt: str(s.createdAt),
+            updatedAt: str(s.updatedAt),
+            admissionNo: str(s.admissionNo),
+            name: str(s.name),
+            phone: str(s.mobile),
+            status: str(s.status) || "Active",
+            fatherName: str(s.fatherName || s.guardian),
+            motherName: str(s.motherName),
+            guardianName: str(s.guardian),
+            familyPhone: str(s.mobile),
+            email: str(s.email),
+            batch: str(s.classBatch),
+            photoUrl: str(s.photoUrl),
             division: "",
             session: "2026-27",
-          } as DocStudent));
+          }));
           if (alive) setStudents(mapped);
           setLoadingStudents(false);
           return;
         }
+
         const supabase = createClient();
         const user = await getValidSupabaseUser(supabase);
-        if (!user) throw new Error("Your session has expired. Please sign in again.");
-        const { data: profile, error: profileError } = await supabase.from("profiles").select("institute_id").eq("id", user.id).maybeSingle();
+        if (!user) {
+          if (alive) setStudents([]);
+          return;
+        }
+
+        const { data: profile, error: profileError } = await supabase
+          .from("profiles")
+          .select("institute_id")
+          .eq("id", user.id)
+          .maybeSingle();
         if (profileError) throw new Error(profileError.message);
-        if (!profile?.institute_id) throw new Error("Your account is not linked to an institute.");
+        if (!profile?.institute_id) {
+          if (alive) setStudents([]);
+          return;
+        }
+
         const { data, error } = await supabase
           .from("students")
           .select("*, families(*), batches(*)")
           .eq("institute_id", profile.institute_id)
           .order("created_at", { ascending: false });
         if (error) throw new Error(error.message);
-        const mapped = (data || []).map((row: any) => {
-          const family = Array.isArray(row.families) ? row.families[0] : row.families;
-          const batch = Array.isArray(row.batches) ? row.batches[0] : row.batches;
-          return {
-            id: String(row.id), createdAt: row.created_at || "", updatedAt: row.updated_at || row.created_at || "",
-            admissionNo: row.admission_number || "",
-            name: [row.first_name, row.middle_name, row.last_name].filter(Boolean).join(" "),
-            phone: row.phone || "", status: String(row.status || "active"),
-            fatherName: family?.father_name || "", motherName: family?.mother_name || "",
-            guardianName: family?.guardian_name || "", familyPhone: family?.phone || "", email: family?.email || "",
-            batch: batch?.name || "", photoUrl: row.photo_url || row.profile_photo_url || "",
-            division: row.division || row.grade || row.class_grade || "", session: row.academic_session || row.session || "",
-          } as DocStudent;
-        });
+
+        const mapped: DocStudent[] = (data || []).map(
+          (row: Record<string, unknown>) => {
+            const rawFam = row.families;
+            const family = (
+              Array.isArray(rawFam) ? rawFam[0] : rawFam
+            ) as Record<string, unknown> | undefined;
+            const rawBatch = row.batches;
+            const batch = (
+              Array.isArray(rawBatch) ? rawBatch[0] : rawBatch
+            ) as Record<string, unknown> | undefined;
+
+            return {
+              id: str(row.id),
+              createdAt: str(row.created_at),
+              updatedAt: str(row.updated_at || row.created_at),
+              admissionNo: str(row.admission_number),
+              name: [row.first_name, row.middle_name, row.last_name]
+                .map((v) => str(v))
+                .filter(Boolean)
+                .join(" "),
+              phone: str(row.phone),
+              status: str(row.status) || "active",
+              fatherName: str(family?.father_name),
+              motherName: str(family?.mother_name),
+              guardianName: str(family?.guardian_name),
+              familyPhone: str(family?.phone),
+              email: str(family?.email),
+              batch: str(batch?.name),
+              photoUrl: str(row.photo_url || row.profile_photo_url),
+              division: str(row.division || row.grade || row.class_grade),
+              session: str(row.academic_session || row.session),
+            };
+          }
+        );
         if (alive) setStudents(mapped);
       } catch (error) {
-        if (alive) setStudentError(error instanceof Error ? error.message : "Unable to load student roster.");
+        if (alive) {
+          setStudentError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load student roster."
+          );
+        }
       } finally {
         if (alive) setLoadingStudents(false);
       }
     })();
-    return () => { alive = false; };
+
+    return () => {
+      alive = false;
+    };
   }, []);
 
   useEffect(() => {
     if (isModuleKey(moduleKey)) setActiveModule(moduleKey);
   }, [moduleKey]);
 
+  const kpiItems: KpiItem[] = [
+    {
+      id: "students",
+      label: "Eligible students",
+      value: students.length,
+      hint: "Synced from admissions roster",
+      icon: <Users className="h-4 w-4" />,
+      tone: "accent",
+    },
+    {
+      id: "templates",
+      label: "Saved templates",
+      value: counts.idTemplates + counts.certTemplates,
+      hint: `${counts.idTemplates} ID cards · ${counts.certTemplates} certificates`,
+      icon: <Layers className="h-4 w-4" />,
+      tone: "default",
+    },
+    {
+      id: "issued",
+      label: "Documents issued",
+      value: counts.issuedTotal,
+      hint: "Logged print issuances",
+      icon: <FileCheck2 className="h-4 w-4" />,
+      tone: "success",
+    },
+    {
+      id: "gallery",
+      label: "Published awards",
+      value: counts.galleryPublished,
+      hint: `${counts.galleryTotal} total gallery items`,
+      icon: <Trophy className="h-4 w-4" />,
+      tone: "warning",
+    },
+  ];
+
+  const tabs: TabOption<ModuleKey>[] = [
+    {
+      id: "id-cards",
+      label: "ID Cards",
+      count: counts.idTemplates,
+      icon: <CreditCard className="h-4 w-4" />,
+    },
+    {
+      id: "certificates",
+      label: "Certificates",
+      count: counts.certTemplates,
+      icon: <Award className="h-4 w-4" />,
+    },
+    {
+      id: "gallery",
+      label: "Gallery & Achievements",
+      count: counts.galleryTotal,
+      icon: <Trophy className="h-4 w-4" />,
+    },
+  ];
+
   return (
-    <div className={styles.moduleShell}>
-      <nav className={styles.moduleTabs} aria-label="Documents and achievements sections" role="tablist">
-        <button type="button" role="tab" aria-selected={activeModule === "id-cards"} className={activeModule === "id-cards" ? styles.moduleTabActive : ""} onClick={() => setActiveModule("id-cards")}>ID Cards</button>
-        <button type="button" role="tab" aria-selected={activeModule === "certificates"} className={activeModule === "certificates" ? styles.moduleTabActive : ""} onClick={() => setActiveModule("certificates")}>Certificates</button>
-        <button type="button" role="tab" aria-selected={activeModule === "gallery"} className={activeModule === "gallery" ? styles.moduleTabActive : ""} onClick={() => setActiveModule("gallery")}>Gallery &amp; Achievements</button>
-      </nav>
-      <section className={styles.moduleTabPanel} role="tabpanel">
+    <AdminWorkspace>
+      <PageToolbar
+        title="Documents & Achievements"
+        subtitle="Design student ID cards and certificates, batch-print with QR verification, and manage the achievements gallery"
+      />
+
+      <KpiStrip items={kpiItems} columns={4} />
+
+      <UnderlineTabs
+        tabs={tabs}
+        active={activeModule}
+        layoutId="documents-studio-tabs"
+        onChange={setActiveModule}
+      />
+
+      <AdminTabPanel tabKey={activeModule} className="flex flex-1 flex-col">
         {activeModule === "gallery" ? (
-          <GalleryManager students={students} notice={notice} setNotice={setNotice} />
+          <GalleryManager students={students} />
         ) : (
-          <DocumentStudio kind={activeModule} students={students} loadingStudents={loadingStudents} studentError={studentError} institution={institution} setInstitution={setInstitution} notice={notice} setNotice={setNotice} />
+          <DocumentStudio
+            kind={activeModule}
+            students={students}
+            loadingStudents={loadingStudents}
+            studentError={studentError}
+            institution={institution}
+            setInstitution={setInstitution}
+          />
         )}
-      </section>
-    </div>
+      </AdminTabPanel>
+    </AdminWorkspace>
   );
 }
 
-function DocumentStudio({ kind, students, loadingStudents, studentError, institution, setInstitution, notice, setNotice }: {
-  kind: DocKind; students: DocStudent[]; loadingStudents: boolean; studentError: string; institution: string;
-  setInstitution: (value: string) => void; notice: string; setNotice: (value: string) => void;
+/* ============================================================================
+   DOCUMENT STUDIO (ID CARDS & CERTIFICATES)
+   ============================================================================ */
+
+function DocumentStudio({
+  kind,
+  students,
+  loadingStudents,
+  studentError,
+  institution,
+  setInstitution,
+}: {
+  kind: DocKind;
+  students: DocStudent[];
+  loadingStudents: boolean;
+  studentError: string;
+  institution: string;
+  setInstitution: (value: string) => void;
 }) {
+  const toast = useAdminToast();
+  const confirmAction = useAdminConfirm();
+
   const isCard = kind === "id-cards";
   const [mode, setMode] = useState<"builder" | "issue">("issue");
   const [templates, setTemplates] = useState<DocTemplate[]>([]);
-  const [template, setTemplate] = useState<DocTemplate>(() => newTemplate(kind));
+  const [template, setTemplate] = useState<DocTemplate>(() =>
+    newTemplate(kind)
+  );
   const [selectedTemplate, setSelectedTemplate] = useState("");
   const [fieldToAdd, setFieldToAdd] = useState("student_name");
   const [zoom, setZoom] = useState(0.55);
@@ -275,61 +584,191 @@ function DocumentStudio({ kind, students, loadingStudents, studentError, institu
   const [showPrint, setShowPrint] = useState(false);
   const [backgroundBusy, setBackgroundBusy] = useState(false);
 
-  useEffect(() => { setTemplates(readTemplates(kind)); setTemplate(newTemplate(kind)); setSelectedTemplate(""); setMode("issue"); }, [kind]);
+  useEffect(() => {
+    const loaded = readTemplates(kind);
+    setTemplates(loaded);
+    setTemplate(newTemplate(kind));
+    setSelectedTemplate(loaded[0]?.id || "");
+    setMode("issue");
+    setSelectedStudentIds([]);
+  }, [kind]);
 
-  const filteredStudents = useMemo(() => students.filter((s) => `${s.name} ${s.admissionNo} ${s.batch}`.toLowerCase().includes(search.toLowerCase())), [students, search]);
-  const activeTemplate = templates.find((t) => t.id === selectedTemplate) || template;
-  const setTemplateProp = (patch: Partial<DocTemplate>) => setTemplate((current) => ({ ...current, ...patch, updatedAt: new Date().toISOString() }));
-  const updateElement = (id: string, patch: Partial<CanvasElement>) => setTemplate((current) => ({ ...current, elements: current.elements.map((el) => el.id === id ? { ...el, ...patch } : el) }));
+  const filteredStudents = useMemo(
+    () =>
+      students.filter((s) =>
+        `${s.name} ${s.admissionNo} ${s.batch}`
+          .toLowerCase()
+          .includes(search.trim().toLowerCase())
+      ),
+    [students, search]
+  );
+
+  const activeTemplate =
+    templates.find((t) => t.id === selectedTemplate) || template;
+
+  const previewStudent = useMemo<DocStudent>(() => {
+    const chosen = students.find((s) => selectedStudentIds.includes(s.id));
+    if (chosen) return chosen;
+    if (students[0]) return students[0];
+    return {
+      id: "preview",
+      createdAt: "",
+      updatedAt: "",
+      admissionNo: "SA-2026-001",
+      name: "Sample Student",
+      phone: "+91 98765 43210",
+      status: "Active",
+      fatherName: "Guardian Name",
+      motherName: "Mother Name",
+      guardianName: "Guardian Name",
+      familyPhone: "+91 98765 43210",
+      email: "student@example.com",
+      batch: "Class X · Science",
+      photoUrl: "",
+      division: "A",
+      session: "2026-27",
+    };
+  }, [students, selectedStudentIds]);
+
+  const setTemplateProp = (patch: Partial<DocTemplate>) =>
+    setTemplate((current) => ({
+      ...current,
+      ...patch,
+      updatedAt: new Date().toISOString(),
+    }));
+
+  const updateElement = (id: string, patch: Partial<CanvasElement>) =>
+    setTemplate((current) => ({
+      ...current,
+      elements: current.elements.map((el) =>
+        el.id === id ? { ...el, ...patch } : el
+      ),
+    }));
 
   const saveTemplate = () => {
-    if (!template.title.trim()) { setNotice("Please enter a template name."); return; }
-    const next = [...templates.filter((t) => t.id !== template.id), { ...template, updatedAt: new Date().toISOString() }];
+    if (!template.title.trim()) {
+      toast.error("Template name required", "Enter a title before saving.");
+      return;
+    }
+    const next = [
+      ...templates.filter((t) => t.id !== template.id),
+      { ...template, title: template.title.trim(), updatedAt: new Date().toISOString() },
+    ];
     try {
-      localStorage.setItem(`studentflow:${STORAGE.templates(kind)}`, JSON.stringify(next));
+      localStorage.setItem(
+        `studentflow:${STORAGE.templates(kind)}`,
+        JSON.stringify(next)
+      );
       window.dispatchEvent(new Event("studentflow-data"));
       setTemplates(next);
       setSelectedTemplate(template.id);
-      setNotice(`${isCard ? "ID card" : "Certificate"} template saved in this browser.`);
+      toast.success(
+        `${isCard ? "ID card" : "Certificate"} template saved`,
+        template.title.trim()
+      );
     } catch {
-      setNotice("Could not save template. Reduce the background image size and try again.");
+      toast.error(
+        "Could not save template",
+        "Reduce the background image size and try again."
+      );
     }
   };
 
   const loadTemplate = (id: string) => {
     const found = templates.find((t) => t.id === id);
-    if (found) { setTemplate(JSON.parse(JSON.stringify(found))); setSelectedTemplate(id); setMode("builder"); }
+    if (found) {
+      setTemplate(JSON.parse(JSON.stringify(found)));
+      setSelectedTemplate(id);
+      setMode("builder");
+    }
   };
 
-  const deleteTemplate = (id: string) => {
-    if (!window.confirm("Delete this template?")) return;
-    const next = templates.filter((t) => t.id !== id);
-    localStorage.setItem(`studentflow:${STORAGE.templates(kind)}`, JSON.stringify(next));
+  const deleteTemplate = async (item: DocTemplate) => {
+    const ok = await confirmAction({
+      title: `Delete "${item.title}"?`,
+      description:
+        "This template will be permanently removed from your studio.",
+      confirmLabel: "Delete template",
+      tone: "danger",
+    });
+    if (!ok) return;
+
+    const next = templates.filter((t) => t.id !== item.id);
+    localStorage.setItem(
+      `studentflow:${STORAGE.templates(kind)}`,
+      JSON.stringify(next)
+    );
+    window.dispatchEvent(new Event("studentflow-data"));
     setTemplates(next);
-    if (selectedTemplate === id) { setSelectedTemplate(""); setTemplate(newTemplate(kind)); }
+    if (selectedTemplate === item.id) {
+      setSelectedTemplate(next[0]?.id || "");
+      setTemplate(newTemplate(kind));
+    }
+    toast.success("Template deleted", item.title);
   };
 
   const addField = () => {
     const option = FIELD_OPTIONS.find((f) => f.field === fieldToAdd);
     if (!option) return;
-    const count = template.elements.filter((el) => el.field === option.field).length;
-    const el: CanvasElement = { id: `${option.field}-${Date.now()}`, field: option.field, label: option.label, type: option.type, x: 80 + (count * 22), y: 80 + (count * 22), width: option.type === "qr" ? 120 : option.type === "image" ? 130 : 300, fontSize: 24, color: "#172554", bold: true, align: "left" };
+    const count = template.elements.filter(
+      (el) => el.field === option.field
+    ).length;
+    const el: CanvasElement = {
+      id: `${option.field}-${Date.now()}`,
+      field: option.field,
+      label: option.label,
+      type: option.type,
+      x: 80 + count * 22,
+      y: 80 + count * 22,
+      width: option.type === "qr" ? 120 : option.type === "image" ? 130 : 300,
+      fontSize: 24,
+      color: "#172554",
+      bold: true,
+      align: "left",
+    };
     setTemplateProp({ elements: [...template.elements, el] });
+    toast.info("Field added to canvas", option.label);
   };
 
   const uploadBackground = async (file?: File) => {
     if (!file) return;
     setBackgroundBusy(true);
-    try { const background = await compressImage(file); setTemplateProp({ background }); setNotice("Template background added. Save the template to keep it."); }
-    catch (error) { setNotice(error instanceof Error ? error.message : "Image upload failed."); }
-    finally { setBackgroundBusy(false); }
+    try {
+      const background = await compressImage(file);
+      setTemplateProp({ background });
+      toast.success(
+        "Background applied",
+        "Save the template to keep this background."
+      );
+    } catch (error) {
+      toast.error(
+        "Image upload failed",
+        error instanceof Error ? error.message : "Could not process image."
+      );
+    } finally {
+      setBackgroundBusy(false);
+    }
   };
 
-  const toggleStudent = (id: string) => setSelectedStudentIds((current) => current.includes(id) ? current.filter((x) => x !== id) : [...current, id]);
+  const toggleStudent = (id: string) =>
+    setSelectedStudentIds((current) =>
+      current.includes(id)
+        ? current.filter((x) => x !== id)
+        : [...current, id]
+    );
+
   const issueSelected = () => {
     const chosen = students.filter((s) => selectedStudentIds.includes(s.id));
-    if (!chosen.length) { setNotice("Select at least one student."); return; }
-    if (!selectedTemplate) { setNotice(`Select a saved ${isCard ? "ID card" : "certificate"} template first.`); return; }
+    if (!chosen.length) {
+      toast.error("Select at least one student");
+      return;
+    }
+    if (!selectedTemplate) {
+      toast.error(
+        `Select a saved ${isCard ? "ID card" : "certificate"} template first`
+      );
+      return;
+    }
     setPrintStudents(chosen);
     setShowPrint(true);
   };
@@ -339,97 +778,940 @@ function DocumentStudio({ kind, students, loadingStudents, studentError, institu
     const previous = readRecords(key);
     const createdAt = new Date().toISOString();
     const issued = printStudents.map((student) => ({
-      id: `${kind}-${student.id}-${Date.now()}`, createdAt, updatedAt: createdAt,
-      studentId: student.id, studentName: student.name, admissionNo: student.admissionNo,
-      templateId: selectedTemplate, templateTitle: activeTemplate.title, issueDate, status: "Issued",
+      id: `${kind}-${student.id}-${Date.now()}`,
+      createdAt,
+      updatedAt: createdAt,
+      studentId: student.id,
+      studentName: student.name,
+      admissionNo: student.admissionNo,
+      templateId: selectedTemplate,
+      templateTitle: activeTemplate.title,
+      issueDate,
+      status: "Issued",
       verificationUrl: studentProfileUrl(student.id),
     }));
     try {
-      localStorage.setItem(`studentflow:${key}`, JSON.stringify([...issued, ...previous]));
+      localStorage.setItem(
+        `studentflow:${key}`,
+        JSON.stringify([...issued, ...previous])
+      );
       window.dispatchEvent(new Event("studentflow-data"));
-    } catch { setNotice("Issuance history could not be saved in browser storage."); }
-    window.setTimeout(() => { window.print(); setShowPrint(false); }, 120);
+    } catch {
+      toast.error("Issuance history could not be saved in browser storage.");
+    }
+    window.setTimeout(() => {
+      window.print();
+      setShowPrint(false);
+    }, 120);
   };
 
   const printTemplate = templates.find((t) => t.id === selectedTemplate);
-  const printMarkup = showPrint && printTemplate ? (
-    <div className={styles.printRoot}>
-      {printStudents.map((student) => (
-        <div className={`${styles.printPage} ${isCard ? styles.printCard : styles.printCertificate}`} key={student.id} style={{ width: printTemplate.width, height: printTemplate.height }}>
-          {printTemplate.background && <img className={styles.printBackground} src={printTemplate.background} alt="" />}
-          {printTemplate.elements.map((el) => (
-            <div key={el.id} className={styles.printElement} style={{ left: `${(el.x / printTemplate.width) * 100}%`, top: `${(el.y / printTemplate.height) * 100}%`, width: `${(el.width / printTemplate.width) * 100}%`, fontSize: el.fontSize, color: el.color, fontWeight: el.bold ? 700 : 400, textAlign: el.align }}>
-              {el.type === "qr" ? <QRCodeSVG value={studentProfileUrl(student.id)} size={Math.max(80, el.width)} level="M" /> : el.type === "image" ? (student.photoUrl ? <img src={student.photoUrl} alt="Student" /> : <span className={styles.photoFallback}>Photo</span>) : fieldValue(el.field, student, issueDate, institution)}
-            </div>
-          ))}
-        </div>
-      ))}
-    </div>
-  ) : null;
+  const printMarkup =
+    showPrint && printTemplate ? (
+      <div className={styles.printRoot}>
+        {printStudents.map((student) => (
+          <div
+            className={`${styles.printPage} ${
+              isCard ? styles.printCard : styles.printCertificate
+            }`}
+            key={student.id}
+            style={{
+              width: printTemplate.width,
+              height: printTemplate.height,
+            }}
+          >
+            {printTemplate.background && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                className={styles.printBackground}
+                src={printTemplate.background}
+                alt=""
+              />
+            )}
+            {printTemplate.elements.map((el) => (
+              <div
+                key={el.id}
+                className={styles.printElement}
+                style={{
+                  left: `${(el.x / printTemplate.width) * 100}%`,
+                  top: `${(el.y / printTemplate.height) * 100}%`,
+                  width: `${(el.width / printTemplate.width) * 100}%`,
+                  fontSize: el.fontSize,
+                  color: el.color,
+                  fontWeight: el.bold ? 700 : 400,
+                  textAlign: el.align,
+                }}
+              >
+                {el.type === "qr" ? (
+                  <QRCodeSVG
+                    value={studentProfileUrl(student.id)}
+                    size={Math.max(80, el.width)}
+                    level="M"
+                  />
+                ) : el.type === "image" ? (
+                  student.photoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={student.photoUrl} alt="Student" />
+                  ) : (
+                    <span className={styles.photoFallback}>Photo</span>
+                  )
+                ) : (
+                  fieldValue(el.field, student, issueDate, institution)
+                )}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    ) : null;
 
   return (
-    <div className={styles.root}>
-      <div className={styles.heading}>
-        <div><span className={styles.eyebrow}>STUDY ARENA / DOCUMENTS</span><h2>{isCard ? "Student ID Card Studio" : "Certificate Studio"}</h2><p>{isCard ? "Design identity cards, generate unique student QR codes and print cards individually or in batches." : "Build certificate templates, preview student data and issue certificates individually or in batches."}</p></div>
-        <div className={styles.switcher}><button className={mode === "issue" ? styles.active : ""} onClick={() => setMode("issue")}>Issue / Print</button><button className={mode === "builder" ? styles.active : ""} onClick={() => setMode("builder")}>Template Builder</button></div>
-      </div>
-      {notice && <div className={styles.notice} role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
-      {studentError && <div className={styles.error}>{studentError}</div>}
+    <div className="flex flex-1 flex-col bg-[var(--sa-surface)]">
+      {/* Studio Mode Sub-Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--sa-border)] px-4 py-2.5 md:px-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <SegmentedTabs
+            layoutId={`doc-studio-mode-${kind}`}
+            value={mode}
+            onChange={setMode}
+            options={[
+              {
+                id: "issue",
+                label: "Issue & Print",
+                icon: <Printer className="h-3.5 w-3.5" />,
+              },
+              {
+                id: "builder",
+                label: "Template Builder",
+                icon: <Pencil className="h-3.5 w-3.5" />,
+              },
+            ]}
+          />
+          <span className="hidden text-[12.5px] text-[var(--sa-text-muted)] lg:inline">
+            {isCard
+              ? "Design student ID cards with unique verification QR codes and print in batches."
+              : "Build certificate templates, preview student data, and issue in batches."}
+          </span>
+        </div>
 
+        <div className="flex flex-wrap items-center gap-2">
+          {mode === "issue" ? (
+            <>
+              <ActionButton
+                variant="secondary"
+                onClick={() => {
+                  exportCsv(
+                    `${kind}-issued-history.csv`,
+                    readRecords(STORAGE.issued(kind))
+                  );
+                  toast.success("Issuance history exported");
+                }}
+                icon={<Download className="h-3.5 w-3.5" />}
+              >
+                <span className="hidden sm:inline">Export history</span>
+                <span className="sm:hidden">CSV</span>
+              </ActionButton>
+              <ActionButton
+                variant="primary"
+                onClick={issueSelected}
+                disabled={!selectedTemplate || selectedStudentIds.length === 0}
+                icon={<Printer className="h-4 w-4" />}
+              >
+                Print ({selectedStudentIds.length})
+              </ActionButton>
+            </>
+          ) : (
+            <>
+              <ActionButton
+                variant="secondary"
+                onClick={() => {
+                  setTemplate(newTemplate(kind));
+                  setSelectedTemplate("");
+                }}
+                icon={<Plus className="h-3.5 w-3.5" />}
+              >
+                New template
+              </ActionButton>
+              <ActionButton
+                variant="primary"
+                onClick={saveTemplate}
+                icon={<CheckCircle2 className="h-4 w-4" />}
+              >
+                Save template
+              </ActionButton>
+            </>
+          )}
+        </div>
+      </div>
+
+      {studentError && (
+        <div
+          role="alert"
+          className="border-b border-[var(--sa-danger)]/30 bg-[var(--sa-danger-soft)] px-5 py-2.5 text-[12.5px] font-medium text-[var(--sa-danger)]"
+        >
+          {studentError}
+        </div>
+      )}
+
+      {/* ====================================================================
+          MODE A: TEMPLATE BUILDER (SPLIT STUDIO: CONTROLS LEFT / CANVAS RIGHT)
+          ==================================================================== */}
       {mode === "builder" ? (
-        <div className={styles.builderLayout}>
-          <aside className={styles.controls}>
-            <section className={styles.panel}><h3>Saved Templates</h3><div className={styles.templateList}>{templates.length ? templates.map((item) => <div className={styles.templateRow} key={item.id}><button onClick={() => loadTemplate(item.id)}>{item.title}</button><button className={styles.deleteButton} onClick={() => deleteTemplate(item.id)} aria-label={`Delete ${item.title}`}>×</button></div>) : <p className={styles.muted}>No templates saved yet.</p>}</div><button className={styles.secondary} onClick={() => { setTemplate(newTemplate(kind)); setSelectedTemplate(""); }}>＋ New Template</button></section>
-            <section className={styles.panel}><h3>Template Details</h3><label>Template name<input value={template.title} onChange={(e) => setTemplateProp({ title: e.target.value })} /></label><label>Description<textarea value={template.description} onChange={(e) => setTemplateProp({ description: e.target.value })} rows={2} /></label><label>Institution name<input value={institution} onChange={(e) => setInstitution(e.target.value)} /></label><label className={styles.upload}>Upload background<input type="file" accept="image/*" onChange={(e) => void uploadBackground(e.target.files?.[0])} /></label>{backgroundBusy && <p className={styles.muted}>Processing image…</p>}</section>
-            <section className={styles.panel}><h3>Add Student Fields</h3><select value={fieldToAdd} onChange={(e) => setFieldToAdd(e.target.value)}>{FIELD_OPTIONS.map((field) => <option value={field.field} key={field.field}>{field.label}</option>)}</select><button className={styles.primary} onClick={addField}>＋ Add Field</button><button className={styles.primary} onClick={saveTemplate}>Save Template</button></section>
-          </aside>
-          <section className={styles.canvasPanel}>
-            <div className={styles.canvasToolbar}><strong>{template.title}</strong><div><button onClick={() => setZoom((v) => Math.max(.25, v - .1))}>−</button><span>{Math.round(zoom * 100)}%</span><button onClick={() => setZoom((v) => Math.min(1.2, v + .1))}>＋</button></div></div>
-            <div className={styles.canvasScroll}><div className={styles.canvas} style={{ width: template.width, height: template.height, transform: `scale(${zoom})`, backgroundImage: template.background ? `url(${template.background})` : undefined }}>
-              {!template.background && <div className={styles.canvasWatermark}>{isCard ? "STUDENT ID CARD" : "CERTIFICATE DESIGN"}</div>}
-              {template.elements.map((el) => <Rnd key={el.id} bounds="parent" scale={zoom} position={{ x: el.x, y: el.y }} size={{ width: el.width, height: el.type === "qr" || el.type === "image" ? el.width : "auto" }} onDragStop={(_e, d) => updateElement(el.id, { x: d.x, y: d.y })} onResizeStop={(_e, _dir, ref, _delta, pos) => updateElement(el.id, { x: pos.x, y: pos.y, width: Number.parseInt(ref.style.width, 10) })}>
-                <div className={styles.canvasElement} style={{ color: el.color, fontSize: el.fontSize, fontWeight: el.bold ? 700 : 400, textAlign: el.align }}>
-                  {el.type === "qr" ? <QRCodeSVG value="https://study-arena.example/verify/student/preview" size={Math.min(el.width, 120)} /> : el.type === "image" ? <div className={styles.photoFallback}>Student Photo</div> : `[${el.label}]`}
-                  <div className={styles.elementTools}><input type="color" value={el.color} onChange={(e) => updateElement(el.id, { color: e.target.value })} /><button onClick={() => updateElement(el.id, { fontSize: Math.max(10, el.fontSize - 2) })}>A−</button><button onClick={() => updateElement(el.id, { fontSize: el.fontSize + 2 })}>A+</button><button onClick={() => setTemplateProp({ elements: template.elements.filter((x) => x.id !== el.id) })}>×</button></div>
+        <div className="grid flex-1 grid-cols-1 divide-y divide-[var(--sa-border)] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+          {/* Left 4 cols: Controls Rail */}
+          <aside className="flex flex-col divide-y divide-[var(--sa-border)] bg-[var(--sa-surface)] lg:col-span-4 xl:col-span-3">
+            {/* Saved Templates */}
+            <section className="p-4">
+              <div className="mb-2.5 flex items-center justify-between">
+                <h3 className="text-[12.5px] font-semibold uppercase tracking-[0.04em] text-[var(--sa-text-muted)]">
+                  Saved templates ({templates.length})
+                </h3>
+              </div>
+              {templates.length > 0 ? (
+                <div className="divide-y divide-[var(--sa-border)] rounded-lg border border-[var(--sa-border)]">
+                  {templates.map((item) => {
+                    const isCurrent = item.id === template.id;
+                    return (
+                      <div
+                        key={item.id}
+                        className={`flex items-center justify-between gap-2 px-3 py-2 ${
+                          isCurrent ? "bg-[var(--sa-accent-soft)]" : ""
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => loadTemplate(item.id)}
+                          className={`min-w-0 flex-1 truncate border-0 bg-transparent p-0 text-left text-[13px] font-medium ${
+                            isCurrent
+                              ? "text-[var(--sa-accent)]"
+                              : "text-[var(--sa-text)] hover:text-[var(--sa-accent)]"
+                          }`}
+                        >
+                          {item.title}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteTemplate(item)}
+                          aria-label={`Delete ${item.title}`}
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border-0 bg-transparent text-[var(--sa-text-muted)] hover:bg-[var(--sa-danger-soft)] hover:text-[var(--sa-danger)]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
-              </Rnd>)}
-            </div></div>
+              ) : (
+                <p className="text-[12px] text-[var(--sa-text-muted)]">
+                  No saved templates yet. Customize the canvas and click Save
+                  template.
+                </p>
+              )}
+            </section>
+
+            {/* Template Details & Background */}
+            <section className="space-y-3 p-4">
+              <h3 className="text-[12.5px] font-semibold uppercase tracking-[0.04em] text-[var(--sa-text-muted)]">
+                Template details
+              </h3>
+              <div>
+                <label className={LABEL_CLASS}>Template name</label>
+                <input
+                  className={INPUT_CLASS}
+                  value={template.title}
+                  onChange={(e) => setTemplateProp({ title: e.target.value })}
+                  placeholder="e.g. Annual ID Card 2026"
+                />
+              </div>
+              <div>
+                <label className={LABEL_CLASS}>Description</label>
+                <textarea
+                  rows={2}
+                  className={TEXTAREA_CLASS}
+                  value={template.description}
+                  onChange={(e) =>
+                    setTemplateProp({ description: e.target.value })
+                  }
+                  placeholder="Optional design notes"
+                />
+              </div>
+              <div>
+                <label className={LABEL_CLASS}>Institution name</label>
+                <input
+                  className={INPUT_CLASS}
+                  value={institution}
+                  onChange={(e) => setInstitution(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className={LABEL_CLASS}>Background artwork</label>
+                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-[var(--sa-border-strong)] bg-[var(--sa-surface-subtle)]/60 px-3 py-3 text-[12.5px] font-medium text-[var(--sa-text-secondary)] transition-colors hover:border-[var(--sa-accent)] hover:text-[var(--sa-accent)]">
+                  <Upload className="h-4 w-4" />
+                  <span>
+                    {backgroundBusy
+                      ? "Processing image..."
+                      : template.background
+                        ? "Replace background image"
+                        : "Upload background image"}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={(e) => void uploadBackground(e.target.files?.[0])}
+                  />
+                </label>
+                {template.background && (
+                  <button
+                    type="button"
+                    onClick={() => setTemplateProp({ background: "" })}
+                    className="mt-1.5 border-0 bg-transparent p-0 text-[11.5px] font-medium text-[var(--sa-danger)] hover:underline"
+                  >
+                    Remove background
+                  </button>
+                )}
+              </div>
+            </section>
+
+            {/* Add Dynamic Student Fields */}
+            <section className="space-y-3 p-4">
+              <h3 className="text-[12.5px] font-semibold uppercase tracking-[0.04em] text-[var(--sa-text-muted)]">
+                Add student fields
+              </h3>
+              <select
+                aria-label="Field to add"
+                className={INPUT_CLASS}
+                value={fieldToAdd}
+                onChange={(e) => setFieldToAdd(e.target.value)}
+              >
+                {FIELD_OPTIONS.map((field) => (
+                  <option value={field.field} key={field.field}>
+                    {field.label}
+                  </option>
+                ))}
+              </select>
+              <ActionButton
+                type="button"
+                variant="secondary"
+                onClick={addField}
+                icon={<Plus className="h-4 w-4" />}
+                className="w-full"
+              >
+                Add field to canvas
+              </ActionButton>
+            </section>
+          </aside>
+
+          {/* Right 8/9 cols: Interactive Drag & Resize Canvas */}
+          <section className="flex min-w-0 flex-col lg:col-span-8 xl:col-span-9">
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--sa-border)] bg-[var(--sa-surface)] px-4 py-2.5">
+              <div className="min-w-0">
+                <strong className="truncate text-[13.5px] font-semibold text-[var(--sa-text)]">
+                  {template.title || "Untitled template"}
+                </strong>
+                <span className="sa-num ml-2 text-[11.5px] text-[var(--sa-text-muted)]">
+                  {template.width} × {template.height} px
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setZoom((v) => Math.max(0.25, +(v - 0.1).toFixed(2)))}
+                  aria-label="Zoom out"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] text-[var(--sa-text-secondary)] hover:bg-[var(--sa-surface-hover)]"
+                >
+                  <Minus className="h-3.5 w-3.5" />
+                </button>
+                <span className="sa-num w-11 text-center text-[12px] font-medium text-[var(--sa-text-secondary)]">
+                  {Math.round(zoom * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setZoom((v) => Math.min(1.2, +(v + 0.1).toFixed(2)))}
+                  aria-label="Zoom in"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] text-[var(--sa-text-secondary)] hover:bg-[var(--sa-surface-hover)]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div
+              className={`${styles.canvasGrid} sa-scroll flex-1 overflow-auto p-5 md:p-8`}
+              style={{ minHeight: 480 }}
+            >
+              <div
+                style={{
+                  width: Math.round(template.width * zoom),
+                  height: Math.round(template.height * zoom),
+                  margin: "0 auto",
+                }}
+              >
+                <div
+                  className="relative origin-top-left overflow-hidden bg-white shadow-lg ring-1 ring-slate-900/10"
+                  style={{
+                    width: template.width,
+                    height: template.height,
+                    transform: `scale(${zoom})`,
+                    backgroundImage: template.background
+                      ? `url(${template.background})`
+                      : undefined,
+                    backgroundPosition: "center",
+                    backgroundSize: "100% 100%",
+                    backgroundRepeat: "no-repeat",
+                  }}
+                >
+                  {!template.background && (
+                    <div className="pointer-events-none absolute inset-0 grid place-items-center text-[28px] font-extrabold tracking-[0.2em] text-slate-200">
+                      {isCard ? "STUDENT ID CARD" : "CERTIFICATE DESIGN"}
+                    </div>
+                  )}
+
+                  {template.elements.map((el) => (
+                    <Rnd
+                      key={el.id}
+                      bounds="parent"
+                      scale={zoom}
+                      position={{ x: el.x, y: el.y }}
+                      size={{
+                        width: el.width,
+                        height:
+                          el.type === "qr" || el.type === "image"
+                            ? el.width
+                            : "auto",
+                      }}
+                      onDragStop={(_e, d) =>
+                        updateElement(el.id, { x: d.x, y: d.y })
+                      }
+                      onResizeStop={(_e, _dir, ref, _delta, pos) =>
+                        updateElement(el.id, {
+                          x: pos.x,
+                          y: pos.y,
+                          width: Number.parseInt(ref.style.width, 10),
+                        })
+                      }
+                    >
+                      <div
+                        className="group relative min-h-[30px] w-full cursor-move bg-white/30 p-1 outline-1 outline-dashed outline-blue-500"
+                        style={{
+                          color: el.color,
+                          fontSize: el.fontSize,
+                          fontWeight: el.bold ? 700 : 400,
+                          textAlign: el.align,
+                        }}
+                      >
+                        {el.type === "qr" ? (
+                          <QRCodeSVG
+                            value="https://study-arena.example/verify/student/preview"
+                            size={Math.min(el.width, 120)}
+                          />
+                        ) : el.type === "image" ? (
+                          <div className="grid min-h-[90px] w-full place-items-center bg-slate-200 text-[12px] font-medium text-slate-600">
+                            Student Photo
+                          </div>
+                        ) : (
+                          `[${el.label}]`
+                        )}
+
+                        <div className="absolute left-0 top-full z-20 mt-1 flex items-center gap-1 rounded-md bg-slate-900 p-1 text-white shadow-md">
+                          <input
+                            type="color"
+                            aria-label="Text color"
+                            value={el.color}
+                            onChange={(e) =>
+                              updateElement(el.id, { color: e.target.value })
+                            }
+                            className="h-6 w-6 cursor-pointer border-0 bg-transparent p-0"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateElement(el.id, {
+                                fontSize: Math.max(10, el.fontSize - 2),
+                              })
+                            }
+                            className="rounded border-0 bg-slate-700 px-1.5 py-0.5 text-[11px] text-white hover:bg-slate-600"
+                          >
+                            A−
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateElement(el.id, {
+                                fontSize: el.fontSize + 2,
+                              })
+                            }
+                            className="rounded border-0 bg-slate-700 px-1.5 py-0.5 text-[11px] text-white hover:bg-slate-600"
+                          >
+                            A+
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateElement(el.id, { bold: !el.bold })
+                            }
+                            aria-label="Toggle bold"
+                            className={`rounded border-0 p-1 text-white ${
+                              el.bold ? "bg-blue-600" : "bg-slate-700"
+                            }`}
+                          >
+                            <Bold className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateElement(el.id, {
+                                align:
+                                  el.align === "left"
+                                    ? "center"
+                                    : el.align === "center"
+                                      ? "right"
+                                      : "left",
+                              })
+                            }
+                            aria-label="Cycle text alignment"
+                            className="rounded border-0 bg-slate-700 p-1 text-white hover:bg-slate-600"
+                          >
+                            {el.align === "center" ? (
+                              <AlignCenter className="h-3 w-3" />
+                            ) : el.align === "right" ? (
+                              <AlignRight className="h-3 w-3" />
+                            ) : (
+                              <AlignLeft className="h-3 w-3" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setTemplateProp({
+                                elements: template.elements.filter(
+                                  (x) => x.id !== el.id
+                                ),
+                              })
+                            }
+                            aria-label="Remove element"
+                            className="rounded border-0 bg-red-600 p-1 text-white hover:bg-red-500"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </div>
+                    </Rnd>
+                  ))}
+                </div>
+              </div>
+            </div>
           </section>
         </div>
       ) : (
-        <div className={styles.issueLayout}>
-          <section className={styles.panel}>
-            <div className={styles.panelHeading}><h3>Student Roster</h3><span>{students.length} students</span></div>
-            <input className={styles.search} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, admission no. or batch…" />
-            {loadingStudents ? <p className={styles.muted}>Loading admitted students…</p> : <div className={styles.roster}>
-              {filteredStudents.map((student) => <label className={styles.studentRow} key={student.id}><input type="checkbox" checked={selectedStudentIds.includes(student.id)} onChange={() => toggleStudent(student.id)} /><span><strong>{student.name || "Unnamed student"}</strong><small>{student.admissionNo || "No admission number"} · {student.batch || "No batch"}</small></span><a href={studentProfileUrl(student.id)} target="_blank" rel="noreferrer">Profile</a></label>)}
-              {!filteredStudents.length && <p className={styles.muted}>No students found. New admissions appear here after the student record is saved.</p>}
-            </div>}
-            <div className={styles.selectionFooter}><span>{selectedStudentIds.length} selected</span><button className={styles.secondary} onClick={() => setSelectedStudentIds(filteredStudents.map((s) => s.id))}>Select all filtered</button><button className={styles.secondary} onClick={() => setSelectedStudentIds([])}>Clear</button></div>
+        /* ====================================================================
+           MODE B: ISSUE & PRINT (SPLIT STUDIO: ROSTER & SETTINGS LEFT / PREVIEW RIGHT)
+           ==================================================================== */
+        <div className="grid flex-1 grid-cols-1 divide-y divide-[var(--sa-border)] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+          {/* Left 5 cols: Student Roster Selection */}
+          <section className="flex flex-col lg:col-span-5">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--sa-border)] px-4 py-3 md:px-5">
+              <div>
+                <h3 className="text-[14px] font-semibold text-[var(--sa-text)]">
+                  Student roster
+                </h3>
+                <p className="text-[12px] text-[var(--sa-text-muted)]">
+                  Select students to include in this print batch
+                </p>
+              </div>
+              <span className="sa-num text-[12px] font-medium text-[var(--sa-text-muted)]">
+                {selectedStudentIds.length} / {students.length} selected
+              </span>
+            </div>
+
+            <div className="border-b border-[var(--sa-border)] px-4 py-2.5 md:px-5">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--sa-text-muted)]" />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search name, admission no., or batch..."
+                  className="h-[40px] w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] pl-9 pr-3 text-[13px] text-[var(--sa-text)] placeholder:text-[var(--sa-text-muted)] outline-none focus:border-[var(--sa-accent)] focus:bg-[var(--sa-surface)] md:h-[36px]"
+                />
+              </div>
+            </div>
+
+            <div className="sa-scroll max-h-[420px] flex-1 divide-y divide-[var(--sa-border)] overflow-y-auto lg:max-h-[540px]">
+              {loadingStudents ? (
+                <div className="px-5 py-8 text-center text-[13px] text-[var(--sa-text-muted)]">
+                  Loading admitted students...
+                </div>
+              ) : filteredStudents.length > 0 ? (
+                filteredStudents.map((student) => {
+                  const checked = selectedStudentIds.includes(student.id);
+                  return (
+                    <label
+                      key={student.id}
+                      className={`flex min-h-[52px] cursor-pointer items-center gap-3 px-4 py-2.5 transition-colors hover:bg-[var(--sa-surface-hover)] md:px-5 ${
+                        checked ? "bg-[var(--sa-accent-soft)]/60" : ""
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleStudent(student.id)}
+                        className="h-4 w-4 shrink-0 rounded accent-[var(--sa-accent)]"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[13.5px] font-medium text-[var(--sa-text)]">
+                          {student.name || "Unnamed student"}
+                        </div>
+                        <div className="sa-num truncate text-[11.5px] text-[var(--sa-text-muted)]">
+                          {student.admissionNo || "No admission no."} ·{" "}
+                          {student.batch || "No batch"}
+                        </div>
+                      </div>
+                      <a
+                        href={studentProfileUrl(student.id)}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-[12px] font-medium text-[var(--sa-text-secondary)] no-underline hover:bg-[var(--sa-surface-hover)] hover:text-[var(--sa-accent)]"
+                      >
+                        <span>Verify</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </label>
+                  );
+                })
+              ) : (
+                <EmptyState
+                  icon={<Users className="h-5 w-5" />}
+                  title="No students found"
+                  description="Admitted students appear here automatically once saved in Academic Management."
+                />
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--sa-border)] bg-[var(--sa-surface-subtle)]/50 px-4 py-2.5 md:px-5">
+              <span className="sa-num text-[12px] font-medium text-[var(--sa-text-secondary)]">
+                {selectedStudentIds.length} selected
+              </span>
+              <div className="flex items-center gap-2">
+                <ActionButton
+                  variant="secondary"
+                  onClick={() =>
+                    setSelectedStudentIds(filteredStudents.map((s) => s.id))
+                  }
+                  className="min-h-[34px] px-2.5 text-[12px]"
+                >
+                  Select all filtered
+                </ActionButton>
+                <ActionButton
+                  variant="ghost"
+                  onClick={() => setSelectedStudentIds([])}
+                  className="min-h-[34px] px-2.5 text-[12px]"
+                >
+                  Clear
+                </ActionButton>
+              </div>
+            </div>
           </section>
-          <section className={styles.panel}>
-            <h3>Issuance Settings</h3>
-            <label>Saved template<select value={selectedTemplate} onChange={(e) => setSelectedTemplate(e.target.value)}><option value="">Select template</option>{templates.map((item) => <option value={item.id} key={item.id}>{item.title}</option>)}</select></label>
-            <label>Issue date<input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} /></label>
-            <label>Institution name<input value={institution} onChange={(e) => setInstitution(e.target.value)} /></label>
-            <div className={styles.infoBox}>{isCard ? "Each ID card receives a QR code linked to that student's unique database record." : "Certificate fields are automatically filled from the selected student's admission record."} QR verification requires an authorised login to view private details.</div>
-            <button className={styles.primary} onClick={issueSelected} disabled={!selectedTemplate || selectedStudentIds.length === 0}>Preview & Print {isCard ? "ID Cards" : "Certificates"} ({selectedStudentIds.length})</button>
-            <button className={styles.secondary} onClick={() => exportCsv(`${kind}-issued-history.csv`, readRecords(STORAGE.issued(kind)))}>Export Issuance History</button>
-          </section>
-          <section className={styles.panel}>
-            <h3>Saved Templates</h3>
-            {templates.length ? templates.map((item) => <div className={styles.templateRow} key={item.id}><button onClick={() => { setSelectedTemplate(item.id); setMode("builder"); }}>{item.title}</button><span>{item.width} × {item.height}</span></div>) : <p className={styles.muted}>Create and save a template in Template Builder first.</p>}
-            <button className={styles.secondary} onClick={() => setMode("builder")}>Open Template Builder</button>
-          </section>
+
+          {/* Right 7 cols: Issuance Settings + Crisp Live Preview */}
+          <div className="flex flex-col divide-y divide-[var(--sa-border)] lg:col-span-7">
+            {/* Settings Form */}
+            <section className="space-y-4 p-4 md:p-5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[14px] font-semibold text-[var(--sa-text)]">
+                  Issuance settings
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setMode("builder")}
+                  className="inline-flex items-center gap-1 border-0 bg-transparent p-0 text-[12.5px] font-medium text-[var(--sa-accent)] hover:underline"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  <span>Open template builder</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+                <div>
+                  <label className={LABEL_CLASS}>Saved template</label>
+                  <select
+                    className={INPUT_CLASS}
+                    value={selectedTemplate}
+                    onChange={(e) => setSelectedTemplate(e.target.value)}
+                  >
+                    <option value="">Select template</option>
+                    {templates.map((item) => (
+                      <option value={item.id} key={item.id}>
+                        {item.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className={LABEL_CLASS}>Issue date</label>
+                  <input
+                    type="date"
+                    className={`${INPUT_CLASS} sa-num`}
+                    value={issueDate}
+                    onChange={(e) => setIssueDate(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className={LABEL_CLASS}>Institution name</label>
+                  <input
+                    className={INPUT_CLASS}
+                    value={institution}
+                    onChange={(e) => setInstitution(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2.5 rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)]/70 p-3 text-[12px] leading-relaxed text-[var(--sa-text-secondary)]">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--sa-accent)]" />
+                <span>
+                  {isCard
+                    ? "Each ID card receives a QR code linked to that student's unique record."
+                    : "Certificate fields populate automatically from each student's admission record."}{" "}
+                  QR verification requires an authorised login to view private
+                  details.
+                </span>
+              </div>
+            </section>
+
+            {/* Live Print-Ready Preview */}
+            <section className="flex flex-1 flex-col p-4 md:p-5">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-[14px] font-semibold text-[var(--sa-text)]">
+                    Print preview
+                  </h3>
+                  <p className="text-[12px] text-[var(--sa-text-muted)]">
+                    Previewing{" "}
+                    <strong className="text-[var(--sa-text)]">
+                      {previewStudent.name}
+                    </strong>{" "}
+                    on {activeTemplate.title}
+                  </p>
+                </div>
+                <span className="sa-num text-[11.5px] text-[var(--sa-text-muted)]">
+                  {activeTemplate.width} × {activeTemplate.height} px
+                </span>
+              </div>
+
+              {templates.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[var(--sa-border)]">
+                  <EmptyState
+                    icon={
+                      isCard ? (
+                        <CreditCard className="h-5 w-5" />
+                      ) : (
+                        <Award className="h-5 w-5" />
+                      )
+                    }
+                    title={`No ${isCard ? "ID card" : "certificate"} templates saved`}
+                    description="Create and save your first template in the Template Builder before issuing prints."
+                    action={
+                      <ActionButton
+                        variant="primary"
+                        onClick={() => setMode("builder")}
+                        icon={<Plus className="h-4 w-4" />}
+                      >
+                        Create template
+                      </ActionButton>
+                    }
+                  />
+                </div>
+              ) : (
+                <div
+                  className={`${styles.canvasGrid} flex flex-1 items-center justify-center overflow-hidden rounded-xl border border-[var(--sa-border)] p-4 md:p-6`}
+                >
+                  <ScaledDocumentPreview
+                    template={activeTemplate}
+                    student={previewStudent}
+                    issueDate={issueDate}
+                    institution={institution}
+                    isCard={isCard}
+                  />
+                </div>
+              )}
+
+              {/* Bottom Sticky/Inline Mobile & Desktop Action Bar */}
+              <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+                <ActionButton
+                  variant="primary"
+                  onClick={issueSelected}
+                  disabled={!selectedTemplate || selectedStudentIds.length === 0}
+                  icon={<Printer className="h-4 w-4" />}
+                  className="w-full sm:w-auto"
+                >
+                  Preview &amp; Print {isCard ? "ID Cards" : "Certificates"} (
+                  {selectedStudentIds.length})
+                </ActionButton>
+              </div>
+            </section>
+          </div>
         </div>
       )}
-      {showPrint && <div className={styles.modalBackdrop}><div className={styles.modal}><h3>Confirm issuance</h3><p>{printStudents.length} {isCard ? "ID card(s)" : "certificate(s)"} will be generated using <strong>{printTemplate?.title}</strong>.</p><p>Issuance history will be recorded in this browser. Print preview will open next.</p><div><button className={styles.secondary} onClick={() => setShowPrint(false)}>Cancel</button><button className={styles.primary} onClick={runPrint}>Confirm & Print</button></div></div></div>}
-      {showPrint && printMarkup && typeof document !== "undefined" ? createPortal(printMarkup, document.body) : null}
+
+      {/* Confirm & Print Sheet */}
+      <AdaptiveSheet
+        open={showPrint}
+        onClose={() => setShowPrint(false)}
+        title="Confirm document issuance"
+        subtitle={`Ready to print ${printStudents.length} ${
+          isCard ? "ID card(s)" : "certificate(s)"
+        }`}
+        width="sm"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <ActionButton
+              variant="secondary"
+              onClick={() => setShowPrint(false)}
+            >
+              Cancel
+            </ActionButton>
+            <ActionButton
+              variant="primary"
+              onClick={runPrint}
+              icon={<Printer className="h-4 w-4" />}
+            >
+              Confirm &amp; Print
+            </ActionButton>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <div className="rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] p-3.5 text-[13px]">
+            <div className="flex items-center justify-between py-1">
+              <span className="text-[var(--sa-text-muted)]">Template</span>
+              <strong className="text-[var(--sa-text)]">
+                {printTemplate?.title || "—"}
+              </strong>
+            </div>
+            <div className="flex items-center justify-between py-1">
+              <span className="text-[var(--sa-text-muted)]">Students</span>
+              <strong className="sa-num text-[var(--sa-text)]">
+                {printStudents.length}
+              </strong>
+            </div>
+            <div className="flex items-center justify-between py-1">
+              <span className="text-[var(--sa-text-muted)]">Issue date</span>
+              <strong className="sa-num text-[var(--sa-text)]">
+                {issueDate}
+              </strong>
+            </div>
+          </div>
+
+          <p className="text-[12.5px] leading-relaxed text-[var(--sa-text-muted)]">
+            Issuance history will be recorded in this browser before opening the
+            system print dialog.
+          </p>
+        </div>
+      </AdaptiveSheet>
+
+      {showPrint && printMarkup && typeof document !== "undefined"
+        ? createPortal(printMarkup, document.body)
+        : null}
     </div>
   );
 }
 
-function GalleryManager({ students, notice, setNotice }: { students: DocStudent[]; notice: string; setNotice: (value: string) => void }) {
+function ScaledDocumentPreview({
+  template,
+  student,
+  issueDate,
+  institution,
+  isCard,
+}: {
+  template: DocTemplate;
+  student: DocStudent;
+  issueDate: string;
+  institution: string;
+  isCard: boolean;
+}) {
+  const aspectRatio = `${template.width} / ${template.height}`;
+  return (
+    <div
+      className="relative w-full max-w-[540px] overflow-hidden rounded-lg bg-white shadow-md ring-1 ring-slate-900/10"
+      style={{ aspectRatio }}
+    >
+      {template.background ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={template.background}
+          alt=""
+          className="absolute inset-0 h-full w-full object-fill"
+        />
+      ) : (
+        <div className="pointer-events-none absolute inset-0 grid place-items-center text-[18px] font-extrabold tracking-[0.18em] text-slate-200">
+          {isCard ? "STUDENT ID CARD" : "CERTIFICATE"}
+        </div>
+      )}
+
+      {template.elements.map((el) => {
+        const leftPct = (el.x / template.width) * 100;
+        const topPct = (el.y / template.height) * 100;
+        const widthPct = (el.width / template.width) * 100;
+        const scaledFont = Math.max(8, Math.round(el.fontSize * 0.52));
+
+        return (
+          <div
+            key={el.id}
+            className="absolute z-10 overflow-hidden break-words"
+            style={{
+              left: `${leftPct}%`,
+              top: `${topPct}%`,
+              width: `${widthPct}%`,
+              fontSize: scaledFont,
+              color: el.color,
+              fontWeight: el.bold ? 700 : 400,
+              textAlign: el.align,
+              lineHeight: 1.25,
+            }}
+          >
+            {el.type === "qr" ? (
+              <div className="aspect-square w-full bg-white p-0.5">
+                <QRCodeSVG
+                  value={studentProfileUrl(student.id)}
+                  width="100%"
+                  height="100%"
+                  level="M"
+                />
+              </div>
+            ) : el.type === "image" ? (
+              student.photoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={student.photoUrl}
+                  alt={student.name}
+                  className="aspect-square w-full object-cover"
+                />
+              ) : (
+                <div className="grid aspect-square w-full place-items-center bg-slate-200 text-[10px] font-medium text-slate-600">
+                  Photo
+                </div>
+              )
+            ) : (
+              fieldValue(el.field, student, issueDate, institution)
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ============================================================================
+   GALLERY & ACHIEVEMENTS MANAGER
+   ============================================================================ */
+
+type GalleryStatusFilter = "all" | "Published" | "Draft" | "Hidden";
+
+function GalleryManager({ students }: { students: DocStudent[] }) {
+  const toast = useAdminToast();
+  const confirmAction = useAdminConfirm();
+
   const [items, setItems] = useState<GalleryItem[]>([]);
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("Awards & Achievements");
@@ -440,50 +1722,377 @@ function GalleryManager({ students, notice, setNotice }: { students: DocStudent[
   const [imageData, setImageData] = useState("");
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<GalleryStatusFilter>("all");
 
   const load = () => setItems(readRecords(STORAGE.gallery) as GalleryItem[]);
-  useEffect(() => { load(); const handler = () => load(); window.addEventListener("studentflow-data", handler); return () => window.removeEventListener("studentflow-data", handler); }, []);
-  const filtered = useMemo(() => items.filter((item) => `${item.title} ${item.category} ${item.studentName}`.toLowerCase().includes(search.toLowerCase())), [items, search]);
 
-  const save = () => {
-    if (!title.trim() || !imageData) { setNotice("Enter a title and upload an achievement photo."); return; }
+  useEffect(() => {
+    load();
+    const handler = () => load();
+    window.addEventListener("studentflow-data", handler);
+    return () => window.removeEventListener("studentflow-data", handler);
+  }, []);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items.filter((item) => {
+      const matchesStatus =
+        statusFilter === "all" || item.status === statusFilter;
+      const matchesSearch =
+        !q ||
+        `${item.title} ${item.category} ${item.studentName}`
+          .toLowerCase()
+          .includes(q);
+      return matchesStatus && matchesSearch;
+    });
+  }, [items, search, statusFilter]);
+
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !imageData) {
+      toast.error(
+        "Photo & title required",
+        "Enter a title and upload an achievement photo."
+      );
+      return;
+    }
     const linked = students.find((student) => student.id === studentId);
     try {
-      const record = upsertRecord(STORAGE.gallery, { title: title.trim(), category, description, imageData, studentId, studentName: linked?.name || "", status, eventDate });
-      setItems((current) => [record as GalleryItem, ...current.filter((item) => item.id !== record.id)]);
-      setTitle(""); setDescription(""); setStudentId(""); setImageData(""); setStatus("Published");
-      setNotice("Achievement photo saved. Published items are marked for the Student Achievements feed.");
-    } catch { setNotice("Browser storage is full. Reduce the image size or remove older gallery items."); }
+      const record = upsertRecord(STORAGE.gallery, {
+        title: title.trim(),
+        category,
+        description: description.trim(),
+        imageData,
+        studentId,
+        studentName: linked?.name || "",
+        status,
+        eventDate,
+      });
+      setItems((current) => [
+        record as GalleryItem,
+        ...current.filter((item) => item.id !== record.id),
+      ]);
+      setTitle("");
+      setDescription("");
+      setStudentId("");
+      setImageData("");
+      setStatus("Published");
+      toast.success(
+        "Achievement photo saved",
+        status === "Published"
+          ? "Visible on the Student Achievements feed."
+          : `Saved as ${status}.`
+      );
+    } catch {
+      toast.error(
+        "Browser storage is full",
+        "Reduce the image size or remove older gallery items."
+      );
+    }
   };
 
-  const changeStatus = (item: GalleryItem, next: GalleryItem["status"]) => { upsertRecord(STORAGE.gallery, { ...item, status: next }, item.id); load(); };
-  const deleteItem = (id: string) => { if (!window.confirm("Delete this gallery photo?")) return; removeRecord(STORAGE.gallery, id); load(); };
+  const changeStatus = (item: GalleryItem, next: GalleryItem["status"]) => {
+    upsertRecord(STORAGE.gallery, { ...item, status: next }, item.id);
+    load();
+    toast.success("Visibility updated", `${item.title} · ${next}`);
+  };
+
+  const deleteItem = async (item: GalleryItem) => {
+    const ok = await confirmAction({
+      title: `Delete "${item.title}"?`,
+      description: "This achievement photo will be permanently removed.",
+      confirmLabel: "Delete photo",
+      tone: "danger",
+    });
+    if (!ok) return;
+    removeRecord(STORAGE.gallery, item.id);
+    load();
+    toast.success("Gallery photo deleted");
+  };
 
   return (
-    <div className={styles.root}>
-      <div className={styles.heading}><div><span className={styles.eyebrow}>STUDY ARENA / DOCUMENTS</span><h2>Gallery & Achievements</h2><p>Upload student achievements, competition photos, exhibitions and institute events. Publish selected photos for the Student Achievements feed.</p></div><span className={styles.countBadge}>{items.filter((item) => item.status === "Published").length} published</span></div>
-      {notice && <div className={styles.notice} role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
-      <div className={styles.galleryLayout}>
-        <section className={styles.panel}>
-          <h3>Upload Achievement Photo</h3>
-          <label>Photo title<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. National Art Competition Winner" /></label>
-          <label>Category<select value={category} onChange={(e) => setCategory(e.target.value)}>{["Awards & Achievements", "Competition", "Exhibition", "Workshop", "Class Activity", "Event", "Other"].map((x) => <option key={x}>{x}</option>)}</select></label>
-          <label>Link to student (optional)<select value={studentId} onChange={(e) => setStudentId(e.target.value)}><option value="">Institute / Group achievement</option>{students.map((student) => <option value={student.id} key={student.id}>{student.name} — {student.admissionNo}</option>)}</select></label>
-          <label>Achievement date<input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} /></label>
-          <label>Description<textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Achievement details…" /></label>
-          <label className={styles.upload}>Choose photo<input type="file" accept="image/*" onChange={async (e) => { const file = e.target.files?.[0]; if (!file) return; setBusy(true); try { setImageData(await compressImage(file)); } catch (error) { setNotice(error instanceof Error ? error.message : "Image upload failed."); } finally { setBusy(false); } }} /></label>
-          {imageData && <img className={styles.uploadPreview} src={imageData} alt="Selected achievement preview" />}
-          <label>Visibility<select value={status} onChange={(e) => setStatus(e.target.value as GalleryItem["status"])}><option>Published</option><option>Draft</option><option>Hidden</option></select></label>
-          <div className={styles.infoBox}>Published photos are flagged for the Student Portal gallery. This ZIP stores uploads in this browser until a shared storage bucket is configured.</div>
-          <button className={styles.primary} disabled={busy} onClick={save}>{busy ? "Processing photo…" : "Save Gallery Photo"}</button>
-        </section>
-        <section className={styles.panel}>
-          <div className={styles.panelHeading}><h3>Gallery Library</h3><span>{items.length} items</span></div>
-          <input className={styles.search} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search gallery…" />
-          {filtered.length ? <div className={styles.galleryGrid}>{filtered.map((item) => <article className={styles.galleryCard} key={item.id}><img src={item.imageData} alt={item.title} /><div className={styles.galleryCardBody}><strong>{item.title}</strong><small>{item.category} · {item.studentName || "Institute"}</small><p>{item.description}</p><div className={styles.galleryActions}><select value={item.status} onChange={(e) => changeStatus(item, e.target.value as GalleryItem["status"])}><option>Published</option><option>Draft</option><option>Hidden</option></select><button className={styles.deleteButton} onClick={() => deleteItem(item.id)}>Delete</button></div></div></article>)}</div> : <p className={styles.muted}>No gallery photos yet. Upload the first achievement photo.</p>}
+    <div className="flex flex-1 flex-col bg-[var(--sa-surface)]">
+      <div className="grid flex-1 grid-cols-1 divide-y divide-[var(--sa-border)] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+        {/* Left 4 cols: Upload Composer */}
+        <aside className="p-4 md:p-5 lg:col-span-4 xl:col-span-4">
+          <form onSubmit={save} className="space-y-3.5">
+            <div>
+              <h3 className="text-[14.5px] font-semibold text-[var(--sa-text)]">
+                Upload achievement photo
+              </h3>
+              <p className="mt-0.5 text-[12px] text-[var(--sa-text-muted)]">
+                Publish student awards, competitions, exhibitions, and events
+              </p>
+            </div>
+
+            <div>
+              <label className={LABEL_CLASS}>Photo title *</label>
+              <input
+                required
+                className={INPUT_CLASS}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. National Art Competition Winner"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+              <div>
+                <label className={LABEL_CLASS}>Category</label>
+                <select
+                  className={INPUT_CLASS}
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                >
+                  {GALLERY_CATEGORIES.map((x) => (
+                    <option key={x} value={x}>
+                      {x}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={LABEL_CLASS}>Achievement date</label>
+                <input
+                  type="date"
+                  className={`${INPUT_CLASS} sa-num`}
+                  value={eventDate}
+                  onChange={(e) => setEventDate(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className={LABEL_CLASS}>Link to student (optional)</label>
+              <select
+                className={INPUT_CLASS}
+                value={studentId}
+                onChange={(e) => setStudentId(e.target.value)}
+              >
+                <option value="">Institute / Group achievement</option>
+                {students.map((student) => (
+                  <option value={student.id} key={student.id}>
+                    {student.name} — {student.admissionNo}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className={LABEL_CLASS}>Description</label>
+              <textarea
+                rows={2}
+                className={TEXTAREA_CLASS}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Achievement details..."
+              />
+            </div>
+
+            <div>
+              <label className={LABEL_CLASS}>Achievement photo *</label>
+              <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-[var(--sa-border-strong)] bg-[var(--sa-surface-subtle)]/60 px-4 py-4 text-center text-[12.5px] font-medium text-[var(--sa-text-secondary)] transition-colors hover:border-[var(--sa-accent)] hover:text-[var(--sa-accent)]">
+                <ImagePlus className="h-5 w-5" />
+                <span>
+                  {busy
+                    ? "Processing photo..."
+                    : imageData
+                      ? "Choose a different photo"
+                      : "Click to upload image"}
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setBusy(true);
+                    try {
+                      setImageData(await compressImage(file));
+                    } catch (error) {
+                      toast.error(
+                        "Image upload failed",
+                        error instanceof Error
+                          ? error.message
+                          : "Unable to read image."
+                      );
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                />
+              </label>
+              {imageData && (
+                <div className="relative mt-2.5 overflow-hidden rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={imageData}
+                    alt="Selected achievement preview"
+                    className="max-h-[180px] w-full object-contain"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setImageData("")}
+                    aria-label="Clear selected image"
+                    className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full border-0 bg-slate-900/75 text-white hover:bg-slate-900"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className={LABEL_CLASS}>Visibility</label>
+              <select
+                className={INPUT_CLASS}
+                value={status}
+                onChange={(e) =>
+                  setStatus(e.target.value as GalleryItem["status"])
+                }
+              >
+                <option value="Published">Published (Student Portal)</option>
+                <option value="Draft">Draft (Admin only)</option>
+                <option value="Hidden">Hidden</option>
+              </select>
+            </div>
+
+            <ActionButton
+              type="submit"
+              variant="primary"
+              loading={busy}
+              icon={<Upload className="h-4 w-4" />}
+              className="w-full"
+            >
+              {busy ? "Processing photo..." : "Save gallery photo"}
+            </ActionButton>
+          </form>
+        </aside>
+
+        {/* Right 8 cols: Gallery Library */}
+        <section className="flex flex-col lg:col-span-8">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--sa-border)] px-4 py-3 md:px-5">
+            <div className="relative min-w-[200px] flex-1 md:max-w-[300px]">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--sa-text-muted)]" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search title, category, or student..."
+                className="h-[40px] w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] pl-9 pr-3 text-[13px] text-[var(--sa-text)] placeholder:text-[var(--sa-text-muted)] outline-none focus:border-[var(--sa-accent)] focus:bg-[var(--sa-surface)] md:h-[36px]"
+              />
+            </div>
+
+            <SegmentedTabs
+              layoutId="gallery-status-filter"
+              value={statusFilter}
+              onChange={setStatusFilter}
+              options={[
+                { id: "all", label: "All", count: items.length },
+                {
+                  id: "Published",
+                  label: "Published",
+                  count: items.filter((i) => i.status === "Published").length,
+                },
+                {
+                  id: "Draft",
+                  label: "Draft",
+                  count: items.filter((i) => i.status === "Draft").length,
+                },
+                {
+                  id: "Hidden",
+                  label: "Hidden",
+                  count: items.filter((i) => i.status === "Hidden").length,
+                },
+              ]}
+            />
+          </div>
+
+          <div className="flex-1 p-4 md:p-5">
+            {filtered.length > 0 ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {filtered.map((item) => (
+                  <article
+                    key={item.id}
+                    className="flex flex-col overflow-hidden rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] transition-shadow hover:shadow-[var(--sa-shadow-sm)]"
+                  >
+                    <div className="relative h-40 w-full bg-[var(--sa-surface-subtle)]">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={item.imageData}
+                        alt={item.title}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                    <div className="flex flex-1 flex-col p-3.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <h4 className="line-clamp-1 text-[14px] font-semibold text-[var(--sa-text)]">
+                          {item.title}
+                        </h4>
+                        <StatusIndicator
+                          label={item.status}
+                          tone={
+                            item.status === "Published"
+                              ? "success"
+                              : item.status === "Draft"
+                                ? "warning"
+                                : "neutral"
+                          }
+                        />
+                      </div>
+                      <p className="mt-1 text-[12px] text-[var(--sa-text-muted)]">
+                        {item.category} · {item.studentName || "Institute"}
+                      </p>
+                      {item.description && (
+                        <p className="mt-2 line-clamp-2 text-[12.5px] leading-relaxed text-[var(--sa-text-secondary)]">
+                          {item.description}
+                        </p>
+                      )}
+                      <div className="mt-auto flex items-center gap-2 pt-3">
+                        <select
+                          aria-label={`Visibility for ${item.title}`}
+                          value={item.status}
+                          onChange={(e) =>
+                            changeStatus(
+                              item,
+                              e.target.value as GalleryItem["status"]
+                            )
+                          }
+                          className="h-[38px] min-w-0 flex-1 rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-2.5 text-[12.5px] text-[var(--sa-text)] outline-none focus:border-[var(--sa-accent)] md:h-[34px]"
+                        >
+                          <option value="Published">Published</option>
+                          <option value="Draft">Draft</option>
+                          <option value="Hidden">Hidden</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => deleteItem(item)}
+                          aria-label={`Delete ${item.title}`}
+                          className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-transparent text-[var(--sa-danger)] transition-colors hover:bg-[var(--sa-danger-soft)] md:h-[34px] md:w-[34px]"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                icon={<Trophy className="h-5 w-5" />}
+                title="No gallery photos found"
+                description="Upload your first student achievement or institute event photo using the composer."
+              />
+            )}
+          </div>
+
+          <div className="mt-auto border-t border-[var(--sa-border)] bg-[var(--sa-surface-subtle)]/50 px-4 py-3 text-[12px] text-[var(--sa-text-muted)] md:px-5">
+            Student visibility rule: only Published items appear in the Student
+            Achievements feed; Draft and Hidden items remain admin-only.
+          </div>
         </section>
       </div>
-      <div className={styles.footerNote}>Student visibility rule: only Published items should appear in the Student Achievements page; Draft and Hidden items remain admin-only.</div>
     </div>
   );
 }

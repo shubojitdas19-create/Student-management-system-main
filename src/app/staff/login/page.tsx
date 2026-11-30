@@ -1,26 +1,16 @@
-
 "use client";
 
-// SECTION 1: IMPORTS
 import { useState, type FormEvent } from "react";
-import { GraduationCap, LockKeyhole, UserRound } from "lucide-react";
-import {
-  getStaffDirectory,
-  loginStaff,
-} from "@/lib/staff-portal";
-import { useRouter } from "next/navigation";
-import styles from "./staff-login.module.css";
+import Link from "next/link";
+import { getStaffDirectory, loginStaff } from "@/lib/staff-portal";
+import { PremiumAuthShell } from "@/components/auth/PremiumAuthShell";
 
-// SECTION 2: LOGIN PAGE
 export default function StaffLoginPage() {
-  const router = useRouter();
-
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  // SECTION 3: LOGIN HANDLER
   function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -35,8 +25,7 @@ export default function StaffLoginPage() {
 
       const staff = staffList.find(
         (item) =>
-          String(item.loginId || "").trim().toUpperCase() ===
-          enteredId
+          String(item.loginId || "").trim().toUpperCase() === enteredId
       );
 
       if (!staff) {
@@ -45,10 +34,7 @@ export default function StaffLoginPage() {
         return;
       }
 
-      if (
-        String(staff.loginPassword || "").trim() !==
-        enteredPassword
-      ) {
+      if (String(staff.loginPassword || "").trim() !== enteredPassword) {
         setError("Incorrect password. Please try again.");
         setLoading(false);
         return;
@@ -63,12 +49,8 @@ export default function StaffLoginPage() {
         return;
       }
 
-      // SECTION 4: SAVE SESSION
       loginStaff(String(staff.id));
-
-      // SECTION 5: NAVIGATE TO DASHBOARD
       window.location.assign("/staff/dashboard");
-
     } catch (err) {
       console.error("Staff login error:", err);
       setError("Login failed. Please contact the administrator.");
@@ -76,91 +58,34 @@ export default function StaffLoginPage() {
     }
   }
 
-  // SECTION 6: UI
   return (
-    <main className={styles.page}>
-      <section className={styles.card}>
-        <div className={styles.brand}>
-          <span>
-            <GraduationCap size={27} />
-          </span>
-
-          <div>
-            <strong>STUDY ARENA</strong>
-            <small>Staff & Teacher Portal</small>
-          </div>
-        </div>
-
-        <div className={styles.kicker}>
-          STAFF ACCESS
-        </div>
-
-        <h1>Welcome back!</h1>
-
-        <p className={styles.sub}>
-          Sign in with your Staff ID and password.
-        </p>
-
-        <form
-          onSubmit={handleLogin}
-          className={styles.form}
-        >
-          <label>
-            Staff Login ID
-
-            <div className={styles.field}>
-              <UserRound size={18} />
-
-              <input
-                type="text"
-                value={loginId}
-                onChange={(event) =>
-                  setLoginId(event.target.value)
-                }
-                placeholder="e.g. SA-AD-TF001"
-                autoComplete="username"
-                required
-              />
-            </div>
-          </label>
-
-          <label>
-            Password
-
-            <div className={styles.field}>
-              <LockKeyhole size={18} />
-
-              <input
-                type="password"
-                value={password}
-                onChange={(event) =>
-                  setPassword(event.target.value)
-                }
-                placeholder="Enter your password"
-                autoComplete="current-password"
-                required
-              />
-            </div>
-          </label>
-
-          {error && (
-            <div className={styles.error} role="alert">
-              {error}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={loading}
+    <PremiumAuthShell
+      portal="staff"
+      identifierLabel="Staff Login ID"
+      identifierType="text"
+      identifierPlaceholder="e.g. SA-AD-TF001"
+      identifierAutoComplete="username"
+      identifierValue={loginId}
+      onIdentifierChange={setLoginId}
+      passwordValue={password}
+      onPasswordChange={setPassword}
+      passwordPlaceholder="Enter your password"
+      error={error}
+      loading={loading}
+      submitLabel="Sign In to Staff Portal"
+      loadingLabel="Signing in..."
+      onSubmit={handleLogin}
+      footer={
+        <>
+          Institute administrator?{" "}
+          <Link
+            href="/login"
+            className="font-semibold text-[var(--sa-accent)] no-underline hover:underline"
           >
-            {loading ? "Signing in..." : "Sign in to Staff Portal"}
-          </button>
-        </form>
-
-        <p className={styles.help}>
-          Forgot your credentials? Contact your institute administrator.
-        </p>
-      </section>
-    </main>
+            Open Admin Login
+          </Link>
+        </>
+      }
+    />
   );
 }

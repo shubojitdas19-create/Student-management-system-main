@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { PremiumAuthShell } from "@/components/auth/PremiumAuthShell";
 
 export default function Login() {
   const router = useRouter();
@@ -11,6 +12,29 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // Stay inside the portal if already logged in until explicitly signed out
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem("studentflow:session");
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as { email?: string; role?: string };
+      if (!parsed?.email && !parsed?.role) return;
+
+      if (parsed.role === "student") {
+        router.replace("/student/dashboard");
+        return;
+      }
+      const lastPath = window.localStorage.getItem("studentflow:lastAdminPath");
+      const target =
+        lastPath && lastPath.startsWith("/admin") && !lastPath.startsWith("//")
+          ? lastPath
+          : "/admin";
+      router.replace(target);
+    } catch {
+      // ignore invalid session
+    }
+  }, [router]);
 
   const fillDemoAdmin = () => {
     setEmail("admin@apexacademy.edu");
@@ -66,109 +90,39 @@ export default function Login() {
   };
 
   return (
-    <main className="auth-page">
-      <section className="auth-card">
-        <div className="auth-brand">
-          <span className="auth-brand-mark">S</span>
-          <div>
-            <strong>STUDY ARENA</strong>
-            <small>Student Management</small>
-          </div>
-        </div>
-
-        <p className="auth-kicker">ADMIN ACCESS</p>
-        <h1>Welcome back</h1>
-        <p className="auth-subtitle">
-          Sign in to manage your institute.
-        </p>
-
-        {/* 1-Click Demo Fill Banner */}
-        <div
-          style={{
-            background: "rgba(79, 70, 229, 0.08)",
-            border: "1px solid rgba(79, 70, 229, 0.25)",
-            borderRadius: "10px",
-            padding: "12px 14px",
-            marginBottom: "18px",
-            fontSize: "12px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "10px",
-          }}
-        >
-          <div>
-            <strong style={{ display: "block", color: "#4f46e5" }}>Demo Admin Credentials:</strong>
-            <span style={{ color: "#475569" }}>admin@apexacademy.edu / admin123</span>
-          </div>
-          <button
-            type="button"
-            onClick={fillDemoAdmin}
-            style={{
-              background: "#4f46e5",
-              color: "#fff",
-              border: "none",
-              borderRadius: "6px",
-              padding: "6px 12px",
-              fontSize: "11px",
-              fontWeight: 600,
-              cursor: "pointer",
-              whiteSpace: "nowrap",
-            }}
+    <PremiumAuthShell
+      portal="admin"
+      identifierLabel="Work Email"
+      identifierType="email"
+      identifierPlaceholder="admin@apexacademy.edu"
+      identifierAutoComplete="email"
+      identifierValue={email}
+      onIdentifierChange={setEmail}
+      passwordValue={password}
+      onPasswordChange={setPassword}
+      passwordPlaceholder="Enter your password"
+      error={error}
+      loading={loading}
+      submitLabel="Sign In to Console"
+      loadingLabel="Signing in..."
+      onSubmit={submit}
+      demo={{
+        label: "Demo Admin Access",
+        identifier: "admin@apexacademy.edu",
+        password: "admin123",
+        onFill: fillDemoAdmin,
+      }}
+      footer={
+        <>
+          Don&apos;t have an institute account?{" "}
+          <Link
+            href="/signup"
+            className="font-semibold text-[var(--sa-accent)] no-underline hover:underline"
           >
-            Auto-fill
-          </button>
-        </div>
-
-        <form onSubmit={submit}>
-          <label>
-            Email
-            <input
-              type="email"
-              name="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@apexacademy.edu"
-              autoComplete="email"
-              required
-            />
-          </label>
-
-          <label>
-            Password
-            <input
-              type="password"
-              name="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              autoComplete="current-password"
-              required
-            />
-          </label>
-
-          {error && (
-            <div className="auth-error" role="alert">
-              {error}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            className="auth-button"
-            disabled={loading}
-          >
-            {loading ? "Signing in..." : "Sign In"}
-          </button>
-        </form>
-
-        <p className="auth-footer">
-          Don&apos;t have an account?{" "}
-          <Link href="/signup">
             Create one
           </Link>
-        </p>
-      </section>
-    </main>
+        </>
+      }
+    />
   );
 }

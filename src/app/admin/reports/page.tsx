@@ -2,18 +2,73 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Activity, Users, CalendarCheck, Wallet, IndianRupee, GraduationCap, BriefcaseBusiness, RefreshCw, Printer, ArrowUpRight, FileSpreadsheet } from "lucide-react";
+import {
+  Activity,
+  AlertCircle,
+  ArrowUpRight,
+  BriefcaseBusiness,
+  CalendarCheck,
+  FileSpreadsheet,
+  GraduationCap,
+  IndianRupee,
+  Printer,
+  RefreshCw,
+  Users,
+  Wallet,
+} from "lucide-react";
 import { loadReportsData, formatINR, type ReportsData } from "./report-data";
-import styles from "./reports.module.css";
+import {
+  ActionButton,
+  ActionLink,
+  AdminWorkspace,
+  KpiStrip,
+  PageToolbar,
+} from "@/components/admin/ui";
 
 const reportCards = [
-  { id: "students", title: "Student Reports", desc: "Student strength, status and demographics", links: ["Student List", "Active Students", "Inactive Students"], icon: Users, tone: "violet" },
-  { id: "attendance", title: "Attendance Reports", desc: "Daily, monthly and batch-wise attendance", links: ["Daily Report", "Monthly Summary", "Absentee List"], icon: CalendarCheck, tone: "blue" },
-  { id: "fees", title: "Fees Reports", desc: "Collection, pending fees and payment analysis", links: ["Collection Report", "Pending Fees", "Fee Summary"], icon: Wallet, tone: "green" },
-  { id: "finance", title: "Finance Reports", desc: "Income, expenses and transaction analysis", links: ["Financial Summary", "Income Report", "Daily Transactions"], icon: IndianRupee, tone: "amber" },
-  { id: "exams", title: "Exam Reports", desc: "Examination results and subject analysis", links: ["Exam Results", "Subject Analysis", "All Exams"], icon: GraduationCap, tone: "pink" },
-  { id: "staff", title: "Staff Reports", desc: "Staff directory, attendance and payroll", links: ["Staff List", "Attendance Report", "Salary Report"], icon: BriefcaseBusiness, tone: "cyan" },
-];
+  {
+    id: "students",
+    title: "Student Reports",
+    desc: "Student strength, active status, batch allocation, and demographics.",
+    links: ["Student List", "Active Students", "Inactive Students"],
+    icon: Users,
+  },
+  {
+    id: "attendance",
+    title: "Attendance Reports",
+    desc: "Daily attendance logs, monthly summary trends, and absentee tracking.",
+    links: ["Daily Report", "Monthly Summary", "Absentee List"],
+    icon: CalendarCheck,
+  },
+  {
+    id: "fees",
+    title: "Fees Reports",
+    desc: "Tuition fee totals, collections, discounts, and outstanding balances.",
+    links: ["Collection Report", "Pending Fees", "Fee Summary"],
+    icon: Wallet,
+  },
+  {
+    id: "finance",
+    title: "Finance Reports",
+    desc: "Income streams, institutional expenses, and daily transaction ledgers.",
+    links: ["Financial Summary", "Income Report", "Daily Transactions"],
+    icon: IndianRupee,
+  },
+  {
+    id: "exams",
+    title: "Exam Reports",
+    desc: "Scheduled examinations, subject performance, and recorded results.",
+    links: ["Exam Results", "Subject Analysis", "All Exams"],
+    icon: GraduationCap,
+  },
+  {
+    id: "staff",
+    title: "Staff Reports",
+    desc: "Faculty and staff directory, attendance history, and payroll records.",
+    links: ["Staff List", "Attendance Report", "Salary Report"],
+    icon: BriefcaseBusiness,
+  },
+] as const;
 
 export default function ReportsPage() {
   const [data, setData] = useState<ReportsData | null>(null);
@@ -32,17 +87,11 @@ export default function ReportsPage() {
     }
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
 
-  const counts = data ? [
-    ["Students", data.students.length],
-    ["Attendance records", data.attendance.length],
-    ["Fee records", data.fees.length],
-    ["Transactions", data.transactions.length],
-    ["Staff records", data.staff.length],
-  ] as const : [];
-
-  const cardCount = (id: string) => {
+  const cardCount = (id: (typeof reportCards)[number]["id"]) => {
     if (!data) return 0;
     if (id === "students") return data.students.length;
     if (id === "attendance") return data.attendance.length;
@@ -52,63 +101,204 @@ export default function ReportsPage() {
     return data.staff.length;
   };
 
-  const totalPaid = data?.fees.reduce((sum, row) => sum + row.paidAmount, 0) || 0;
-  const totalPending = data?.fees.reduce((sum, row) => sum + row.pendingAmount, 0) || 0;
+  const totalPaid = data?.fees.reduce((sum, row) => sum + Number(row.paidAmount || 0), 0) || 0;
+  const totalPending =
+    data?.fees.reduce((sum, row) => sum + Number(row.pendingAmount || 0), 0) || 0;
+  const examTotal = (data?.exams.length || 0) + (data?.results.length || 0);
 
   return (
-    <main className={styles.page}>
-      <header className={styles.hero}>
-        <div>
-          <span className={styles.eyebrow}>STUDY ARENA / INSIGHTS</span>
-          <h1>Reports <em>&amp; Analytics</em></h1>
-          <p>Live reports generated from your institute records.</p>
-        </div>
-        <div className={styles.heroActions}>
-          <button className={styles.secondaryButton} onClick={() => void refresh()} disabled={loading}><RefreshCw size={17} /> Refresh</button>
-          <button className={styles.primaryButton} onClick={() => window.print()}><Printer size={17} /> Print Overview</button>
-        </div>
-      </header>
+    <AdminWorkspace>
+      <PageToolbar
+        title="Reports & Analytics"
+        subtitle="Live operational, academic, and financial reports generated from institute records."
+        actions={
+          <div className="flex items-center gap-2 print:hidden">
+            <ActionButton
+              variant="secondary"
+              icon={<RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />}
+              onClick={() => void refresh()}
+              disabled={loading}
+            >
+              Refresh
+            </ActionButton>
+            <ActionButton
+              variant="primary"
+              icon={<Printer className="h-4 w-4" />}
+              onClick={() => window.print()}
+            >
+              Print Overview
+            </ActionButton>
+          </div>
+        }
+      />
 
-      {error && <div className={styles.error}><b>Some report data could not be loaded.</b><span>{error}</span><button onClick={() => void refresh()}>Retry</button></div>}
+      {error && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--sa-danger)]/25 bg-[var(--sa-danger-soft)] px-4 py-2.5 text-[13px] text-[var(--sa-danger)] md:px-5">
+          <div className="flex min-w-0 items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>
+              <strong>Some report data could not be loaded:</strong> {error}
+            </span>
+          </div>
+          <ActionButton variant="secondary" onClick={() => void refresh()}>
+            Retry
+          </ActionButton>
+        </div>
+      )}
 
-      <section className={styles.statGrid}>
-        {counts.map(([label, value], index) => (
-          <article className={styles.statCard} key={label}>
-            <span className={styles.statIcon}>{[<Users key="u"/>,<CalendarCheck key="a"/>,<Wallet key="f"/>,<Activity key="t"/>,<BriefcaseBusiness key="s"/>][index]}</span>
-            <div><strong>{loading ? "—" : value}</strong><small>{label}</small></div>
-          </article>
-        ))}
+      <KpiStrip
+        columns={5}
+        items={[
+          {
+            id: "students",
+            label: "Students",
+            value: loading ? "—" : data?.students.length ?? 0,
+            hint: "Enrolled student records",
+            icon: <Users className="h-4 w-4" />,
+            tone: "accent",
+          },
+          {
+            id: "attendance",
+            label: "Attendance",
+            value: loading ? "—" : data?.attendance.length ?? 0,
+            hint: "Logged roll-call entries",
+            icon: <CalendarCheck className="h-4 w-4" />,
+          },
+          {
+            id: "fees",
+            label: "Fee Records",
+            value: loading ? "—" : data?.fees.length ?? 0,
+            hint: "Tuition invoices & plans",
+            icon: <Wallet className="h-4 w-4" />,
+            tone: "success",
+          },
+          {
+            id: "transactions",
+            label: "Transactions",
+            value: loading ? "—" : data?.transactions.length ?? 0,
+            hint: "Income & expense ledger",
+            icon: <Activity className="h-4 w-4" />,
+          },
+          {
+            id: "staff",
+            label: "Staff Records",
+            value: loading ? "—" : data?.staff.length ?? 0,
+            hint: "Directory & HR profiles",
+            icon: <BriefcaseBusiness className="h-4 w-4" />,
+          },
+        ]}
+      />
+
+      {/* Flush INR & Academic Summary Strip */}
+      <section className="grid grid-cols-1 divide-y divide-[var(--sa-border)] border-b border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        <div className="flex items-center justify-between px-4 py-3.5 md:px-5">
+          <span className="text-[12.5px] font-medium text-[var(--sa-text-muted)]">
+            Fees Collected
+          </span>
+          <strong className="sa-num text-[17px] font-bold text-[var(--sa-success)]">
+            {loading ? "—" : formatINR(totalPaid)}
+          </strong>
+        </div>
+        <div className="flex items-center justify-between px-4 py-3.5 md:px-5">
+          <span className="text-[12.5px] font-medium text-[var(--sa-text-muted)]">
+            Outstanding Fees
+          </span>
+          <strong
+            className={`sa-num text-[17px] font-bold ${
+              totalPending > 0 ? "text-[var(--sa-warning)]" : "text-[var(--sa-text)]"
+            }`}
+          >
+            {loading ? "—" : formatINR(totalPending)}
+          </strong>
+        </div>
+        <div className="flex items-center justify-between px-4 py-3.5 md:px-5">
+          <span className="text-[12.5px] font-medium text-[var(--sa-text-muted)]">
+            Exam &amp; Result Records
+          </span>
+          <strong className="sa-num text-[17px] font-bold text-[var(--sa-text)]">
+            {loading ? "—" : examTotal}
+          </strong>
+        </div>
       </section>
 
-      <section className={styles.moneyStrip}>
-        <div><span>Fees collected</span><strong>{loading ? "—" : formatINR(totalPaid)}</strong></div>
-        <div><span>Outstanding fees</span><strong>{loading ? "—" : formatINR(totalPending)}</strong></div>
-        <div><span>Exam records</span><strong>{loading ? "—" : (data?.exams.length || 0) + (data?.results.length || 0)}</strong></div>
-      </section>
+      {/* Report Modules Grid */}
+      <div className="flex flex-1 flex-col bg-[var(--sa-canvas)]">
+        <div className="flex items-center justify-between border-b border-[var(--sa-border)] bg-[var(--sa-surface)] px-4 py-3 md:px-5">
+          <div>
+            <h2 className="text-[15px] font-semibold text-[var(--sa-text)]">
+              Report Library
+            </h2>
+            <p className="text-[12px] text-[var(--sa-text-muted)]">
+              Select a domain to filter by date range, inspect charts, export CSV, or print.
+            </p>
+          </div>
+          <span className="sa-num text-[12px] font-medium text-[var(--sa-text-muted)]">
+            {reportCards.length} modules
+          </span>
+        </div>
 
-      <div className={styles.sectionTitle}>
-        <div><span>REPORT LIBRARY</span><h2>Explore institute reports</h2></div>
-        <span className={styles.liveTag}><i/> Live data</span>
+        <section className="grid flex-1 grid-cols-1 gap-4 p-4 md:grid-cols-2 md:p-5 xl:grid-cols-3">
+          {reportCards.map((card) => {
+            const Icon = card.icon;
+            const count = cardCount(card.id);
+            return (
+              <article
+                key={card.id}
+                className="flex flex-col justify-between gap-4 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] p-4 transition-colors hover:border-[var(--sa-border-strong)] md:p-5"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] text-[var(--sa-accent)]">
+                      <Icon className="h-5 w-5" />
+                    </div>
+                    <span className="sa-num rounded-md border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--sa-text-secondary)]">
+                      {loading ? "..." : `${count} ${count === 1 ? "record" : "records"}`}
+                    </span>
+                  </div>
+
+                  <div>
+                    <h3 className="text-[15.5px] font-semibold tracking-tight text-[var(--sa-text)]">
+                      {card.title}
+                    </h3>
+                    <p className="mt-1 text-[13px] leading-relaxed text-[var(--sa-text-muted)]">
+                      {card.desc}
+                    </p>
+                  </div>
+
+                  <div className="divide-y divide-[var(--sa-border)] rounded-lg border border-[var(--sa-border)] bg-[var(--sa-canvas)]">
+                    {card.links.map((label) => (
+                      <Link
+                        key={label}
+                        href={`/admin/reports/${card.id}`}
+                        className="flex items-center justify-between px-3 py-2 text-[12.5px] font-medium text-[var(--sa-text-secondary)] no-underline transition-colors hover:bg-[var(--sa-surface-hover)] hover:text-[var(--sa-text)]"
+                      >
+                        <span>{label}</span>
+                        <ArrowUpRight className="h-3.5 w-3.5 text-[var(--sa-text-muted)]" />
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+
+                <ActionLink
+                  href={`/admin/reports/${card.id}`}
+                  variant="secondary"
+                  icon={<ArrowUpRight className="h-4 w-4" />}
+                  className="w-full"
+                >
+                  Open {card.title}
+                </ActionLink>
+              </article>
+            );
+          })}
+        </section>
+
+        <footer className="flex items-center gap-2 border-t border-[var(--sa-border)] bg-[var(--sa-surface)] px-4 py-3 text-[12px] text-[var(--sa-text-muted)] md:px-5">
+          <FileSpreadsheet className="h-4 w-4 shrink-0" />
+          <span>
+            Reports are generated live from connected institute records and local module storage.
+          </span>
+        </footer>
       </div>
-
-      <section className={styles.reportGrid}>
-        {reportCards.map((card) => {
-          const Icon = card.icon;
-          return (
-            <article className={styles.reportCard} key={card.id}>
-              <div className={styles.cardTop}>
-                <span className={`${styles.cardIcon} ${styles[card.tone]}`}><Icon size={23}/></span>
-                <span className={styles.recordCount}>{loading ? "…" : `${cardCount(card.id)} records`}</span>
-              </div>
-              <h3>{card.title}</h3>
-              <p>{card.desc}</p>
-              <div className={styles.reportLinks}>{card.links.map(label => <span key={label}>{label}<ArrowUpRight size={13}/></span>)}</div>
-              <Link className={styles.openButton} href={`/admin/reports/${card.id}`}>Open Module <ArrowUpRight size={16}/></Link>
-            </article>
-          );
-        })}
-      </section>
-      <footer className={styles.footer}><FileSpreadsheet size={16}/> Reports are generated from the connected STUDY ARENA records. Local-only modules are identified in their detailed report.</footer>
-    </main>
+    </AdminWorkspace>
   );
 }

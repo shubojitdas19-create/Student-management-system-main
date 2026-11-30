@@ -1,712 +1,486 @@
-
 "use client";
 
-import {
-  useEffect,
-  useState,
-} from "react";
-
-import type { ReactNode } from "react";
-
-import Link from "next/link";
-
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   Building2,
-  UserRound,
-  Mail,
-  Phone,
-  MapPin,
-  Globe,
   CalendarDays,
-  ShieldCheck,
-  Settings2,
+  Globe,
   GraduationCap,
   ImageIcon,
+  Mail,
+  MapPin,
+  Phone,
   RefreshCw,
+  Settings2,
+  ShieldCheck,
+  UserRound,
 } from "lucide-react";
-
-import {
-  createClient,
-} from "@/lib/supabase/client";
-
-import {
-  getValidSupabaseUser,
-} from "@/lib/supabase/valid-user";
-
-import {
-  readRecords,
-} from "@/lib/store";
-
+import { createClient } from "@/lib/supabase/client";
+import { getValidSupabaseUser } from "@/lib/supabase/valid-user";
+import { readRecords } from "@/lib/store";
 import {
   readBrandSettings,
   BRAND_UPDATED_EVENT,
   type BrandSettings,
 } from "@/lib/brand-settings";
+import {
+  ActionButton,
+  ActionLink,
+  AdminWorkspace,
+  PageToolbar,
+  StatusIndicator,
+} from "@/components/admin/ui";
 
-import styles from "@/components/system-administration-pages.module.css";
+type ProfileRecord = Record<string, unknown>;
 
-type AnyRecord = Record<string, any>;
+function textOf(value: unknown, fallback = ""): string {
+  if (typeof value === "string" && value.trim()) return value.trim();
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return fallback;
+}
 
-function Value({
+function KeyValueCell({
   label,
   value,
   icon,
+  mono = false,
 }: {
   label: string;
-  value?: any;
+  value?: unknown;
   icon?: ReactNode;
+  mono?: boolean;
 }) {
-  const displayValue =
-    value !== undefined &&
-    value !== null &&
-    String(value).trim() !== ""
-      ? String(value)
-      : "Not provided";
-
+  const display = textOf(value, "Not provided");
+  const isEmpty = display === "Not provided";
   return (
-    <div className={styles.valueCard}>
-      <span>
-        {icon}
-        {label}
+    <div className="flex flex-col gap-1 border-b border-[var(--sa-border)] px-4 py-3 last:border-b-0 sm:px-5">
+      <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--sa-text-muted)]">
+        {icon && <span className="shrink-0 opacity-80">{icon}</span>}
+        <span>{label}</span>
       </span>
-
-      <strong>{displayValue}</strong>
+      <span
+        className={`break-words text-[13.5px] font-semibold ${
+          mono ? "sa-num" : ""
+        } ${isEmpty ? "font-normal text-[var(--sa-text-muted)]" : "text-[var(--sa-text)]"}`}
+      >
+        {display}
+      </span>
     </div>
   );
 }
 
 export default function SystemProfilePage() {
-  const [user, setUser] = useState<AnyRecord | null>(null);
-
+  const [user, setUser] = useState<ProfileRecord | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-
-  const [institute, setInstitute] = useState<AnyRecord>({});
-
-  const [settings, setSettings] = useState<AnyRecord>({});
-
+  const [institute, setInstitute] = useState<ProfileRecord>({});
+  const [settings, setSettings] = useState<ProfileRecord>({});
   const [brand, setBrand] = useState<BrandSettings>({});
 
-  // ==========================================
-  // LOAD INSTITUTE AND APPLICATION DATA
-  // ==========================================
-
-  const loadLocalData = () => {
+  const loadLocalData = useCallback(() => {
     try {
-      const academy =
-        readRecords("academy-profile")[0] || {};
-
-      const preferences =
-        readRecords("settings")[0] || {};
-
-      const brandSettings =
-        readBrandSettings();
-
+      const academy = (readRecords("academy-profile")[0] || {}) as ProfileRecord;
+      const preferences = (readRecords("settings")[0] || {}) as ProfileRecord;
+      const brandSettings = readBrandSettings();
       setInstitute(academy);
-
       setSettings(preferences);
-
       setBrand(brandSettings);
-    } catch (error) {
-      console.error(
-        "Unable to load institute information:",
-        error
-      );
+    } catch {
+      // Keep safe defaults
     }
-  };
+  }, []);
 
-  // ==========================================
-  // LOAD AUTHENTICATED ADMINISTRATOR
-  // ==========================================
-
-  const loadUser = async () => {
+  const loadUser = useCallback(async () => {
+    setAuthLoading(true);
     try {
       const supabase = createClient();
-
-      const authUser =
-        await getValidSupabaseUser(supabase);
-
+      const authUser = await getValidSupabaseUser(supabase);
       if (!authUser) {
         setUser(null);
         return;
       }
 
-      const {
-        data,
-        error,
-      } = await supabase
+      const { data, error } = await supabase
         .from("profiles")
         .select("*")
         .eq("id", authUser.id)
         .maybeSingle();
 
       if (error) {
-        throw error;
+        setUser(authUser as unknown as ProfileRecord);
+        return;
       }
 
       setUser({
-        ...authUser,
-        ...(data || {}),
+        ...(authUser as unknown as ProfileRecord),
+        ...((data as ProfileRecord | null) || {}),
       });
-
-    } catch (error) {
-      console.error(
-        "Unable to load administrator profile:",
-        error
-      );
-
+    } catch {
       setUser(null);
-
     } finally {
       setAuthLoading(false);
     }
-  };
-
-  // ==========================================
-  // INITIAL LOAD AND LIVE UPDATES
-  // ==========================================
+  }, []);
 
   useEffect(() => {
     loadLocalData();
-
     void loadUser();
 
     const refreshData = () => {
       loadLocalData();
     };
 
-    window.addEventListener(
-      BRAND_UPDATED_EVENT,
-      refreshData
-    );
-
-    window.addEventListener(
-      "studentflow-data",
-      refreshData
-    );
-
-    window.addEventListener(
-      "storage",
-      refreshData
-    );
+    window.addEventListener(BRAND_UPDATED_EVENT, refreshData);
+    window.addEventListener("studentflow-data", refreshData);
+    window.addEventListener("storage", refreshData);
 
     return () => {
-      window.removeEventListener(
-        BRAND_UPDATED_EVENT,
-        refreshData
-      );
-
-      window.removeEventListener(
-        "studentflow-data",
-        refreshData
-      );
-
-      window.removeEventListener(
-        "storage",
-        refreshData
-      );
+      window.removeEventListener(BRAND_UPDATED_EVENT, refreshData);
+      window.removeEventListener("studentflow-data", refreshData);
+      window.removeEventListener("storage", refreshData);
     };
-  }, []);
-
-  // ==========================================
-  // DERIVED PROFILE DETAILS
-  // ==========================================
+  }, [loadLocalData, loadUser]);
 
   const instituteName =
-    institute.name ||
-    brand.instituteName ||
-    "Your Institution";
-
+    textOf(institute.name) || textOf(brand.instituteName) || "Your Institution";
   const principalName =
-    institute.director ||
-    brand.principalName ||
-    "Principal not added";
+    textOf(institute.director) || textOf(brand.principalName) || "Principal not added";
+  const instituteLogo = textOf(brand.logoDataUrl) || textOf(institute.logoDataUrl);
 
-  const instituteLogo =
-    brand.logoDataUrl ||
-    institute.logoDataUrl ||
-    "";
+  const userMetadata =
+    user?.user_metadata && typeof user.user_metadata === "object"
+      ? (user.user_metadata as ProfileRecord)
+      : undefined;
 
   const fullName =
-    [
-      user?.first_name,
-      user?.middle_name,
-      user?.last_name,
-    ]
+    [user?.first_name, user?.middle_name, user?.last_name]
+      .map((part) => textOf(part))
       .filter(Boolean)
       .join(" ") ||
-
-    user?.full_name ||
-
-    user?.name ||
-
-    user?.user_metadata?.full_name ||
-
-    user?.email ||
-
+    textOf(user?.full_name) ||
+    textOf(user?.name) ||
+    textOf(userMetadata?.full_name) ||
+    textOf(user?.email) ||
     "Administrator";
 
   const accountRole =
-    user?.role ||
-    user?.user_role ||
-    user?.account_type ||
+    textOf(user?.role) ||
+    textOf(user?.user_role) ||
+    textOf(user?.account_type) ||
     "Administrator";
 
-  const createdDate =
-    user?.created_at
-      ? new Date(
-          user.created_at
-        ).toLocaleDateString("en-IN", {
-          day: "2-digit",
-          month: "long",
-          year: "numeric",
-        })
-      : "Not available";
+  const rawCreatedAt = textOf(user?.created_at);
+  const createdDate = rawCreatedAt
+    ? new Date(rawCreatedAt).toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "long",
+        year: "numeric",
+      })
+    : "Not available";
 
-  // ==========================================
-  // PAGE UI
-  // ==========================================
+  const activeAcademicYear =
+    textOf(institute.academicYear) ||
+    textOf(settings.academicYear) ||
+    "Academic year not set";
 
   return (
-    <main className={styles.page}>
-
-      {/* BACK NAVIGATION */}
-
-      <Link
-        href="/admin/system-administration"
-        className={styles.back}
-      >
-        <ArrowLeft size={17} />
-
-        System Administration
-      </Link>
-
-      {/* PAGE HEADER */}
-
-      <header className={styles.heading}>
-        <span className={styles.eyebrow}>
-          ACCOUNT & INSTITUTE
-        </span>
-
-        <h1>Profile</h1>
-
-        <p>
-          View your administrator account,
-          institute identity and application details.
-        </p>
-      </header>
-
-      {/* =====================================
-          INSTITUTE IDENTITY CARD
-      ====================================== */}
-
-      <section className={styles.identityCard}>
-
-        <div className={styles.logoFrame}>
-          {instituteLogo ? (
-            <img
-              src={instituteLogo}
-              alt={`${instituteName} logo`}
-            />
-          ) : (
-            <Building2 size={34} />
-          )}
-        </div>
-
-        <div className={styles.identityText}>
-
-          <span>
-            STUDY ARENA · INSTITUTE PROFILE
-          </span>
-
-          <h2>{instituteName}</h2>
-
-          <p>
-            <GraduationCap
-              size={15}
-              style={{
-                display: "inline",
-                verticalAlign: "middle",
-                marginRight: 5,
-              }}
-            />
-
-            {principalName}
-
-            {" · "}
-
-            {institute.academicYear ||
-              settings.academicYear ||
-              "Academic year not set"}
-          </p>
-
-        </div>
-
-        <Link
-          href="/admin/system-administration/settings"
-          className={styles.editButton}
-        >
-          <Settings2 size={16} />
-
-          Edit Details
-        </Link>
-
-      </section>
-
-      {/* =====================================
-          PROFILE DETAILS
-      ====================================== */}
-
-      <div className={styles.columns}>
-
-        {/* ADMINISTRATOR DETAILS */}
-
-        <section className={styles.panel}>
-
-          <div className={styles.panelTitle}>
-
-            <UserRound size={20} />
-
-            <div>
-              <h2>Administrator Details</h2>
-
-              <p>
-                Authenticated account information
-              </p>
-            </div>
-
-          </div>
-
-          <div className={styles.values}>
-
-            <Value
-              label="Full Name"
-              value={
-                authLoading
-                  ? "Loading..."
-                  : fullName
-              }
-              icon={<UserRound size={15} />}
-            />
-
-            <Value
-              label="Email Address"
-              value={user?.email}
-              icon={<Mail size={15} />}
-            />
-
-            <Value
-              label="Phone Number"
-              value={
-                user?.phone ||
-                user?.mobile ||
-                user?.phone_number
-              }
-              icon={<Phone size={15} />}
-            />
-
-            <Value
-              label="User ID"
-              value={user?.id}
-              icon={<ShieldCheck size={15} />}
-            />
-
-            <Value
-              label="Account Role"
-              value={accountRole}
-            />
-
-            <Value
-              label="Account Created"
-              value={createdDate}
-              icon={<CalendarDays size={15} />}
-            />
-
-          </div>
-
-        </section>
-
-        {/* INSTITUTE DETAILS */}
-
-        <section className={styles.panel}>
-
-          <div className={styles.panelTitle}>
-
-            <Building2 size={20} />
-
-            <div>
-              <h2>Institute Details</h2>
-
-              <p>
-                Saved institute information
-              </p>
-            </div>
-
-          </div>
-
-          <div className={styles.values}>
-
-            <Value
-              label="Institute Name"
-              value={instituteName}
-              icon={<Building2 size={15} />}
-            />
-
-            <Value
-              label="Principal Name"
-              value={principalName}
-              icon={<UserRound size={15} />}
-            />
-
-            <Value
-              label="Registration Number"
-              value={
-                institute.registrationNumber ||
-                institute.registrationNo
-              }
-            />
-
-            <Value
-              label="Institute Email"
-              value={institute.email}
-              icon={<Mail size={15} />}
-            />
-
-            <Value
-              label="Contact Number"
-              value={
-                institute.mobile ||
-                institute.phone
-              }
-              icon={<Phone size={15} />}
-            />
-
-            <Value
-              label="Website"
-              value={institute.website}
-              icon={<Globe size={15} />}
-            />
-
-            <Value
-              label="Full Address"
-              value={institute.address}
-              icon={<MapPin size={15} />}
-            />
-
-            <Value
-              label="City / State"
-              value={[
-                institute.city,
-                institute.state,
-              ]
-                .filter(Boolean)
-                .join(", ")}
-            />
-
-            <Value
-              label="Postal Code"
-              value={
-                institute.postalCode ||
-                institute.pincode
-              }
-            />
-
-            <Value
-              label="Country"
-              value={institute.country || "India"}
-            />
-
-            <Value
-              label="Academic Year"
-              value={
-                institute.academicYear ||
-                settings.academicYear
-              }
-              icon={<CalendarDays size={15} />}
-            />
-
-          </div>
-
-        </section>
-
-      </div>
-
-      {/* =====================================
-          INSTITUTE LOGO PREVIEW
-      ====================================== */}
-
-      <section className={styles.panel}>
-
-        <div className={styles.panelTitle}>
-
-          <ImageIcon size={20} />
-
-          <div>
-            <h2>Institute Branding</h2>
-
-            <p>
-              Official institute logo used across STUDY ARENA.
-            </p>
-          </div>
-
-        </div>
-
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 20,
-            flexWrap: "wrap",
-          }}
-        >
-
-          <div
-            style={{
-              width: 100,
-              height: 100,
-              border: "1px solid #e3e9f3",
-              borderRadius: 18,
-              background: "#ffffff",
-              display: "grid",
-              placeItems: "center",
-              overflow: "hidden",
-              padding: 8,
-            }}
+    <AdminWorkspace>
+      <PageToolbar
+        title="Profile"
+        subtitle="Administrator account details, institute identity, branding, and active preferences."
+        leading={
+          <ActionLink
+            href="/admin/system-administration"
+            variant="ghost"
+            icon={<ArrowLeft className="h-4 w-4" />}
+            className="px-2"
           >
+            System Admin
+          </ActionLink>
+        }
+        actions={
+          <>
+            <ActionButton
+              variant="secondary"
+              icon={<RefreshCw className={`h-3.5 w-3.5 ${authLoading ? "animate-spin" : ""}`} />}
+              onClick={() => {
+                loadLocalData();
+                void loadUser();
+              }}
+            >
+              Refresh
+            </ActionButton>
+            <ActionLink
+              href="/admin/system-administration/settings"
+              variant="primary"
+              icon={<Settings2 className="h-4 w-4" />}
+            >
+              Edit Details
+            </ActionLink>
+          </>
+        }
+      />
+
+      {/* Flush Institute Identity Banner */}
+      <section className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--sa-border)] bg-[var(--sa-surface)] px-4 py-4 md:px-5">
+        <div className="flex min-w-0 items-center gap-4">
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] p-1.5">
             {instituteLogo ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
               <img
                 src={instituteLogo}
-                alt="Official institute logo"
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  objectFit: "contain",
-                }}
+                alt={`${instituteName} logo`}
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-contain"
               />
             ) : (
-              <Building2
-                size={38}
-                color="#8492a8"
-              />
+              <Building2 className="h-7 w-7 text-[var(--sa-text-muted)]" />
             )}
           </div>
 
-          <div>
-            <strong
-              style={{
-                display: "block",
-                fontSize: 17,
-                marginBottom: 7,
-              }}
-            >
-              {instituteName}
-            </strong>
-
-            <span
-              style={{
-                display: "block",
-                fontSize: 13,
-                color: "#718096",
-                marginBottom: 12,
-              }}
-            >
-              {instituteLogo
-                ? "Official logo uploaded"
-                : "No institute logo uploaded yet"}
-            </span>
-
-            <Link
-              href="/admin/system-administration/settings"
-              className={styles.editButton}
-            >
-              <Settings2 size={15} />
-
-              Update Branding
-            </Link>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="truncate text-[18px] font-bold tracking-tight text-[var(--sa-text)]">
+                {instituteName}
+              </h2>
+              <StatusIndicator label={accountRole} tone="info" />
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[var(--sa-text-secondary)]">
+              <span className="inline-flex items-center gap-1.5">
+                <GraduationCap className="h-4 w-4 text-[var(--sa-text-muted)]" />
+                {principalName}
+              </span>
+              <span className="text-[var(--sa-text-muted)]">·</span>
+              <span className="sa-num inline-flex items-center gap-1.5">
+                <CalendarDays className="h-3.5 w-3.5 text-[var(--sa-text-muted)]" />
+                {activeAcademicYear}
+              </span>
+            </div>
           </div>
-
         </div>
 
-      </section>
-
-      {/* =====================================
-          SYSTEM PREFERENCES
-      ====================================== */}
-
-      <section className={styles.panel}>
-
-        <div className={styles.panelTitle}>
-
-          <Settings2 size={20} />
-
-          <div>
-            <h2>System Preferences</h2>
-
-            <p>
-              Current saved application settings
-            </p>
-          </div>
-
-        </div>
-
-        <div className={styles.preferenceGrid}>
-
-          <Value
-            label="Theme"
-            value={settings.theme || "Light"}
-          />
-
-          <Value
-            label="Timezone"
-            value={
-              settings.timezone ||
-              "Asia/Kolkata"
-            }
-          />
-
-          <Value
-            label="Currency"
-            value={
-              settings.currency ||
-              "INR"
-            }
-          />
-
-          <Value
-            label="Attendance Mode"
-            value={
-              settings.attendanceMode ||
-              "Daily"
-            }
-          />
-
-        </div>
-
-      </section>
-
-      {/* REFRESH DATA */}
-
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "flex-end",
-          marginTop: 8,
-        }}
-      >
-        <button
-          type="button"
-          className={styles.lightButton}
-          onClick={() => {
-            loadLocalData();
-            void loadUser();
-          }}
+        <ActionLink
+          href="/admin/system-administration/settings"
+          variant="secondary"
+          icon={<Settings2 className="h-3.5 w-3.5" />}
         >
-          <RefreshCw size={16} />
+          Update Branding
+        </ActionLink>
+      </section>
 
-          Refresh Profile
-        </button>
+      {/* Main Split Grid: Administrator & Institute Details */}
+      <div className="grid grid-cols-1 border-b border-[var(--sa-border)] xl:grid-cols-2">
+        {/* Administrator Details */}
+        <section className="flex flex-col border-b border-[var(--sa-border)] bg-[var(--sa-surface)] xl:border-b-0 xl:border-r">
+          <div className="flex items-center gap-2.5 border-b border-[var(--sa-border)] px-4 py-3.5 md:px-5">
+            <UserRound className="h-4 w-4 text-[var(--sa-accent)]" />
+            <div>
+              <h3 className="text-[14.5px] font-semibold text-[var(--sa-text)]">
+                Administrator Details
+              </h3>
+              <p className="text-[12px] text-[var(--sa-text-muted)]">
+                Authenticated account information
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 divide-y divide-[var(--sa-border)] sm:grid-cols-2 sm:divide-y-0">
+            <div className="divide-y divide-[var(--sa-border)] sm:border-r sm:border-[var(--sa-border)]">
+              <KeyValueCell
+                label="Full Name"
+                value={authLoading ? "Loading..." : fullName}
+                icon={<UserRound className="h-3.5 w-3.5" />}
+              />
+              <KeyValueCell
+                label="Email Address"
+                value={user?.email}
+                icon={<Mail className="h-3.5 w-3.5" />}
+              />
+              <KeyValueCell
+                label="Phone Number"
+                value={user?.phone || user?.mobile || user?.phone_number}
+                icon={<Phone className="h-3.5 w-3.5" />}
+                mono
+              />
+            </div>
+            <div className="divide-y divide-[var(--sa-border)]">
+              <KeyValueCell
+                label="User ID"
+                value={user?.id}
+                icon={<ShieldCheck className="h-3.5 w-3.5" />}
+                mono
+              />
+              <KeyValueCell label="Account Role" value={accountRole} />
+              <KeyValueCell
+                label="Account Created"
+                value={createdDate}
+                icon={<CalendarDays className="h-3.5 w-3.5" />}
+                mono
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Institute Details */}
+        <section className="flex flex-col bg-[var(--sa-surface)]">
+          <div className="flex items-center gap-2.5 border-b border-[var(--sa-border)] px-4 py-3.5 md:px-5">
+            <Building2 className="h-4 w-4 text-[var(--sa-accent)]" />
+            <div>
+              <h3 className="text-[14.5px] font-semibold text-[var(--sa-text)]">
+                Institute Details
+              </h3>
+              <p className="text-[12px] text-[var(--sa-text-muted)]">
+                Official saved institute information
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2">
+            <div className="divide-y divide-[var(--sa-border)] border-b border-[var(--sa-border)] sm:border-b-0 sm:border-r">
+              <KeyValueCell
+                label="Institute Name"
+                value={instituteName}
+                icon={<Building2 className="h-3.5 w-3.5" />}
+              />
+              <KeyValueCell
+                label="Principal Name"
+                value={principalName}
+                icon={<UserRound className="h-3.5 w-3.5" />}
+              />
+              <KeyValueCell
+                label="Registration Number"
+                value={institute.registrationNumber || institute.registrationNo}
+                mono
+              />
+              <KeyValueCell
+                label="Institute Email"
+                value={institute.email}
+                icon={<Mail className="h-3.5 w-3.5" />}
+              />
+              <KeyValueCell
+                label="Contact Number"
+                value={institute.mobile || institute.phone}
+                icon={<Phone className="h-3.5 w-3.5" />}
+                mono
+              />
+              <KeyValueCell
+                label="Website"
+                value={institute.website}
+                icon={<Globe className="h-3.5 w-3.5" />}
+              />
+            </div>
+
+            <div className="divide-y divide-[var(--sa-border)]">
+              <KeyValueCell
+                label="Full Address"
+                value={institute.address}
+                icon={<MapPin className="h-3.5 w-3.5" />}
+              />
+              <KeyValueCell
+                label="City / State"
+                value={[institute.city, institute.state]
+                  .map((p) => textOf(p))
+                  .filter(Boolean)
+                  .join(", ")}
+              />
+              <KeyValueCell
+                label="Postal Code"
+                value={institute.postalCode || institute.pincode}
+                mono
+              />
+              <KeyValueCell
+                label="Country"
+                value={institute.country || "India"}
+              />
+              <KeyValueCell
+                label="Academic Year"
+                value={institute.academicYear || settings.academicYear}
+                icon={<CalendarDays className="h-3.5 w-3.5" />}
+                mono
+              />
+            </div>
+          </div>
+        </section>
       </div>
 
-    </main>
+      {/* Bottom Split: Branding Card & System Preferences */}
+      <div className="grid flex-1 grid-cols-1 bg-[var(--sa-canvas)] xl:grid-cols-[1fr_1.4fr]">
+        <section className="flex flex-col border-b border-[var(--sa-border)] bg-[var(--sa-surface)] xl:border-b-0 xl:border-r">
+          <div className="flex items-center gap-2.5 border-b border-[var(--sa-border)] px-4 py-3.5 md:px-5">
+            <ImageIcon className="h-4 w-4 text-[var(--sa-accent)]" />
+            <div>
+              <h3 className="text-[14.5px] font-semibold text-[var(--sa-text)]">
+                Institute Branding
+              </h3>
+              <p className="text-[12px] text-[var(--sa-text-muted)]">
+                Official logo displayed across admin and printed documents
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 p-4 md:p-5">
+            <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[var(--sa-border)] bg-white p-2">
+              {instituteLogo ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={instituteLogo}
+                  alt="Official institute logo"
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-contain"
+                />
+              ) : (
+                <Building2 className="h-9 w-9 text-slate-400" />
+              )}
+            </div>
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="truncate text-[15px] font-semibold text-[var(--sa-text)]">
+                {instituteName}
+              </div>
+              <StatusIndicator
+                label={instituteLogo ? "Official logo uploaded" : "No logo uploaded yet"}
+                tone={instituteLogo ? "success" : "neutral"}
+              />
+              <div className="pt-1">
+                <ActionLink
+                  href="/admin/system-administration/settings"
+                  variant="secondary"
+                  icon={<Settings2 className="h-3.5 w-3.5" />}
+                >
+                  Change Logo
+                </ActionLink>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="flex flex-col bg-[var(--sa-surface)]">
+          <div className="flex items-center gap-2.5 border-b border-[var(--sa-border)] px-4 py-3.5 md:px-5">
+            <Settings2 className="h-4 w-4 text-[var(--sa-accent)]" />
+            <div>
+              <h3 className="text-[14.5px] font-semibold text-[var(--sa-text)]">
+                System Preferences
+              </h3>
+              <p className="text-[12px] text-[var(--sa-text-muted)]">
+                Current saved application defaults
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 divide-x divide-y divide-[var(--sa-border)]">
+            <KeyValueCell label="Theme" value={settings.theme || "Light"} />
+            <KeyValueCell
+              label="Timezone"
+              value={settings.timezone || "Asia/Kolkata"}
+              mono
+            />
+            <KeyValueCell label="Currency" value={settings.currency || "INR"} mono />
+            <KeyValueCell
+              label="Attendance Mode"
+              value={settings.attendanceMode || "Daily"}
+            />
+          </div>
+        </section>
+      </div>
+    </AdminWorkspace>
   );
 }

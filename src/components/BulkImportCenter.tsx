@@ -1,12 +1,26 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
-import type { ChangeEvent } from "react";
+import { useMemo, useRef, useState } from "react";
+import type { ChangeEvent, DragEvent } from "react";
 import * as XLSX from "xlsx";
 import { usePathname } from "next/navigation";
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Copy,
+  Download,
+  FileSpreadsheet,
+  Info,
+  RotateCcw,
+  Upload,
+  UploadCloud,
+  X,
+} from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import styles from "./BulkImportCenter.module.css";
+import { ActionButton, AdaptiveSheet } from "@/components/admin/ui/AdminPrimitives";
+import { useAdminToast } from "@/components/admin/ui/AdminFeedback";
 
 type Column = {
   key: string;
@@ -434,6 +448,8 @@ function toDate(value: unknown): string | null {
 
 export default function BulkImportCenter() {
   const pathname = usePathname();
+  const toast = useAdminToast();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -441,6 +457,8 @@ export default function BulkImportCenter() {
   const [errors, setErrors] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const config = useMemo(() => CONFIGS[pathname] || null, [pathname]);
 
@@ -453,11 +471,11 @@ export default function BulkImportCenter() {
     setErrors([]);
     setMessage("");
     setBusy(false);
+    setDragging(false);
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  const readFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const selected = event.target.files?.[0];
-
+  const parseSelectedFile = async (selected: File | undefined) => {
     setFile(null);
     setRows([]);
     setErrors([]);
@@ -509,6 +527,47 @@ export default function BulkImportCenter() {
           : "Unable to read this file.",
       ]);
     }
+  };
+
+  const readFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    await parseSelectedFile(event.target.files?.[0]);
+  };
+
+  const handleDrop = async (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setDragging(false);
+    if (busy) return;
+    const dropped = event.dataTransfer.files?.[0];
+    await parseSelectedFile(dropped);
+  };
+
+  const handleCopyHeaders = async () => {
+    if (!sampleHeaders) return;
+    try {
+      await navigator.clipboard.writeText(sampleHeaders);
+      setCopied(true);
+      toast.success("Template headers copied", "Paste into row 1 of your spreadsheet.");
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      toast.error("Copy failed", "Select and copy the headers manually.");
+    }
+  };
+
+  const handleDownloadTemplate = () => {
+    if (!config) return;
+    const blob = new Blob([sampleHeaders + "\n"], {
+      type: "text/csv;charset=utf-8",
+    });
+
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+
+    anchor.href = url;
+    anchor.download = `${config.table}-import-template.csv`;
+    anchor.click();
+
+    URL.revokeObjectURL(url);
+    toast.success("Template downloaded", `${config.table}-import-template.csv`);
   };
 
   const importRows = async () => {
@@ -1049,177 +1108,290 @@ export default function BulkImportCenter() {
 
   if (!config) return null;
 
+  const isSuccess = message.startsWith("Successfully imported");
+
   return (
     <>
       <button
         type="button"
-        className={styles.launchButton}
         onClick={() => {
           reset();
           setOpen(true);
         }}
+        aria-label={`Import ${config.label}`}
+        title={`Bulk import ${config.label}`}
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border-0 bg-transparent text-[var(--sa-text-secondary)] transition-all duration-150 hover:bg-[var(--sa-surface-hover)] hover:text-[var(--sa-text)] active:scale-95 sm:h-[34px] sm:w-auto sm:gap-1.5 sm:border sm:border-[var(--sa-border)] sm:bg-[var(--sa-surface)] sm:px-3 sm:hover:border-[var(--sa-border-strong)] sm:hover:shadow-[var(--sa-shadow-sm)]"
       >
-        ＋ Add / Import
+        <Upload className="h-[17px] w-[17px] text-[var(--sa-accent)] sm:h-3.5 sm:w-3.5" />
+        <span className="hidden text-[12.5px] font-medium text-[var(--sa-text)] sm:inline">
+          Import
+        </span>
       </button>
 
-      {open && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${config.label} import`}
-          className={styles.overlay}
-          onClick={(event) => {
-            if (event.target === event.currentTarget && !busy) {
-              setOpen(false);
-            }
-          }}
-        >
-          <section className={styles.dialog}>
-            <header className={styles.dialogHeader}>
-              <div className={styles.headerCopy}>
-                <h2 className={styles.title}>Import {config.label}</h2>
-                <p className={styles.subtitle}>
-                  Upload CSV or Excel. Data will be saved to the signed-in
-                  institute only.
+      <AdaptiveSheet
+        open={open}
+        onClose={() => {
+          if (!busy) setOpen(false);
+        }}
+        title={`Import ${config.label}`}
+        subtitle="Upload CSV or Excel. Data is saved exclusively to your signed-in institute."
+        width="lg"
+        footer={
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <ActionButton
+              type="button"
+              variant="secondary"
+              disabled={busy}
+              icon={<RotateCcw className="h-3.5 w-3.5" />}
+              onClick={() => {
+                if (isSuccess) {
+                  window.location.reload();
+                } else {
+                  reset();
+                }
+              }}
+            >
+              {isSuccess ? "Close & refresh section" : "Reset"}
+            </ActionButton>
+
+            <ActionButton
+              type="button"
+              variant="primary"
+              loading={busy}
+              disabled={busy || rows.length === 0}
+              icon={<Upload className="h-3.5 w-3.5" />}
+              onClick={importRows}
+            >
+              {busy ? "Importing..." : `Import ${rows.length} row(s)`}
+            </ActionButton>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          {/* Step 1: Template Headers */}
+          <section className="rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-[13px] font-semibold text-[var(--sa-text)]">
+                  1. Template columns
+                </h3>
+                <p className="mt-0.5 text-[12px] text-[var(--sa-text-muted)]">
+                  Required columns:{" "}
+                  <span className="font-medium text-[var(--sa-text-secondary)]">
+                    {config.columns
+                      .filter((c) => c.required)
+                      .map((c) => c.key)
+                      .join(", ") || "None"}
+                  </span>
                 </p>
               </div>
-
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setOpen(false)}
-                aria-label="Close import"
-                className={styles.closeButton}
-              >
-                ✕
-              </button>
-            </header>
-
-            <div className={styles.template}>
-              <strong>Template headers</strong>
-              <p className={styles.templateHeaders}>{sampleHeaders}</p>
-
-              <button
-                type="button"
-                className={styles.secondaryButton}
-                onClick={() => {
-                  const blob = new Blob([sampleHeaders + "\n"], {
-                    type: "text/csv;charset=utf-8",
-                  });
-
-                  const url = URL.createObjectURL(blob);
-                  const anchor = document.createElement("a");
-
-                  anchor.href = url;
-                  anchor.download = `${config.table}-import-template.csv`;
-                  anchor.click();
-
-                  URL.revokeObjectURL(url);
-                }}
-              >
-                Download CSV template
-              </button>
+              <div className="flex items-center gap-2">
+                <ActionButton
+                  type="button"
+                  variant="ghost"
+                  icon={
+                    copied ? (
+                      <Check className="h-3.5 w-3.5 text-[var(--sa-success)]" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )
+                  }
+                  onClick={() => void handleCopyHeaders()}
+                >
+                  {copied ? "Copied" : "Copy headers"}
+                </ActionButton>
+                <ActionButton
+                  type="button"
+                  variant="secondary"
+                  icon={<Download className="h-3.5 w-3.5" />}
+                  onClick={handleDownloadTemplate}
+                >
+                  CSV template
+                </ActionButton>
+              </div>
             </div>
 
-            <div className={styles.fileSection}>
-              <label
-                className={styles.fileLabel}
-                htmlFor="studentflow-import-file"
-              >
-                Choose file (.csv, .xlsx, .xls)
-              </label>
+            <div className="sa-num mt-3 overflow-x-auto rounded-lg border border-[var(--sa-border-subtle)] bg-[var(--sa-surface-subtle)] px-3 py-2.5 text-[11.5px] leading-relaxed text-[var(--sa-text-secondary)]">
+              {sampleHeaders}
+            </div>
+          </section>
+
+          {/* Step 2: Interactive Dropzone */}
+          <section className="space-y-2.5">
+            <h3 className="text-[13px] font-semibold text-[var(--sa-text)]">
+              2. Upload spreadsheet
+            </h3>
+
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (!busy) setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => void handleDrop(e)}
+              onClick={() => {
+                if (!busy) fileInputRef.current?.click();
+              }}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if ((e.key === "Enter" || e.key === " ") && !busy) {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
+              className={`group flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-5 py-7 text-center transition-all duration-150 ${
+                dragging
+                  ? "border-[var(--sa-accent)] bg-[var(--sa-accent-soft)]"
+                  : "border-[var(--sa-border-strong)] bg-[var(--sa-surface)] hover:border-[var(--sa-accent)] hover:bg-[var(--sa-surface-hover)]"
+              } ${busy ? "pointer-events-none opacity-60" : ""}`}
+            >
+              <div className="mb-2.5 flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] text-[var(--sa-accent)] transition-transform duration-150 group-hover:scale-105">
+                <UploadCloud className="h-5 w-5" />
+              </div>
+              <p className="text-[13.5px] font-semibold text-[var(--sa-text)]">
+                Drop your file here, or click to browse
+              </p>
+              <p className="mt-1 text-[12px] text-[var(--sa-text-muted)]">
+                Supports .csv, .xlsx, and .xls files up to 5,000 rows
+              </p>
 
               <input
+                ref={fileInputRef}
                 id="studentflow-import-file"
-                className={styles.fileInput}
                 type="file"
                 accept=".csv,.xlsx,.xls"
                 onChange={readFile}
                 disabled={busy}
+                className="sr-only"
               />
             </div>
 
             {file && (
-              <p className={styles.selectedFile}>Selected: {file.name}</p>
-            )}
-
-            {rows.length > 0 && (
-              <div className={styles.previewSection}>
-                <strong>Preview (first 5 rows of {rows.length})</strong>
-
-                <div className={styles.previewScroller}>
-                  <table className={styles.previewTable}>
-                    <thead>
-                      <tr>
-                        {Object.keys(rows[0]).map((key) => (
-                          <th key={key}>{key}</th>
-                        ))}
-                      </tr>
-                    </thead>
-
-                    <tbody>
-                      {rows.slice(0, 5).map((row, index) => (
-                        <tr key={index}>
-                          {Object.keys(rows[0]).map((key) => (
-                            <td key={key}>{String(row[key] ?? "")}</td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] px-3.5 py-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--sa-accent-soft)] text-[var(--sa-accent)]">
+                    <FileSpreadsheet className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="truncate text-[13px] font-medium text-[var(--sa-text)]">
+                      {file.name}
+                    </div>
+                    <div className="sa-num text-[11.5px] text-[var(--sa-text-muted)]">
+                      {(file.size / 1024).toFixed(1)} KB
+                      {rows.length > 0 ? ` · ${rows.length} rows detected` : ""}
+                    </div>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={reset}
+                  aria-label="Clear selected file"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border-0 bg-transparent text-[var(--sa-text-muted)] transition-colors hover:bg-[var(--sa-surface-hover)] hover:text-[var(--sa-text)]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
             )}
+          </section>
 
-            {message && (
-              <p role="status" className={styles.successMessage}>
-                {message}
-              </p>
-            )}
+          {/* Status & Validation Messages */}
+          {message && (
+            <div
+              role="status"
+              className="flex items-start gap-2.5 rounded-xl border border-[var(--sa-success)]/30 bg-[var(--sa-success-soft)] px-3.5 py-3 text-[13px] font-medium text-[var(--sa-success)]"
+            >
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{message}</span>
+            </div>
+          )}
 
-            {errors.length > 0 && (
-              <div role="alert" className={styles.errorMessage}>
+          {errors.length > 0 && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xl border border-[var(--sa-danger)]/30 bg-[var(--sa-danger-soft)] px-3.5 py-3 text-[12.5px] text-[var(--sa-danger)]"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <div className="whitespace-pre-wrap leading-relaxed">
                 {errors.join("\n")}
               </div>
-            )}
-
-            <div className={styles.actions}>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  if (message.startsWith("Successfully imported")) {
-                    window.location.reload();
-                  } else {
-                    reset();
-                  }
-                }}
-                className={styles.secondaryButton}
-              >
-                {message.startsWith("Successfully imported")
-                  ? "Close & refresh section"
-                  : "Reset"}
-              </button>
-
-              <button
-                type="button"
-                disabled={busy || rows.length === 0}
-                onClick={importRows}
-                className={styles.primaryButton}
-              >
-                {busy ? "Importing…" : `Import ${rows.length} row(s)`}
-              </button>
             </div>
+          )}
 
-            <p className={styles.helpText}>
-              Imports never intentionally overwrite records. Use IDs (for
-              example student_id and batch_id) where the template requires
-              linked records. Database constraints and Row Level Security
-              remain in effect.
+          {/* Step 3: 5-Row Tabular Preview */}
+          {rows.length > 0 && (
+            <section className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[13px] font-semibold text-[var(--sa-text)]">
+                  3. Data preview
+                </h3>
+                <span className="sa-num text-[12px] text-[var(--sa-text-muted)]">
+                  Showing first {Math.min(5, rows.length)} of {rows.length} rows
+                </span>
+              </div>
+
+              <div className="sa-scroll overflow-x-auto rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)]">
+                <table className="w-full border-collapse text-left text-[12px]">
+                  <thead>
+                    <tr className="border-b border-[var(--sa-border)] bg-[var(--sa-surface-subtle)]">
+                      <th className="sa-num w-10 px-3 py-2 font-semibold text-[var(--sa-text-muted)]">
+                        #
+                      </th>
+                      {Object.keys(rows[0]).map((key) => (
+                        <th
+                          key={key}
+                          className="whitespace-nowrap px-3 py-2 font-semibold text-[var(--sa-text-secondary)]"
+                        >
+                          {key}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--sa-border-subtle)]">
+                    {rows.slice(0, 5).map((row, index) => (
+                      <tr
+                        key={index}
+                        className="hover:bg-[var(--sa-surface-hover)]"
+                      >
+                        <td className="sa-num px-3 py-2 text-[var(--sa-text-muted)]">
+                          {index + 1}
+                        </td>
+                        {Object.keys(rows[0]).map((key) => (
+                          <td
+                            key={key}
+                            className="max-w-[200px] truncate whitespace-nowrap px-3 py-2 text-[var(--sa-text)]"
+                          >
+                            {String(row[key] ?? "") || "—"}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          {/* Safety Guidance */}
+          <div className="flex items-start gap-2.5 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)]/70 px-3.5 py-3 text-[12px] leading-relaxed text-[var(--sa-text-secondary)]">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--sa-text-muted)]" />
+            <p>
+              Imports never intentionally overwrite existing records. Use matching
+              IDs or names (such as{" "}
+              <span className="sa-num font-medium text-[var(--sa-text)]">
+                student_id
+              </span>{" "}
+              or{" "}
+              <span className="sa-num font-medium text-[var(--sa-text)]">
+                batch_id
+              </span>
+              ) where linked records are required. Database constraints and Row
+              Level Security remain enforced.
             </p>
-          </section>
+          </div>
         </div>
-      )}
+      </AdaptiveSheet>
     </>
   );
 }

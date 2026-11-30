@@ -42,21 +42,21 @@ body {
 
 }
 
-button,
+button:not([data-sa-ui="v2"] *),
 
-a {
+a:not([data-sa-ui="v2"] *) {
 
   font: inherit;
 
 }
 
-button {
+button:not([data-sa-ui="v2"] *) {
 
   cursor: pointer;
 
 }
 
-a {
+a:not([data-sa-ui="v2"] *) {
 
   color: inherit;
 
@@ -2738,9 +2738,9 @@ html.dark-more .admin-content [class*="Cancel"] {
 }
 
 /* Menus, notification popovers and dialogs */
-html.dark-more [role="menu"],
-html.dark-more [role="listbox"],
-html.dark-more [role="dialog"],
+html.dark-more [role="menu"]:not([data-sa-ui="v2"]):not([data-sa-ui="v2"] *),
+html.dark-more [role="listbox"]:not([data-sa-ui="v2"]):not([data-sa-ui="v2"] *),
+html.dark-more [role="dialog"]:not([data-sa-ui="v2"]):not([data-sa-ui="v2"] *),
 html.dark-more .dropdown,
 html.dark-more .notification-box,
 html.dark-more .profile-box,
@@ -2841,7 +2841,7 @@ html.dark-more body,
 html.dark-more .admin-shell,
 html.dark-more .admin-main,
 html.dark-more .admin-content,
-html.dark-more main,
+html.dark-more main:not(.sa-shell-main),
 html.dark-more .module-page {
   background-color: var(--sa-bg) !important;
   color: var(--sa-text) !important;
@@ -2961,8 +2961,8 @@ html.dark-more .admin-sidebar {
 html.dark-more .dropdown,
 html.dark-more .notification-box,
 html.dark-more .profile-box,
-html.dark-more [role="dialog"],
-html.dark-more [role="menu"],
+html.dark-more [role="dialog"]:not([data-sa-ui="v2"]):not([data-sa-ui="v2"] *),
+html.dark-more [role="menu"]:not([data-sa-ui="v2"]):not([data-sa-ui="v2"] *),
 html.dark-more .modal,
 html.dark-more .modal-content {
   background: var(--sa-surface) !important;
@@ -3027,50 +3027,50 @@ html:not(.dark-more) body {
   text-rendering: optimizeLegibility;
 }
 
-html:not(.dark-more) button,
-html:not(.dark-more) input,
-html:not(.dark-more) select,
-html:not(.dark-more) textarea {
+html:not(.dark-more) button:not([data-sa-ui="v2"] *),
+html:not(.dark-more) input:not([data-sa-ui="v2"] *),
+html:not(.dark-more) select:not([data-sa-ui="v2"] *),
+html:not(.dark-more) textarea:not([data-sa-ui="v2"] *) {
   font: inherit;
 }
 
-html:not(.dark-more) button {
+html:not(.dark-more) button:not([data-sa-ui="v2"] *) {
   cursor: pointer;
 }
 
-html:not(.dark-more) button:disabled {
+html:not(.dark-more) button:not([data-sa-ui="v2"] *):disabled {
   cursor: not-allowed;
   opacity: 0.58;
 }
 
-html:not(.dark-more) a {
+html:not(.dark-more) a:not([data-sa-ui="v2"] *) {
   color: var(--sa-primary);
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
 
 html:not(.dark-more) :focus-visible {
-  outline: 3px solid rgba(50, 105, 233, 0.32);
+  outline: 2px solid rgba(37, 99, 235, 0.35);
   outline-offset: 2px;
 }
 
-html:not(.dark-more) input,
-html:not(.dark-more) select,
-html:not(.dark-more) textarea {
+html:not(.dark-more) input:not([data-sa-ui="v2"] *),
+html:not(.dark-more) select:not([data-sa-ui="v2"] *),
+html:not(.dark-more) textarea:not([data-sa-ui="v2"] *) {
   color: var(--sa-text);
   background: #ffffff;
   border: 1px solid var(--sa-border);
   border-radius: 6px;
 }
 
-html:not(.dark-more) input::placeholder,
-html:not(.dark-more) textarea::placeholder {
+html:not(.dark-more) input:not([data-sa-ui="v2"] *)::placeholder,
+html:not(.dark-more) textarea:not([data-sa-ui="v2"] *)::placeholder {
   color: #8a97ac;
 }
 
-html:not(.dark-more) input:focus,
-html:not(.dark-more) select:focus,
-html:not(.dark-more) textarea:focus {
+html:not(.dark-more) input:not([data-sa-ui="v2"] *):focus,
+html:not(.dark-more) select:not([data-sa-ui="v2"] *):focus,
+html:not(.dark-more) textarea:not([data-sa-ui="v2"] *):focus {
   border-color: #7197ef;
   outline: 2px solid rgba(50, 105, 233, 0.12);
 }

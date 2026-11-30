@@ -44,8 +44,37 @@ export async function getAdmissionContext() {
   };
 }
 
+async function tryGetAdmissionContext() {
+  try {
+    return await getAdmissionContext();
+  } catch {
+    return null;
+  }
+}
+
+function mapEnquiryRow(row: Record<string, unknown>) {
+  return {
+    ...row,
+    id: String(row.id ?? ""),
+    name: String(row.student_name || row.name || row.studentName || ""),
+    studentName: String(row.student_name || row.name || row.studentName || ""),
+    course: String(row.interested_course || row.course || ""),
+    phone: String(row.phone || ""),
+    email: String(row.email || ""),
+    message: String(row.message || row.notes || ""),
+    source: String(row.source || "Website"),
+    status: String(row.status || "New"),
+    createdAt: String(row.created_at || row.createdAt || ""),
+  };
+}
+
 export async function loadAdmissionEnquiries() {
-  const { supabase, instituteId } = await getAdmissionContext();
+  const ctx = await tryGetAdmissionContext();
+  if (!ctx) {
+    return readRecords("enquiries").map((row) => mapEnquiryRow(row));
+  }
+
+  const { supabase, instituteId } = ctx;
 
   const { data, error } = await supabase
     .from("enquiries")
@@ -53,25 +82,23 @@ export async function loadAdmissionEnquiries() {
     .eq("institute_id", instituteId)
     .order("created_at", { ascending: false });
 
-  if (error) throw new Error(error.message);
+  if (error) {
+    return readRecords("enquiries").map((row) => mapEnquiryRow(row));
+  }
 
-  return (data || []).map((row: any) => ({
-    ...row,
-    id: String(row.id),
-    name: row.student_name || row.name || "",
-    studentName: row.student_name || row.name || "",
-    course: row.interested_course || row.course || "",
-    phone: row.phone || "",
-    email: row.email || "",
-    message: row.message || "",
-    source: row.source || "Website",
-    status: row.status || "New",
-    createdAt: row.created_at || "",
-  }));
+  return (data || []).map((row: Record<string, unknown>) => mapEnquiryRow(row));
 }
 
 export async function loadAdmissionBatches() {
-  const { supabase, instituteId } = await getAdmissionContext();
+  const ctx = await tryGetAdmissionContext();
+  if (!ctx) {
+    return readRecords("batches").map((row) => ({
+      id: String(row.id || ""),
+      name: String(row.name || ""),
+    }));
+  }
+
+  const { supabase, instituteId } = ctx;
 
   const { data, error } = await supabase
     .from("batches")
@@ -79,10 +106,15 @@ export async function loadAdmissionBatches() {
     .eq("institute_id", instituteId)
     .order("name");
 
-  if (error) throw new Error(error.message);
+  if (error) {
+    return readRecords("batches").map((row) => ({
+      id: String(row.id || ""),
+      name: String(row.name || ""),
+    }));
+  }
 
-  return (data || []).map((row: any) => ({
-    id: String(row.id),
+  return (data || []).map((row: Record<string, unknown>) => ({
+    id: String(row.id || ""),
     name: String(row.name || ""),
   }));
 }
@@ -91,26 +123,37 @@ export async function updateEnquiryStatus(
   enquiryId: string,
   status: string
 ) {
-  const { supabase, instituteId } = await getAdmissionContext();
+  const ctx = await tryGetAdmissionContext();
 
-  const { error } = await supabase
-    .from("enquiries")
-    .update({ status })
-    .eq("id", enquiryId)
-    .eq("institute_id", instituteId);
+  if (ctx) {
+    const { supabase, instituteId } = ctx;
 
-  if (error) throw new Error(error.message);
+    const { error } = await supabase
+      .from("enquiries")
+      .update({ status })
+      .eq("id", enquiryId)
+      .eq("institute_id", instituteId);
+
+    if (error) throw new Error(error.message);
+  }
+
+  const localEnquiries = readRecords("enquiries");
+  if (localEnquiries.some((item) => item.id === enquiryId)) {
+    const now = new Date().toISOString();
+    writeRecords(
+      "enquiries",
+      localEnquiries.map((item) =>
+        item.id === enquiryId ? { ...item, status, updatedAt: now } : item
+      )
+    );
+    window.dispatchEvent(new Event("studentflow-data"));
+  }
 }
 
 export async function convertEnquiryToStudent(
   enquiryId: string,
   details: ConversionInput
 ) {
-  const {
-    supabase,
-    instituteId,
-  } = await getAdmissionContext();
-
   const admissionNumber = details.admissionNumber.trim();
 
   if (!admissionNumber) {
@@ -120,6 +163,124 @@ export async function convertEnquiryToStudent(
   if (!details.batchId) {
     throw new Error("Please select a batch.");
   }
+
+  const ctx = await tryGetAdmissionContext();
+
+  if (!ctx) {
+    const localEnquiries = readRecords("enquiries");
+    const enquiry = localEnquiries.find((item) => item.id === enquiryId);
+    if (!enquiry) throw new Error("Enquiry not found.");
+    if (enquiry.status === "Converted") {
+      throw new Error("This enquiry has already been converted.");
+    }
+
+    const studentName = String(
+      enquiry.student_name || enquiry.name || enquiry.studentName || ""
+    ).trim();
+    if (!studentName) {
+      throw new Error("Student name is missing.");
+    }
+
+    const students = readRecords("students");
+    if (
+      students.some(
+        (s) =>
+          String(s.admissionNo || s.admission_number || "").trim().toLowerCase() ===
+          admissionNumber.toLowerCase()
+      )
+    ) {
+      throw new Error("This admission number is already in use.");
+    }
+
+    const batches = readRecords("batches");
+    const batch = batches.find((b) => String(b.id) === String(details.batchId));
+    if (!batch) throw new Error("Selected batch was not found.");
+
+    const parts = studentName.split(/\s+/).filter(Boolean);
+    const firstName = parts[0] || "";
+    const lastName = parts.length > 1 ? parts[parts.length - 1] : "";
+    const middleName = parts.length > 2 ? parts.slice(1, -1).join(" ") : "";
+
+    const now = new Date().toISOString();
+    const familyId = `fam_${Date.now()}`;
+    const studentId = `stu_${Date.now()}`;
+    const familyName =
+      details.familyName.trim() ||
+      details.guardianName.trim() ||
+      `${studentName} Family`;
+
+    const familyRecord: DataRecord = {
+      id: familyId,
+      createdAt: now,
+      updatedAt: now,
+      familyName,
+      family_name: familyName,
+      fatherName: details.fatherName.trim(),
+      father_name: details.fatherName.trim(),
+      motherName: details.motherName.trim(),
+      mother_name: details.motherName.trim(),
+      guardianName: details.guardianName.trim(),
+      guardian_name: details.guardianName.trim(),
+      phone: details.parentPhone.trim() || String(enquiry.phone || ""),
+      email: details.parentEmail.trim() || String(enquiry.email || ""),
+      address: details.address.trim(),
+    };
+
+    const studentRecord: DataRecord = {
+      id: studentId,
+      createdAt: now,
+      updatedAt: now,
+      name: studentName,
+      firstName,
+      first_name: firstName,
+      middleName,
+      middle_name: middleName,
+      lastName,
+      last_name: lastName,
+      admissionNo: admissionNumber,
+      admission_number: admissionNumber,
+      phone: String(enquiry.phone || ""),
+      studentPhone: String(enquiry.phone || ""),
+      status: "active",
+      batchId: String(batch.id),
+      batch_id: String(batch.id),
+      classBatch: String(batch.name || ""),
+      course: String(enquiry.interested_course || enquiry.course || ""),
+      familyId,
+      family_id: familyId,
+      familyName,
+      fatherName: details.fatherName.trim(),
+      motherName: details.motherName.trim(),
+      guardianName: details.guardianName.trim(),
+      parentPhone: String(familyRecord.phone || ""),
+      parentEmail: String(familyRecord.email || ""),
+      admissionDate: details.admissionDate || now.slice(0, 10),
+      sourceEnquiryId: enquiryId,
+    };
+
+    const families = readRecords("families");
+    writeRecords("families", [familyRecord, ...families]);
+    writeRecords("students", [studentRecord, ...students]);
+    writeRecords(
+      "enquiries",
+      localEnquiries.map((item) =>
+        item.id === enquiryId
+          ? {
+              ...item,
+              status: "Converted",
+              convertedStudentId: studentId,
+              admissionNo: admissionNumber,
+              updatedAt: now,
+            }
+          : item
+      )
+    );
+
+    window.dispatchEvent(new Event("studentflow-data"));
+    return { id: studentId };
+  }
+
+  const { supabase, instituteId } = ctx;
 
   const {
     data: enquiry,

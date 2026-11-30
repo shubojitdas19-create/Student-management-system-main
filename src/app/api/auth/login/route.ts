@@ -76,14 +76,17 @@ export async function POST(request: Request) {
       }
     }
 
-    // Set session cookie
+    // Set session cookie (supports HTTPS iframe preview + standard localhost)
+    const isHttps =
+      request.url.startsWith("https://") ||
+      request.headers.get("x-forwarded-proto") === "https";
     const cookieStore = await cookies();
     cookieStore.set("auth_session", JSON.stringify(authenticatedUser), {
       httpOnly: false,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+      secure: isHttps || process.env.NODE_ENV === "production",
+      sameSite: isHttps ? "none" : "lax",
       path: "/",
-      maxAge: 60 * 60 * 24 * 7, // 7 days
+      maxAge: 60 * 60 * 24 * 30, // 30 days until sign out
     });
 
     return NextResponse.json({

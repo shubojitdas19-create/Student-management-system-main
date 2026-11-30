@@ -1,37 +1,162 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { UserRound, SlidersHorizontal, ShieldCheck, ArrowUpRight } from "lucide-react";
-import styles from "./system-administration.module.css";
+import {
+  ArrowUpRight,
+  Building2,
+  ShieldCheck,
+  SlidersHorizontal,
+  UserRound,
+} from "lucide-react";
+import { readRecords } from "@/lib/store";
+import { readBrandSettings, BRAND_UPDATED_EVENT } from "@/lib/brand-settings";
+import {
+  AdminWorkspace,
+  KpiStrip,
+  PageToolbar,
+} from "@/components/admin/ui";
 
-export default function Page() {
+export default function SystemAdministrationHubPage() {
+  const [instituteName, setInstituteName] = useState("Your Institution");
+  const [academicYear, setAcademicYear] = useState("2026-27");
+  const [currency, setCurrency] = useState("INR");
+  const [themeLabel, setThemeLabel] = useState("Light");
+
+  useEffect(() => {
+    const sync = () => {
+      try {
+        const academy = readRecords("academy-profile")[0] || {};
+        const prefs = readRecords("settings")[0] || {};
+        const brand = readBrandSettings();
+        setInstituteName(
+          String(academy.name || brand.instituteName || "Your Institution")
+        );
+        setAcademicYear(
+          String(prefs.academicYear || academy.academicYear || "2026-27")
+        );
+        setCurrency(String(prefs.currency || "INR"));
+        setThemeLabel(String(prefs.theme || "Light"));
+      } catch {
+        // Keep safe defaults
+      }
+    };
+    sync();
+    window.addEventListener(BRAND_UPDATED_EVENT, sync);
+    window.addEventListener("studentflow-data", sync);
+    return () => {
+      window.removeEventListener(BRAND_UPDATED_EVENT, sync);
+      window.removeEventListener("studentflow-data", sync);
+    };
+  }, []);
+
   return (
-    <main className={styles.page}>
-      <header className={styles.hero}>
-        <span className={styles.eyebrow}>STUDY ARENA / CONTROL CENTER</span>
-        <h1>System <em>Administration</em></h1>
-        <p>Manage your institute identity, administrator profile and application preferences.</p>
-      </header>
+    <AdminWorkspace>
+      <PageToolbar
+        title="System Administration"
+        subtitle="Manage your institute identity, administrator profile, and core workspace preferences."
+      />
 
-      <section className={styles.cards}>
-        <Link href="/admin/system-administration/profile" className={styles.card}>
-          <span className={styles.icon}><UserRound size={26}/></span>
-          <span className={styles.cardLabel}>ACCOUNT & INSTITUTE</span>
-          <h2>Profile</h2>
-          <p>View your administrator account details and complete institute information.</p>
-          <span className={styles.action}>View Profile <ArrowUpRight size={17}/></span>
-        </Link>
+      <KpiStrip
+        columns={4}
+        items={[
+          {
+            id: "institute",
+            label: "Active Institute",
+            value: instituteName,
+            hint: "Displayed across admin & portals",
+            icon: <Building2 className="h-4 w-4" />,
+            tone: "accent",
+          },
+          {
+            id: "year",
+            label: "Academic Year",
+            value: academicYear,
+            hint: "Default session period",
+          },
+          {
+            id: "currency",
+            label: "Currency",
+            value: currency,
+            hint: "Billing & report format",
+          },
+          {
+            id: "theme",
+            label: "Default Theme",
+            value: themeLabel,
+            hint: "Workspace appearance",
+          },
+        ]}
+      />
 
-        <Link href="/admin/system-administration/settings" className={styles.card}>
-          <span className={`${styles.icon} ${styles.purple}`}><SlidersHorizontal size={26}/></span>
-          <span className={styles.cardLabel}>CONFIGURATION</span>
-          <h2>Settings</h2>
-          <p>Update institute details, logo, contact information and system preferences.</p>
-          <span className={styles.action}>Manage Settings <ArrowUpRight size={17}/></span>
-        </Link>
-      </section>
+      <div className="flex flex-1 flex-col justify-between bg-[var(--sa-canvas)]">
+        <section className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2 md:p-5">
+          <Link
+            href="/admin/system-administration/profile"
+            className="group flex flex-col justify-between gap-5 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] p-5 no-underline transition-colors hover:border-[var(--sa-accent)]/40 hover:bg-[var(--sa-surface-hover)]"
+          >
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] text-[var(--sa-accent)]">
+                  <UserRound className="h-5 w-5" />
+                </div>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--sa-text-muted)]">
+                  Account &amp; Institute
+                </span>
+              </div>
+              <div>
+                <h2 className="text-[17px] font-semibold tracking-tight text-[var(--sa-text)]">
+                  Profile
+                </h2>
+                <p className="mt-1 text-[13.5px] leading-relaxed text-[var(--sa-text-muted)]">
+                  View your authenticated administrator details, official institute record, logo branding, and active preferences.
+                </p>
+              </div>
+            </div>
 
-      <div className={styles.note}><ShieldCheck size={19}/><span>System Administration contains only Profile and Settings. User management, roles and audit tools are not included here.</span></div>
-    </main>
+            <div className="flex items-center justify-between border-t border-[var(--sa-border)] pt-3.5 text-[13px] font-semibold text-[var(--sa-accent)]">
+              <span>View Profile</span>
+              <ArrowUpRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+            </div>
+          </Link>
+
+          <Link
+            href="/admin/system-administration/settings"
+            className="group flex flex-col justify-between gap-5 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] p-5 no-underline transition-colors hover:border-[var(--sa-accent)]/40 hover:bg-[var(--sa-surface-hover)]"
+          >
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] text-[var(--sa-accent)]">
+                  <SlidersHorizontal className="h-5 w-5" />
+                </div>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--sa-text-muted)]">
+                  Configuration
+                </span>
+              </div>
+              <div>
+                <h2 className="text-[17px] font-semibold tracking-tight text-[var(--sa-text)]">
+                  Settings
+                </h2>
+                <p className="mt-1 text-[13.5px] leading-relaxed text-[var(--sa-text-muted)]">
+                  Update institute details, upload the official brand logo, manage contact details, and configure application defaults.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between border-t border-[var(--sa-border)] pt-3.5 text-[13px] font-semibold text-[var(--sa-accent)]">
+              <span>Manage Settings</span>
+              <ArrowUpRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+            </div>
+          </Link>
+        </section>
+
+        <footer className="flex items-center gap-2.5 border-t border-[var(--sa-border)] bg-[var(--sa-surface)] px-4 py-3 text-[12.5px] text-[var(--sa-text-muted)] md:px-5">
+          <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--sa-text-muted)]" />
+          <span>
+            System Administration contains Profile and Settings. User management, roles, and audit tools are not included here.
+          </span>
+        </footer>
+      </div>
+    </AdminWorkspace>
   );
 }

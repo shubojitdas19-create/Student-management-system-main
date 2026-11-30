@@ -1,38 +1,26 @@
-
 "use client";
 
+import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import {
-  ChangeEvent,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-
-import Link from "next/link";
-
-import {
+  AlertCircle,
   ArrowLeft,
   Building2,
-  ImagePlus,
-  Save,
-  RotateCcw,
   CheckCircle2,
-  Settings2,
   Globe,
-  AlertCircle,
+  ImagePlus,
+  RotateCcw,
+  Save,
+  Settings2,
 } from "lucide-react";
-
+import { readRecords, upsertRecord } from "@/lib/store";
+import { readBrandSettings, saveBrandSettings } from "@/lib/brand-settings";
 import {
-  readRecords,
-  upsertRecord,
-} from "@/lib/store";
-
-import {
-  readBrandSettings,
-  saveBrandSettings,
-} from "@/lib/brand-settings";
-
-import styles from "./system-administration-pages.module.css";
+  ActionButton,
+  ActionLink,
+  AdminWorkspace,
+  PageToolbar,
+  useAdminToast,
+} from "@/components/admin/ui";
 
 type FormState = {
   name: string;
@@ -81,188 +69,102 @@ async function optimizeLogo(file: File): Promise<string> {
     throw new Error("Logo file must be smaller than 8 MB.");
   }
 
-  const source = await new Promise<HTMLImageElement>(
-    (resolve, reject) => {
-      const url = URL.createObjectURL(file);
-      const img = new Image();
+  const source = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
 
-      img.onload = () => {
-        URL.revokeObjectURL(url);
-        resolve(img);
-      };
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
 
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-        reject(new Error("Unable to read this image."));
-      };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Unable to read this image."));
+    };
 
-      img.src = url;
-    }
-  );
+    img.src = url;
+  });
 
-  const scale = Math.min(
-    1,
-    640 / Math.max(source.width, source.height)
-  );
-
+  const scale = Math.min(1, 640 / Math.max(source.width, source.height));
   const canvas = document.createElement("canvas");
-
-  canvas.width = Math.max(
-    1,
-    Math.round(source.width * scale)
-  );
-
-  canvas.height = Math.max(
-    1,
-    Math.round(source.height * scale)
-  );
+  canvas.width = Math.max(1, Math.round(source.width * scale));
+  canvas.height = Math.max(1, Math.round(source.height * scale));
 
   const ctx = canvas.getContext("2d");
-
   if (!ctx) {
     throw new Error("Image processing is not available.");
   }
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-  ctx.drawImage(
-    source,
-    0,
-    0,
-    canvas.width,
-    canvas.height
-  );
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
 
   return canvas.toDataURL("image/webp", 0.75);
 }
 
+const inputClass =
+  "h-[44px] w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-3 text-[13.5px] text-[var(--sa-text)] placeholder:text-[var(--sa-text-muted)] outline-none transition-all focus:border-[var(--sa-accent)] focus:bg-[var(--sa-surface)] focus:ring-2 focus:ring-[var(--sa-accent-ring)] md:h-[38px]";
+
+const textareaClass =
+  "w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-3 py-2.5 text-[13.5px] leading-relaxed text-[var(--sa-text)] placeholder:text-[var(--sa-text-muted)] outline-none transition-all focus:border-[var(--sa-accent)] focus:bg-[var(--sa-surface)] focus:ring-2 focus:ring-[var(--sa-accent-ring)]";
+
+const labelClass =
+  "block text-[12px] font-semibold text-[var(--sa-text-secondary)] mb-1.5";
+
 export default function SystemSettingsPage() {
+  const toast = useAdminToast();
+
   const [form, setForm] = useState<FormState>(defaults);
-
   const [logo, setLogo] = useState("");
-
   const [saved, setSaved] = useState(false);
-
   const [error, setError] = useState("");
-
   const [saving, setSaving] = useState(false);
 
   const fileRef = useRef<HTMLInputElement>(null);
-
-  // ==========================================
-  // LOAD EXISTING SETTINGS
-  // ==========================================
 
   useEffect(() => {
     try {
       const academy = readRecords("academy-profile")[0] || {};
       const settings = readRecords("settings")[0] || {};
-
       const brand = readBrandSettings();
 
       setForm({
-        name: String(
-          academy.name ||
-          brand.instituteName ||
-          ""
-        ),
-
-        director: String(
-          academy.director ||
-          brand.principalName ||
-          ""
-        ),
-
+        name: String(academy.name || brand.instituteName || ""),
+        director: String(academy.director || brand.principalName || ""),
         registrationNumber: String(
-          academy.registrationNumber ||
-          academy.registrationNo ||
-          ""
+          academy.registrationNumber || academy.registrationNo || ""
         ),
-
         email: String(academy.email || ""),
-
-        mobile: String(
-          academy.mobile ||
-          academy.phone ||
-          ""
-        ),
-
+        mobile: String(academy.mobile || academy.phone || ""),
         website: String(academy.website || ""),
-
         address: String(academy.address || ""),
-
         city: String(academy.city || ""),
-
         state: String(academy.state || ""),
-
-        postalCode: String(
-          academy.postalCode ||
-          academy.pincode ||
-          ""
-        ),
-
+        postalCode: String(academy.postalCode || academy.pincode || ""),
         country: String(academy.country || "India"),
-
         academicYear: String(
-          settings.academicYear ||
-          academy.academicYear ||
-          "2026-27"
+          settings.academicYear || academy.academicYear || "2026-27"
         ),
-
-        timezone: String(
-          settings.timezone || "Asia/Kolkata"
-        ),
-
-        currency: String(
-          settings.currency || "INR"
-        ),
-
-        attendanceMode: String(
-          settings.attendanceMode || "Daily"
-        ),
-
-        theme: String(
-          settings.theme || "Light"
-        ),
+        timezone: String(settings.timezone || "Asia/Kolkata"),
+        currency: String(settings.currency || "INR"),
+        attendanceMode: String(settings.attendanceMode || "Daily"),
+        theme: String(settings.theme || "Light"),
       });
 
-      setLogo(
-        brand.logoDataUrl ||
-        String(academy.logoDataUrl || "")
-      );
-    } catch (err) {
-      console.error("Settings loading error:", err);
-
+      setLogo(brand.logoDataUrl || String(academy.logoDataUrl || ""));
+    } catch {
       setError("Unable to load existing settings.");
     }
   }, []);
 
-  // ==========================================
-  // UPDATE FORM
-  // ==========================================
-
-  const update = (
-    key: keyof FormState,
-    value: string
-  ) => {
-    setForm((previous) => ({
-      ...previous,
-      [key]: value,
-    }));
-
+  const update = (key: keyof FormState, value: string) => {
+    setForm((previous) => ({ ...previous, [key]: value }));
     setSaved(false);
     setError("");
   };
 
-  // ==========================================
-  // LOGO UPLOAD
-  // ==========================================
-
-  const chooseLogo = async (
-    event: ChangeEvent<HTMLInputElement>
-  ) => {
+  const chooseLogo = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-
     if (!file) return;
 
     setError("");
@@ -270,14 +172,10 @@ export default function SystemSettingsPage() {
 
     try {
       const optimized = await optimizeLogo(file);
-
       setLogo(optimized);
+      toast.info("Logo preview ready", "Click Save All Settings to apply changes.");
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Logo upload failed."
-      );
+      setError(err instanceof Error ? err.message : "Logo upload failed.");
     }
 
     event.target.value = "";
@@ -287,10 +185,6 @@ export default function SystemSettingsPage() {
     setLogo("");
     setSaved(false);
   };
-
-  // ==========================================
-  // SAVE ALL SETTINGS
-  // ==========================================
 
   const save = () => {
     if (saving) return;
@@ -303,10 +197,7 @@ export default function SystemSettingsPage() {
       return;
     }
 
-    if (
-      form.email &&
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)
-    ) {
+    if (form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) {
       setError("Please enter a valid institute email.");
       return;
     }
@@ -314,606 +205,484 @@ export default function SystemSettingsPage() {
     setSaving(true);
 
     try {
-      // STEP 1: READ EXISTING RECORDS
-
       const academyRecords = readRecords("academy-profile");
       const settingsRecords = readRecords("settings");
 
       const existingAcademy = academyRecords[0];
       const existingSettings = settingsRecords[0];
 
-      // STEP 2: SAVE INSTITUTE INFORMATION
-
       const academyResult = upsertRecord(
         "academy-profile",
         {
           name: form.name.trim(),
-
           director: form.director.trim(),
-
           registrationNumber: form.registrationNumber,
-
           email: form.email,
-
           mobile: form.mobile,
-
           website: form.website,
-
           address: form.address,
-
           city: form.city,
-
           state: form.state,
-
           postalCode: form.postalCode,
-
           country: form.country,
-
           academicYear: form.academicYear,
-
           logoDataUrl: logo,
         },
         existingAcademy?.id
       );
 
       if (!academyResult?.id) {
-        throw new Error(
-          "Institute information could not be saved."
-        );
+        throw new Error("Institute information could not be saved.");
       }
-
-      // STEP 3: SAVE APPLICATION PREFERENCES
 
       const settingsResult = upsertRecord(
         "settings",
         {
           theme: form.theme,
-
           timezone: form.timezone,
-
           academicYear: form.academicYear,
-
           currency: form.currency,
-
           attendanceMode: form.attendanceMode,
         },
         existingSettings?.id
       );
 
       if (!settingsResult?.id) {
-        throw new Error(
-          "Application preferences could not be saved."
-        );
+        throw new Error("Application preferences could not be saved.");
       }
 
-      // STEP 4: SAVE SHARED BRAND SETTINGS
-
-      saveBrandSettings({
+      void saveBrandSettings({
         instituteName: form.name.trim(),
-
         principalName: form.director.trim(),
-
         logoDataUrl: logo,
       });
 
-      // STEP 5: VERIFY SAVED DATA
-
       const verifyAcademy = readRecords("academy-profile")[0];
-
       const verifySettings = readRecords("settings")[0];
-
       const verifyBrand = readBrandSettings();
 
       if (
         verifyAcademy?.name !== form.name.trim() ||
         verifyAcademy?.director !== form.director.trim()
       ) {
-        throw new Error(
-          "Institute information verification failed."
-        );
+        throw new Error("Institute information verification failed.");
       }
 
       if (
         verifySettings?.theme !== form.theme ||
         verifySettings?.currency !== form.currency
       ) {
-        throw new Error(
-          "Application settings verification failed."
-        );
+        throw new Error("Application settings verification failed.");
       }
 
       if (
         verifyBrand.instituteName !== form.name.trim() ||
         verifyBrand.principalName !== form.director.trim()
       ) {
-        throw new Error(
-          "Institute branding verification failed."
-        );
+        throw new Error("Institute branding verification failed.");
       }
 
-      // STEP 6: APPLY THEME
+      const nextTheme = form.theme === "Dark" ? "dark" : "light";
+      localStorage.setItem("studentflow:theme", nextTheme);
+      document.documentElement.classList.toggle("dark-more", nextTheme === "dark");
+      document.documentElement.classList.toggle("sa-dark", nextTheme === "dark");
 
-      localStorage.setItem(
-        "studentflow:theme",
-        form.theme === "Dark" ? "dark" : "light"
-      );
-
-      document.documentElement.classList.toggle(
-        "dark-more",
-        form.theme === "Dark"
-      );
-
-      window.dispatchEvent(
-        new Event("studentflow-theme-updated")
-      );
-
-      // STEP 7: UPDATE SIDEBAR AND OTHER COMPONENTS
-
-      window.dispatchEvent(
-        new Event("studentflow-data")
-      );
-
-      window.dispatchEvent(
-        new Event("studentflow-brand-updated")
-      );
-
-      // STEP 8: SHOW SUCCESS
+      window.dispatchEvent(new Event("studentflow-theme-updated"));
+      window.dispatchEvent(new Event("studentflow-data"));
+      window.dispatchEvent(new Event("studentflow-brand-updated"));
 
       setSaved(true);
-
-      console.log(
-        "STUDY ARENA: All settings saved successfully."
+      toast.success(
+        "Settings saved",
+        "Institute branding and application preferences have been updated."
       );
-
     } catch (err) {
-      console.error("Settings save error:", err);
-
       setError(
         err instanceof Error
           ? err.message
           : "Unable to save settings. Please try again."
       );
-
     } finally {
       setSaving(false);
     }
   };
 
-  // ==========================================
-  // PAGE UI
-  // ==========================================
-
   return (
-    <main className={styles.page}>
-
-      <Link
-        href="/admin/system-administration"
-        className={styles.back}
-      >
-        <ArrowLeft size={17} />
-        System Administration
-      </Link>
-
-      {/* PAGE HEADER */}
-
-      <header className={styles.heading}>
-        <span className={styles.eyebrow}>
-          SYSTEM CONFIGURATION
-        </span>
-
-        <h1>Settings</h1>
-
-        <p>
-          Update institute identity, branding and
-          core application preferences.
-        </p>
-      </header>
-
-      {/* ERROR MESSAGE */}
+    <AdminWorkspace>
+      <PageToolbar
+        title="Settings"
+        subtitle="Update institute identity, official logo, contact information, and workspace defaults."
+        leading={
+          <ActionLink
+            href="/admin/system-administration"
+            variant="ghost"
+            icon={<ArrowLeft className="h-4 w-4" />}
+            className="px-2"
+          >
+            System Admin
+          </ActionLink>
+        }
+        actions={
+          <ActionButton
+            variant="primary"
+            loading={saving}
+            icon={saved ? <CheckCircle2 className="h-4 w-4" /> : <Save className="h-4 w-4" />}
+            onClick={save}
+          >
+            {saved ? "Saved" : "Save All Settings"}
+          </ActionButton>
+        }
+      />
 
       {error && (
-        <div className={styles.error}>
-          <AlertCircle size={18} />
-          {error}
+        <div className="flex items-center gap-2 border-b border-[var(--sa-danger)]/25 bg-[var(--sa-danger-soft)] px-4 py-2.5 text-[13px] text-[var(--sa-danger)] md:px-5">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{error}</span>
         </div>
       )}
 
-      {/* SUCCESS MESSAGE */}
-
-      {saved && (
-        <div className={styles.success}>
-          <CheckCircle2 size={18} />
-
-          All settings saved successfully.
-          Institute branding and application preferences
-          have been updated.
+      {saved && !error && (
+        <div className="flex items-center gap-2 border-b border-[var(--sa-success)]/25 bg-[var(--sa-success-soft)] px-4 py-2.5 text-[13px] text-[var(--sa-success)] md:px-5">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>
+            All settings saved successfully. Institute branding and preferences have been updated.
+          </span>
         </div>
       )}
 
-      {/* =====================================
-          INSTITUTE BRANDING
-      ====================================== */}
-
-      <section className={styles.panel}>
-
-        <div className={styles.panelTitle}>
-          <Building2 size={21} />
-
-          <div>
-            <h2>Institute Branding</h2>
-
-            <p>
-              Upload the official institute logo used
-              across the admin workspace.
+      <div className="flex-1 divide-y divide-[var(--sa-border)] bg-[var(--sa-surface)]">
+        {/* Section 1: Institute Branding */}
+        <section className="grid grid-cols-1 gap-6 px-4 py-6 md:px-5 lg:grid-cols-[300px_1fr]">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-[14.5px] font-semibold text-[var(--sa-text)]">
+              <Building2 className="h-4 w-4 text-[var(--sa-accent)]" />
+              <h2>Institute Branding</h2>
+            </div>
+            <p className="text-[12.5px] leading-relaxed text-[var(--sa-text-muted)]">
+              Upload your official logo used in the admin sidebar, profile, ID cards, certificates, and reports.
             </p>
           </div>
-        </div>
 
-        <div className={styles.brandEditor}>
-
-          <div className={styles.logoPreview}>
-            {logo ? (
-              <img
-                src={logo}
-                alt="Institute logo preview"
-              />
-            ) : (
-              <Building2 size={38} />
-            )}
-          </div>
-
-          <div className={styles.logoActions}>
-
-            <strong>Institute Logo</strong>
-
-            <p>
-              Upload PNG, JPG or WEBP image.
-              The image will be optimized before saving.
-            </p>
-
-            <div className={styles.buttonRow}>
-
-              <button
-                type="button"
-                className={styles.primaryButton}
-                onClick={() => fileRef.current?.click()}
-              >
-                <ImagePlus size={17} />
-                Upload Logo
-              </button>
-
-              {logo && (
-                <button
-                  type="button"
-                  className={styles.lightButton}
-                  onClick={clearLogo}
-                >
-                  <RotateCcw size={16} />
-                  Remove Logo
-                </button>
+          <div className="flex flex-wrap items-center gap-5 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-canvas)] p-4">
+            <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[var(--sa-border)] bg-white p-2">
+              {logo ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={logo}
+                  alt="Institute logo preview"
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-contain"
+                />
+              ) : (
+                <Building2 className="h-9 w-9 text-slate-400" />
               )}
-
             </div>
 
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              hidden
-              onChange={chooseLogo}
-            />
-
+            <div className="min-w-[200px] flex-1 space-y-2.5">
+              <div>
+                <div className="text-[14px] font-semibold text-[var(--sa-text)]">
+                  Institute Logo
+                </div>
+                <p className="text-[12.5px] text-[var(--sa-text-muted)]">
+                  Upload PNG, JPG, or WEBP up to 8 MB. Images are automatically optimized before saving.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <ActionButton
+                  type="button"
+                  variant="primary"
+                  icon={<ImagePlus className="h-4 w-4" />}
+                  onClick={() => fileRef.current?.click()}
+                >
+                  Upload Logo
+                </ActionButton>
+                {logo && (
+                  <ActionButton
+                    type="button"
+                    variant="secondary"
+                    icon={<RotateCcw className="h-3.5 w-3.5" />}
+                    onClick={clearLogo}
+                  >
+                    Remove Logo
+                  </ActionButton>
+                )}
+              </div>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={chooseLogo}
+              />
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* =====================================
-          INSTITUTE INFORMATION
-      ====================================== */}
-
-      <section className={styles.panel}>
-
-        <div className={styles.panelTitle}>
-          <Building2 size={21} />
-
-          <div>
-            <h2>Institute Information</h2>
-
-            <p>
-              Manage your institute's official information.
+        {/* Section 2: Institute Information */}
+        <section className="grid grid-cols-1 gap-6 px-4 py-6 md:px-5 lg:grid-cols-[300px_1fr]">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-[14.5px] font-semibold text-[var(--sa-text)]">
+              <Building2 className="h-4 w-4 text-[var(--sa-accent)]" />
+              <h2>Institute Information</h2>
+            </div>
+            <p className="text-[12.5px] leading-relaxed text-[var(--sa-text-muted)]">
+              Manage your institute&apos;s official name, leadership, contact details, and physical address.
             </p>
           </div>
-        </div>
 
-        <div className={styles.formGrid}>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="set-name" className={labelClass}>
+                Institute / Academy Name *
+              </label>
+              <input
+                id="set-name"
+                value={form.name}
+                onChange={(e) => update("name", e.target.value)}
+                placeholder="Enter institute name"
+                className={inputClass}
+              />
+            </div>
 
-          <label>
-            Institute / Academy Name *
+            <div>
+              <label htmlFor="set-director" className={labelClass}>
+                Principal Name
+              </label>
+              <input
+                id="set-director"
+                value={form.director}
+                onChange={(e) => update("director", e.target.value)}
+                placeholder="Enter principal name"
+                className={inputClass}
+              />
+            </div>
 
-            <input
-              value={form.name}
-              onChange={(e) =>
-                update("name", e.target.value)
-              }
-              placeholder="Enter institute name"
-            />
-          </label>
+            <div>
+              <label htmlFor="set-reg" className={labelClass}>
+                Registration Number
+              </label>
+              <input
+                id="set-reg"
+                value={form.registrationNumber}
+                onChange={(e) => update("registrationNumber", e.target.value)}
+                placeholder="Registration / affiliation number"
+                className={`${inputClass} sa-num`}
+              />
+            </div>
 
-          <label>
-            Principal Name
+            <div>
+              <label htmlFor="set-email" className={labelClass}>
+                Institute Email
+              </label>
+              <input
+                id="set-email"
+                type="email"
+                value={form.email}
+                onChange={(e) => update("email", e.target.value)}
+                placeholder="institute@example.com"
+                className={inputClass}
+              />
+            </div>
 
-            <input
-              value={form.director}
-              onChange={(e) =>
-                update("director", e.target.value)
-              }
-              placeholder="Enter principal name"
-            />
-          </label>
+            <div>
+              <label htmlFor="set-mobile" className={labelClass}>
+                Contact Number
+              </label>
+              <input
+                id="set-mobile"
+                value={form.mobile}
+                onChange={(e) => update("mobile", e.target.value)}
+                placeholder="+91..."
+                className={`${inputClass} sa-num`}
+              />
+            </div>
 
-          <label>
-            Registration Number
+            <div>
+              <label htmlFor="set-website" className={labelClass}>
+                Website
+              </label>
+              <input
+                id="set-website"
+                value={form.website}
+                onChange={(e) => update("website", e.target.value)}
+                placeholder="https://example.com"
+                className={inputClass}
+              />
+            </div>
 
-            <input
-              value={form.registrationNumber}
-              onChange={(e) =>
-                update("registrationNumber", e.target.value)
-              }
-              placeholder="Registration / affiliation number"
-            />
-          </label>
+            <div className="sm:col-span-2">
+              <label htmlFor="set-address" className={labelClass}>
+                Full Address
+              </label>
+              <textarea
+                id="set-address"
+                value={form.address}
+                onChange={(e) => update("address", e.target.value)}
+                rows={3}
+                placeholder="Building, street, locality"
+                className={textareaClass}
+              />
+            </div>
 
-          <label>
-            Institute Email
+            <div>
+              <label htmlFor="set-city" className={labelClass}>
+                City
+              </label>
+              <input
+                id="set-city"
+                value={form.city}
+                onChange={(e) => update("city", e.target.value)}
+                className={inputClass}
+              />
+            </div>
 
-            <input
-              type="email"
-              value={form.email}
-              onChange={(e) =>
-                update("email", e.target.value)
-              }
-              placeholder="institute@example.com"
-            />
-          </label>
+            <div>
+              <label htmlFor="set-state" className={labelClass}>
+                State
+              </label>
+              <input
+                id="set-state"
+                value={form.state}
+                onChange={(e) => update("state", e.target.value)}
+                className={inputClass}
+              />
+            </div>
 
-          <label>
-            Contact Number
+            <div>
+              <label htmlFor="set-postal" className={labelClass}>
+                Postal Code
+              </label>
+              <input
+                id="set-postal"
+                value={form.postalCode}
+                onChange={(e) => update("postalCode", e.target.value)}
+                className={`${inputClass} sa-num`}
+              />
+            </div>
 
-            <input
-              value={form.mobile}
-              onChange={(e) =>
-                update("mobile", e.target.value)
-              }
-              placeholder="+91..."
-            />
-          </label>
+            <div>
+              <label htmlFor="set-country" className={labelClass}>
+                Country
+              </label>
+              <input
+                id="set-country"
+                value={form.country}
+                onChange={(e) => update("country", e.target.value)}
+                className={inputClass}
+              />
+            </div>
+          </div>
+        </section>
 
-          <label>
-            Website
-
-            <input
-              value={form.website}
-              onChange={(e) =>
-                update("website", e.target.value)
-              }
-              placeholder="https://example.com"
-            />
-          </label>
-
-          <label className={styles.full}>
-            Full Address
-
-            <textarea
-              value={form.address}
-              onChange={(e) =>
-                update("address", e.target.value)
-              }
-              rows={3}
-              placeholder="Building, street, locality"
-            />
-          </label>
-
-          <label>
-            City
-
-            <input
-              value={form.city}
-              onChange={(e) =>
-                update("city", e.target.value)
-              }
-            />
-          </label>
-
-          <label>
-            State
-
-            <input
-              value={form.state}
-              onChange={(e) =>
-                update("state", e.target.value)
-              }
-            />
-          </label>
-
-          <label>
-            Postal Code
-
-            <input
-              value={form.postalCode}
-              onChange={(e) =>
-                update("postalCode", e.target.value)
-              }
-            />
-          </label>
-
-          <label>
-            Country
-
-            <input
-              value={form.country}
-              onChange={(e) =>
-                update("country", e.target.value)
-              }
-            />
-          </label>
-
-        </div>
-      </section>
-
-      {/* =====================================
-          APPLICATION PREFERENCES
-      ====================================== */}
-
-      <section className={styles.panel}>
-
-        <div className={styles.panelTitle}>
-          <Settings2 size={21} />
-
-          <div>
-            <h2>Application Preferences</h2>
-
-            <p>
-              Configure common application defaults.
+        {/* Section 3: Application Preferences */}
+        <section className="grid grid-cols-1 gap-6 px-4 py-6 md:px-5 lg:grid-cols-[300px_1fr]">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-[14.5px] font-semibold text-[var(--sa-text)]">
+              <Settings2 className="h-4 w-4 text-[var(--sa-accent)]" />
+              <h2>Application Preferences</h2>
+            </div>
+            <p className="text-[12.5px] leading-relaxed text-[var(--sa-text-muted)]">
+              Configure academic session defaults, regional timezone, currency format, and admin theme.
             </p>
           </div>
-        </div>
 
-        <div className={styles.formGrid}>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="set-year" className={labelClass}>
+                Academic Year
+              </label>
+              <input
+                id="set-year"
+                value={form.academicYear}
+                onChange={(e) => update("academicYear", e.target.value)}
+                placeholder="2026-27"
+                className={`${inputClass} sa-num`}
+              />
+            </div>
 
-          <label>
-            Academic Year
+            <div>
+              <label htmlFor="set-tz" className={labelClass}>
+                Timezone
+              </label>
+              <select
+                id="set-tz"
+                value={form.timezone}
+                onChange={(e) => update("timezone", e.target.value)}
+                className={inputClass}
+              >
+                <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
+                <option value="UTC">UTC</option>
+              </select>
+            </div>
 
-            <input
-              value={form.academicYear}
-              onChange={(e) =>
-                update("academicYear", e.target.value)
-              }
-              placeholder="2026-27"
-            />
-          </label>
+            <div>
+              <label htmlFor="set-currency" className={labelClass}>
+                Currency
+              </label>
+              <select
+                id="set-currency"
+                value={form.currency}
+                onChange={(e) => update("currency", e.target.value)}
+                className={inputClass}
+              >
+                <option value="INR">INR – Indian Rupee</option>
+                <option value="USD">USD – US Dollar</option>
+                <option value="BDT">BDT – Bangladeshi Taka</option>
+              </select>
+            </div>
 
-          <label>
-            Timezone
+            <div>
+              <label htmlFor="set-attendance" className={labelClass}>
+                Attendance Mode
+              </label>
+              <select
+                id="set-attendance"
+                value={form.attendanceMode}
+                onChange={(e) => update("attendanceMode", e.target.value)}
+                className={inputClass}
+              >
+                <option value="Daily">Daily</option>
+                <option value="Period-wise">Period-wise</option>
+              </select>
+            </div>
 
-            <select
-              value={form.timezone}
-              onChange={(e) =>
-                update("timezone", e.target.value)
-              }
-            >
-              <option value="Asia/Kolkata">
-                Asia/Kolkata (IST)
-              </option>
-
-              <option value="UTC">
-                UTC
-              </option>
-            </select>
-          </label>
-
-          <label>
-            Currency
-
-            <select
-              value={form.currency}
-              onChange={(e) =>
-                update("currency", e.target.value)
-              }
-            >
-              <option value="INR">
-                INR – Indian Rupee
-              </option>
-
-              <option value="USD">
-                USD – US Dollar
-              </option>
-
-              <option value="BDT">
-                BDT – Bangladeshi Taka
-              </option>
-            </select>
-          </label>
-
-          <label>
-            Attendance Mode
-
-            <select
-              value={form.attendanceMode}
-              onChange={(e) =>
-                update("attendanceMode", e.target.value)
-              }
-            >
-              <option value="Daily">
-                Daily
-              </option>
-
-              <option value="Period-wise">
-                Period-wise
-              </option>
-            </select>
-          </label>
-
-          <label>
-            Admin Theme
-
-            <select
-              value={form.theme}
-              onChange={(e) =>
-                update("theme", e.target.value)
-              }
-            >
-              <option value="Light">
-                Light Classic
-              </option>
-
-              <option value="Dark">
-                Dark
-              </option>
-            </select>
-          </label>
-
-        </div>
-      </section>
-
-      {/* =====================================
-          SAVE SETTINGS
-      ====================================== */}
-
-      <div className={styles.saveBar}>
-
-        <span>
-          <Globe size={16} />
-
-          Changes are saved in this browser's
-          STUDY ARENA workspace.
-        </span>
-
-        <button
-          type="button"
-          className={styles.primaryButton}
-          onClick={save}
-          disabled={saving}
-        >
-          {saving ? (
-            <>
-              <span className={styles.spinner} />
-              Saving Settings...
-            </>
-          ) : saved ? (
-            <>
-              <CheckCircle2 size={17} />
-              Saved Successfully
-            </>
-          ) : (
-            <>
-              <Save size={17} />
-              Save All Settings
-            </>
-          )}
-        </button>
-
+            <div>
+              <label htmlFor="set-theme" className={labelClass}>
+                Admin Theme
+              </label>
+              <select
+                id="set-theme"
+                value={form.theme}
+                onChange={(e) => update("theme", e.target.value)}
+                className={inputClass}
+              >
+                <option value="Light">Light Classic</option>
+                <option value="Dark">Dark</option>
+              </select>
+            </div>
+          </div>
+        </section>
       </div>
 
-    </main>
+      {/* Sticky Bottom Save Action Bar */}
+      <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--sa-border)] bg-[var(--sa-surface)]/95 px-4 py-3 backdrop-blur-md md:px-5">
+        <span className="inline-flex items-center gap-2 text-[12.5px] text-[var(--sa-text-muted)]">
+          <Globe className="h-4 w-4 shrink-0" />
+          <span>
+            Changes are saved to this browser&apos;s workspace and synced with institute branding.
+          </span>
+        </span>
+        <ActionButton
+          type="button"
+          variant="primary"
+          loading={saving}
+          icon={saved ? <CheckCircle2 className="h-4 w-4" /> : <Save className="h-4 w-4" />}
+          onClick={save}
+          className="w-full sm:w-auto"
+        >
+          {saving ? "Saving Settings..." : saved ? "Saved Successfully" : "Save All Settings"}
+        </ActionButton>
+      </div>
+    </AdminWorkspace>
   );
 }
