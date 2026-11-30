@@ -1,0 +1,62 @@
+.wrap{display:flex;flex-direction:column;gap:18px}
+.heading{display:flex;align-items:flex-end;justify-content:space-between;gap:14px}
+.eyebrow{display:block;color:#7b8db0;font-size:9px;font-weight:850;letter-spacing:.19em;margin-bottom:7px}
+.heading h2{margin:0;color:#17233d;font-size:24px;font-weight:850;letter-spacing:-.035em}
+.heading p{margin:6px 0 0;color:#7b8ba6;font-size:12px}
+.summary{display:flex;align-items:center;gap:7px;padding:9px 12px;border-radius:12px;background:#edf2ff;color:#365bd0;font-size:11px;font-weight:750;white-space:nowrap}
+.search{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 13px;border:1px solid #e4eaf4;border-radius:12px;background:#fff;color:#8795ae}
+.searchIcon{font-size:23px;line-height:1}
+.search input{width:100%;border:0;outline:0;background:transparent;color:#253451;font:inherit;font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.card{min-width:0;padding:17px;border:1px solid #e7edf6;border-radius:17px;background:#fff;box-shadow:0 5px 18px rgba(27,43,75,.035);transition:transform .18s ease,box-shadow .18s ease}
+.card:hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(39,66,128,.08)}
+.cardTop{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.online,.offline,.status{display:inline-flex;align-items:center;padding:6px 9px;border-radius:20px;font-size:9px;font-weight:850;letter-spacing:.06em}
+.online{background:#eaf0ff;color:#365bd0}
+.offline{background:#e8f8f0;color:#168455}
+.status{background:#f2f4f8;color:#71809a;font-weight:700;letter-spacing:0}
+.card h3{margin:13px 0 4px;color:#1c2b49;font-size:16px;font-weight:800}
+.subject{margin:0;color:#7b8ba6;font-size:12px}
+.meta{display:flex;flex-wrap:wrap;gap:13px;margin-top:14px;color:#687b9d;font-size:11px}
+.meta span{display:inline-flex;align-items:center;gap:5px}
+.marks{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px;padding:11px 12px;border-radius:11px;background:#f6f8fc}
+.marks span{display:flex;gap:5px;color:#8190a9;font-size:10px}
+.marks b{color:#2b3d60}
+.paperArea{margin-top:15px}
+.paperHeading{display:flex;align-items:center;gap:7px;color:#405577;font-size:11px}
+.paperHeading span{margin-left:auto;padding:3px 7px;border-radius:20px;background:#eef2f8;color:#687b9b;font-size:10px}
+.paperButton{display:flex;align-items:center;gap:10px;width:100%;margin-top:9px;padding:10px;border:1px solid #e8edf5;border-radius:11px;background:#fff;color:#496080;text-align:left;cursor:pointer;transition:border-color .18s,background .18s}
+.paperButton:hover{border-color:#b9c9fa;background:#f8faff}
+.pdfIcon{display:flex;align-items:center;justify-content:center;width:35px;height:38px;flex:0 0 35px;border-radius:9px;background:#fff0f0;color:#df4545;font-size:9px;font-weight:900}
+.paperText{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+.paperText b{overflow:hidden;color:#263957;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.paperText small{overflow:hidden;color:#8a98af;font-size:9px;text-overflow:ellipsis;white-space:nowrap}
+.noPaper{margin:9px 0 0;color:#9aa6ba;font-size:11px}
+.detailsButton{width:100%;margin-top:15px;padding:11px 13px;border:0;border-radius:10px;background:#315be0;color:#fff;font-size:11px;font-weight:750;cursor:pointer;transition:background .18s}
+.detailsButton:hover{background:#244bc7}
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:220px;padding:25px;border:1px dashed #d7e0ef;border-radius:16px;background:#fbfcff;color:#8a9ab5;text-align:center}
+.empty strong{margin-top:12px;color:#344765;font-size:14px}
+.empty p{margin:6px 0 0;font-size:11px}
+.overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(13,24,46,.58);backdrop-filter:blur(5px)}
+.modal{display:flex;flex-direction:column;width:min(760px,100%);max-height:min(88vh,900px);overflow:hidden;border:1px solid #e4eaf4;border-radius:19px;background:#fff;box-shadow:0 25px 80px rgba(8,18,40,.28)}
+.modalHeader{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px;border-bottom:1px solid #edf0f6}
+.modalHeader h2{margin:0;color:#1c2b49;font-size:18px;font-weight:850}
+.close{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border:0;border-radius:10px;background:#f1f4fa;color:#566987;cursor:pointer}
+.examDetails{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;padding:20px;overflow:auto}
+.examDetails>div:not(.modalPapers){display:flex;flex-direction:column;gap:5px;padding:12px;border:1px solid #edf0f6;border-radius:11px}
+.examDetails small{color:#8b9ab2;font-size:10px}
+.examDetails b{color:#2a3d5e;font-size:12px}
+.modalPapers{grid-column:1/-1;margin-top:7px}
+.modalPapers h3{margin:0 0 8px;color:#293d5e;font-size:13px}
+.preview{display:flex;flex-direction:column;gap:12px;padding:15px;min-height:0;overflow:auto}
+.previewTitle{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.previewTitle>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.previewTitle b{color:#263957;font-size:12px}
+.previewTitle small{color:#8a98af;font-size:10px}
+.back{padding:8px 10px;border:1px solid #e1e8f3;border-radius:9px;background:#fff;color:#47618d;font-size:10px;font-weight:700;cursor:pointer}
+.pdfFrame{width:100%;height:58vh;min-height:350px;border:1px solid #e1e8f2;border-radius:10px;background:#f4f6fa}
+.fileMessage,.fileError{padding:20px;border-radius:11px;background:#f5f7fb;color:#657895;font-size:12px;line-height:1.6}
+.fileError{background:#fff1f1;color:#bd3b3b}
+.downloadButton{display:flex;align-items:center;justify-content:center;gap:8px;padding:11px 14px;border:0;border-radius:10px;background:#315be0;color:#fff;font-size:11px;font-weight:750;cursor:pointer}
+@media(max-width:700px){.grid{grid-template-columns:1fr}.heading h2{font-size:21px}.card{padding:15px}.overlay{padding:10px}.modal{max-height:92vh;border-radius:15px}.examDetails{padding:14px;gap:8px}.pdfFrame{height:60vh;min-height:280px}}
+@media(max-width:380px){.examDetails{grid-template-columns:1fr}.modalPapers{grid-column:auto}.summary{font-size:10px;padding:8px}}

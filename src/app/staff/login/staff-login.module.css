@@ -1,0 +1,275 @@
+
+/* SECTION 1: PAGE BACKGROUND */
+.page {
+  min-height: 100vh;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 25px;
+  background:
+    radial-gradient(circle at 10% 10%, #dce7ff 0, transparent 32%),
+    radial-gradient(circle at 90% 90%, #e8e0ff 0, transparent 30%),
+    linear-gradient(135deg, #f5f7ff, #eef2ff);
+  font-family: Arial, Helvetica, sans-serif;
+  box-sizing: border-box;
+}
+
+/* SECTION 2: LOGIN CARD */
+.card {
+  width: 100%;
+  max-width: 455px;
+  padding: 42px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 25px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow:
+    0 25px 70px rgba(36, 62, 125, 0.12),
+    0 5px 18px rgba(36, 62, 125, 0.05);
+  box-sizing: border-box;
+  animation: cardEnter 0.5s ease both;
+}
+
+/* SECTION 3: CARD ANIMATION */
+@keyframes cardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* SECTION 4: BRAND */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 42px;
+}
+
+.brand > span {
+  width: 53px;
+  height: 53px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #3158d8, #7489f5);
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(49, 88, 216, 0.25);
+}
+
+.brand strong {
+  display: block;
+  color: #1e2d4b;
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: 1px;
+}
+
+.brand small {
+  display: block;
+  margin-top: 5px;
+  color: #8490a7;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.7px;
+}
+
+/* SECTION 5: HEADING */
+.kicker {
+  display: inline-flex;
+  padding: 7px 12px;
+  border-radius: 30px;
+  background: #edf1ff;
+  color: #3158d8;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 1.8px;
+}
+
+.card h1 {
+  margin: 17px 0 8px;
+  color: #1e2c47;
+  font-size: 31px;
+  font-weight: 850;
+  letter-spacing: -0.8px;
+}
+
+.sub {
+  margin: 0 0 30px;
+  color: #8490a5;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+/* SECTION 6: FORM */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 19px;
+}
+
+.form label {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  color: #34435e;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+/* SECTION 7: INPUT FIELDS */
+.field {
+  width: 100%;
+  min-height: 53px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 15px;
+  border: 1px solid #e1e6f0;
+  border-radius: 12px;
+  background: #fafbff;
+  color: #8995aa;
+  box-sizing: border-box;
+  transition: all 0.2s ease;
+}
+
+.field:focus-within {
+  border-color: #5273e3;
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(82, 115, 227, 0.1);
+  color: #3158d8;
+}
+
+.field input {
+  width: 100%;
+  min-width: 0;
+  height: 50px;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #24334f;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.field input::placeholder {
+  color: #a5afbf;
+}
+
+/* SECTION 8: ERROR MESSAGE */
+.error {
+  padding: 12px 14px;
+  border: 1px solid #ffd5d9;
+  border-radius: 10px;
+  background: #fff2f3;
+  color: #c73748;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+/* SECTION 9: LOGIN BUTTON */
+.form button {
+  width: 100%;
+  min-height: 53px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin-top: 5px;
+  border: none;
+  border-radius: 12px;
+  background: linear-gradient(110deg, #3158d8, #637df0);
+  color: #fff;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 9px 20px rgba(49, 88, 216, 0.22);
+  transition: all 0.2s ease;
+}
+
+.form button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 13px 25px rgba(49, 88, 216, 0.3);
+}
+
+.form button:active {
+  transform: translateY(0);
+}
+
+.form button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* SECTION 10: HELP TEXT */
+.help {
+  margin: 25px 0 0;
+  color: #929caf;
+  font-size: 11px;
+  line-height: 1.7;
+  text-align: center;
+}
+
+/* SECTION 11: TABLET */
+@media (max-width: 600px) {
+  .page {
+    padding: 18px;
+  }
+
+  .card {
+    max-width: 440px;
+    padding: 32px 25px;
+    border-radius: 21px;
+  }
+
+  .brand {
+    margin-bottom: 35px;
+  }
+
+  .card h1 {
+    font-size: 27px;
+  }
+}
+
+/* SECTION 12: MOBILE */
+@media (max-width: 380px) {
+  .page {
+    padding: 12px;
+  }
+
+  .card {
+    padding: 27px 19px;
+    border-radius: 17px;
+  }
+
+  .brand > span {
+    width: 46px;
+    height: 46px;
+  }
+
+  .brand strong {
+    font-size: 16px;
+  }
+
+  .card h1 {
+    font-size: 24px;
+  }
+
+  .field {
+    min-height: 49px;
+  }
+
+  .field input {
+    height: 46px;
+    font-size: 12px;
+  }
+}

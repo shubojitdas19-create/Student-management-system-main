@@ -1,0 +1,36 @@
+.page{max-width:1400px;margin:0 auto;padding:24px 0 50px;color:#1b2947;font-family:Inter,system-ui,sans-serif}
+.hero{padding:26px 28px;border:1px solid #e1e7f2;border-radius:20px;background:linear-gradient(120deg,#fff,#f4f5ff);box-shadow:0 12px 32px #283b6808}
+.eyebrow{display:inline-block;padding:8px 12px;border-radius:30px;background:#efedff;color:#6558e7;font-size:9px;font-weight:800;letter-spacing:1.6px}
+.hero h1{margin:13px 0 7px;font-size:34px;font-weight:850;letter-spacing:-1.2px}.hero h1 em{font-style:normal;color:#6558e7}
+.hero p{margin:0;color:#7b87a0;font-size:13px}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:20px}
+.card{display:flex;flex-direction:column;min-height:250px;padding:25px;border:1px solid #e1e7f2;border-radius:18px;background:#fff;color:inherit;text-decoration:none;box-shadow:0 8px 24px #283b6808;transition:.2s}
+.card:hover{transform:translateY(-3px);border-color:#c9c5ff;box-shadow:0 16px 35px #5548d518}
+.icon{display:grid;place-items:center;width:52px;height:52px;margin-bottom:18px;border-radius:16px;background:#eaf8f2;color:#1d9c7d}.icon.purple{background:#f0edff;color:#6558e7}
+.cardLabel{color:#929db2;font-size:9px;font-weight:800;letter-spacing:1.5px}
+.card h2{margin:6px 0;font-size:24px;font-weight:850}.card p{max-width:430px;margin:0;color:#7d89a1;font-size:13px;line-height:1.65}
+.action{display:flex;align-items:center;gap:8px;margin-top:auto;padding-top:20px;color:#6255e2;font-size:12px;font-weight:800}
+.note{display:flex;align-items:center;gap:10px;margin-top:18px;padding:15px 17px;border:1px solid #dcece6;border-radius:13px;background:#f3fbf7;color:#48816f;font-size:12px}
+@media(max-width:700px){.page{padding:15px 0 35px}.hero{padding:21px}.hero h1{font-size:28px}.cards{grid-template-columns:1fr;gap:12px}.card{min-height:220px;padding:20px}}
+
+
+.lightButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 1px solid #dce4f0;
+  border-radius: 11px;
+  background: #ffffff;
+  color: #34415a;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all .2s ease;
+}
+
+.lightButton:hover {
+  background: #f1f5ff;
+  border-color: #b9c8ed;
+}

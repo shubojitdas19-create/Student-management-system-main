@@ -1,0 +1,1847 @@
+
+/* =========================================================
+   STUDY ARENA — ACADEMIC MANAGEMENT
+   Premium SaaS Light Theme
+   CSS Module — Next.js compatible
+========================================================= */
+
+.page {
+  --ink: #17233f;
+  --muted: #72809c;
+  min-height: 100%;
+  padding: clamp(18px, 2.3vw, 34px);
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse at 4% 0%, #ece8ff 0, transparent 34%),
+    radial-gradient(ellipse at 100% 18%, #e6f4ff 0, transparent 32%),
+    linear-gradient(145deg, #f7f8ff, #f8faff 58%, #f9f6ff);
+}
+
+/* HERO */
+
+.hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin: 4px 0 28px;
+}
+
+.heroCopy {
+  min-width: 0;
+}
+
+.eyebrow,
+.sectionKicker {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #6c62d9;
+  font: 900 11px/1.2 "Montserrat", sans-serif;
+  letter-spacing: 1.65px;
+}
+
+.eyebrow span {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #8064f3;
+  box-shadow: 0 0 0 5px #8064f31a;
+}
+
+.eyebrow i {
+  font-style: normal;
+  color: #b3b8ca;
+}
+
+.hero h1 {
+  margin: 13px 0 8px;
+  color: #192542;
+  font: 900 clamp(32px, 3.6vw, 46px)/1.08 "Montserrat", sans-serif;
+  letter-spacing: -1.7px;
+}
+
+.hero p {
+  max-width: 760px;
+  margin: 0;
+  color: #7785a1;
+  font: 500 15px/1.7 "Inter", sans-serif;
+}
+
+.heroIcon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 86px;
+  width: 86px;
+  height: 86px;
+  border: 1px solid #e4ddff;
+  border-radius: 27px;
+  background: linear-gradient(145deg, #fff, #eeeaff);
+  color: #795df0;
+  box-shadow: 0 15px 34px #6553c51b;
+}
+
+/* STATISTICS */
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.metric {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 132px;
+  padding: 20px;
+  border: 1px solid transparent;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 12px 30px #26385c0b;
+  transition: transform 0.22s, box-shadow 0.22s;
+}
+
+.metric:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 18px 38px #26385c17;
+}
+
+.metricIcon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 58px;
+  width: 58px;
+  height: 58px;
+  border-radius: 19px;
+  color: #fff;
+  box-shadow: 0 8px 16px #26385c16;
+}
+
+.metric small,
+.metric em {
+  display: block;
+}
+
+.metric small {
+  color: #66738f;
+  font: 850 10px/1.4 "Montserrat", sans-serif;
+  letter-spacing: 1px;
+}
+
+.metric strong {
+  display: block;
+  margin: 5px 0 3px;
+  color: #1d2946;
+  font: 900 32px/1 "Montserrat", sans-serif;
+  letter-spacing: -1px;
+}
+
+.metric em {
+  color: #8b97ad;
+  font: 500 11px/1.4 "Inter", sans-serif;
+  font-style: normal;
+}
+
+.metricViolet {
+  border-color: #e4dcff;
+  background: linear-gradient(135deg, #fff, #f4f0ff);
+}
+
+.metricViolet .metricIcon {
+  background: linear-gradient(135deg, #7357ed, #a18aff);
+}
+
+.metricMint {
+  border-color: #d4f2e5;
+  background: linear-gradient(135deg, #fff, #edfbf5);
+}
+
+.metricMint .metricIcon {
+  background: linear-gradient(135deg, #0fa77b, #55d6a5);
+}
+
+.metricAmber {
+  border-color: #ffe7c9;
+  background: linear-gradient(135deg, #fff, #fff6e9);
+}
+
+.metricAmber .metricIcon {
+  background: linear-gradient(135deg, #f49a36, #ffc46e);
+}
+
+.metricBlue {
+  border-color: #d8eaff;
+  background: linear-gradient(135deg, #fff, #eff7ff);
+}
+
+.metricBlue .metricIcon {
+  background: linear-gradient(135deg, #3b8de9, #76baff);
+}
+
+.metric .dateMetric {
+  font-size: 19px;
+  letter-spacing: -0.4px;
+  margin-top: 10px;
+}
+
+/* MAIN LIST CARD */
+
+.listCard {
+  overflow: hidden;
+  border: 1px solid #e1e7f2;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 16px 40px #25365b0c;
+}
+
+.listTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 25px 27px 21px;
+}
+
+.listTop h2 {
+  margin: 8px 0 5px;
+  color: #1d2946;
+  font: 900 24px/1.2 "Montserrat", sans-serif;
+  letter-spacing: -0.7px;
+}
+
+.listTop p {
+  margin: 0;
+  color: #8490a8;
+  font: 500 12px/1.6 "Inter", sans-serif;
+}
+
+.topActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+/* BUTTONS */
+
+.primaryButton,
+.secondaryButton,
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 0 17px;
+  border-radius: 13px;
+  font: 800 12px/1 "Montserrat", sans-serif;
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+}
+
+.primaryButton {
+  border: 0;
+  background: linear-gradient(110deg, #6255ed, #8c55f5 58%, #a35cf2);
+  color: #fff;
+  box-shadow: 0 9px 20px #7659ed38;
+}
+
+.primaryButton:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 13px 25px #7659ed4d;
+}
+
+.primaryButton:disabled {
+  opacity: 0.65;
+  cursor: wait;
+  transform: none;
+}
+
+.secondaryButton {
+  border: 1px solid #e1e5f2;
+  background: linear-gradient(135deg, #fff, #f8f9ff);
+  color: #53617f;
+}
+
+.secondaryButton:hover,
+.iconButton:hover {
+  border-color: #a99aff;
+  transform: translateY(-2px);
+}
+
+.iconButton {
+  width: 46px;
+  padding: 0;
+  border: 1px solid #e1e5f2;
+  background: #fff;
+  color: #697895;
+}
+
+/* SEARCH AND FILTERS */
+
+.filterBar {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0 27px 19px;
+}
+
+.searchField,
+.statusFilter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 47px;
+  padding: 0 14px;
+  border: 1px solid #e3e8f2;
+  border-radius: 13px;
+  background: #fbfcff;
+  color: #8995aa;
+}
+
+.searchField {
+  flex: 1;
+  min-width: 180px;
+}
+
+.searchField:focus-within,
+.statusFilter:focus-within {
+  border-color: #9c8df7;
+  box-shadow: 0 0 0 4px #f0edff;
+}
+
+.searchField input,
+.statusFilter select {
+  width: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #34425f;
+  font: 600 12px "Inter", sans-serif;
+}
+
+.searchField input::placeholder {
+  color: #a1abc0;
+}
+
+.statusFilter {
+  min-width: 170px;
+}
+
+.statusFilter select {
+  cursor: pointer;
+}
+
+/* ALERTS */
+
+.errorNotice,
+.successNotice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 27px 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+}
+
+.errorNotice {
+  border: 1px solid #ffd7d7;
+  background: #fff4f4;
+  color: #c34848;
+}
+
+.successNotice {
+  border: 1px solid #cceedd;
+  background: #f0fbf5;
+  color: #16865e;
+}
+
+.errorNotice p,
+.successNotice p {
+  flex: 1;
+  margin: 0;
+  font: 650 12px/1.5 "Inter", sans-serif;
+}
+
+.errorNotice button,
+.successNotice button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* TABLE */
+
+.tableWrap {
+  overflow: auto;
+  border-top: 1px solid #edf0f6;
+}
+
+.table {
+  width: 100%;
+  min-width: 1050px;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+}
+
+.table thead {
+  background: #f7f8fd;
+}
+
+.table th {
+  height: 54px;
+  padding: 0 16px;
+  color: #697792;
+  font: 900 10px/1.2 "Montserrat", sans-serif;
+  letter-spacing: 0.9px;
+  white-space: nowrap;
+}
+
+.table th:first-child,
+.table td:first-child {
+  padding-left: 27px;
+}
+
+.table td {
+  height: 76px;
+  padding: 11px 16px;
+  border-top: 1px solid #eff1f7;
+  color: #4e5c78;
+  font: 600 12px/1.45 "Inter", sans-serif;
+  white-space: nowrap;
+}
+
+.table tbody tr {
+  transition: background 0.18s;
+}
+
+.table tbody tr:hover {
+  background: #fafaff;
+}
+
+/* STUDENT DETAILS */
+
+.studentCell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.studentAvatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 43px;
+  width: 43px;
+  height: 43px;
+  border: 1px solid #e3dcff;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #eee9ff, #dcd4ff);
+  color: #7258e8;
+  font: 900 17px "Montserrat", sans-serif;
+}
+
+.studentCell strong,
+.studentCell small,
+.parentCell strong,
+.parentCell small {
+  display: block;
+}
+
+.studentCell strong,
+.parentCell strong {
+  max-width: 190px;
+  overflow: hidden;
+  color: #263451;
+  font: 800 12px "Montserrat", sans-serif;
+  text-overflow: ellipsis;
+}
+
+.studentCell small,
+.parentCell small {
+  max-width: 220px;
+  margin-top: 4px;
+  overflow: hidden;
+  color: #8a96ad;
+  font: 500 10px "Inter", sans-serif;
+  text-overflow: ellipsis;
+}
+
+.admissionCode {
+  display: inline-flex;
+  padding: 7px 10px;
+  border: 1px solid #e6e9f2;
+  border-radius: 9px;
+  background: #f9faff;
+  color: #4d5b7b;
+  font: 800 11px "Montserrat", sans-serif;
+}
+
+.batchBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  border: 1px solid #e5e9f3;
+  border-radius: 9px;
+  background: #f7f9ff;
+  color: #657391;
+  font: 700 10px "Inter", sans-serif;
+}
+
+.contactCell {
+  display: grid;
+  gap: 5px;
+}
+
+.contactCell span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #65728d;
+  font: 600 10px "Inter", sans-serif;
+}
+
+.contactCell svg {
+  color: #929db3;
+}
+
+/* STATUS */
+
+.statusPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: 99px;
+  font: 800 10px "Montserrat", sans-serif;
+}
+
+.statusPill i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.statusActive {
+  background: #e9f9f1;
+  color: #15986a;
+}
+
+.statusSuspended {
+  background: #fff2e6;
+  color: #d17a23;
+}
+
+/* ROW ACTIONS */
+
+.actionColumn {
+  text-align: center;
+}
+
+.rowActions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.rowActions button {
+  display: grid;
+  place-items: center;
+  width: 35px;
+  height: 35px;
+  border: 1px solid #e7eaf2;
+  border-radius: 10px;
+  background: #fff;
+  color: #65738e;
+  cursor: pointer;
+  transition: all 0.18s;
+}
+
+.rowActions button:hover {
+  transform: translateY(-2px);
+  border-color: #b8aaff;
+  background: #f5f2ff;
+  color: #7259e9;
+}
+
+.rowActions .suspendAction:hover {
+  border-color: #ffdcae;
+  background: #fff7eb;
+  color: #d17a23;
+}
+
+.rowActions .restoreAction:hover {
+  border-color: #bcebd5;
+  background: #effbf5;
+  color: #168e64;
+}
+
+.rowActions .deleteAction:hover {
+  border-color: #ffcaca;
+  background: #fff2f2;
+  color: #d64f4f;
+}
+
+/* EMPTY STATE */
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 230px;
+  color: #8995aa;
+  text-align: center;
+  font: 600 12px "Inter", sans-serif;
+}
+
+.emptyState strong {
+  color: #293653;
+  font: 850 16px "Montserrat", sans-serif;
+}
+
+.emptyState small {
+  max-width: 360px;
+  color: #8b97ad;
+  font: 500 11px/1.6 "Inter", sans-serif;
+}
+
+.emptyIcon {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  margin-bottom: 4px;
+  border-radius: 18px;
+  background: #f0edff;
+  color: #785dec;
+}
+
+.emptyState button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 7px;
+  padding: 10px 15px;
+  border: 0;
+  border-radius: 10px;
+  background: #7059ed;
+  color: white;
+  font: 800 11px "Montserrat", sans-serif;
+  cursor: pointer;
+}
+
+.loadingSpinner {
+  width: 25px;
+  height: 25px;
+  border: 3px solid #e9e5ff;
+  border-top-color: #755bea;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* PAGINATION */
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 16px 27px;
+  border-top: 1px solid #edf0f6;
+  color: #8792a8;
+  font: 500 11px "Inter", sans-serif;
+}
+
+.pagination b {
+  color: #465472;
+  font-weight: 800;
+}
+
+.pagination > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pagination strong {
+  color: #475575;
+  font: 850 11px "Montserrat", sans-serif;
+}
+
+.pagination button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid #e2e7f0;
+  border-radius: 9px;
+  background: #fff;
+  color: #596985;
+  font: 700 10px "Montserrat", sans-serif;
+  cursor: pointer;
+}
+
+.pagination button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* MODAL */
+
+.modalBackdrop {
+  position: fixed;
+  z-index: 1200;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: #131d36a8;
+  backdrop-filter: blur(8px);
+}
+
+.modal {
+  width: min(820px, 100%);
+  max-height: 94vh;
+  overflow: auto;
+  border: 1px solid #e7e4fa;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 28px 100px #111a344a;
+  animation: modalIn 0.22s ease;
+}
+
+@keyframes modalIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.modalHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 25px 28px 20px;
+  border-bottom: 1px solid #edf0f6;
+  background: linear-gradient(115deg, #f6f3ff, #f2f8ff);
+}
+
+.modalHeader h2 {
+  margin: 8px 0 5px;
+  color: #1d2946;
+  font: 900 24px "Montserrat", sans-serif;
+  letter-spacing: -0.6px;
+}
+
+.modalHeader p {
+  margin: 0;
+  color: #8290a9;
+  font: 500 12px "Inter", sans-serif;
+}
+
+.closeButton {
+  display: grid;
+  place-items: center;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  border: 1px solid #e5e0ff;
+  border-radius: 12px;
+  background: #fff;
+  color: #765bea;
+  cursor: pointer;
+}
+
+.admissionForm {
+  padding: 23px 28px 25px;
+}
+
+/* FORM SECTIONS */
+
+.formSectionTitle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.formSectionTitle h3 {
+  margin: 0;
+  color: #263451;
+  font: 900 16px "Montserrat", sans-serif;
+}
+
+.formSectionTitle p {
+  margin: 4px 0 0;
+  color: #8b96ac;
+  font: 500 11px "Inter", sans-serif;
+}
+
+.formIconPurple,
+.formIconOrange {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+  color: white;
+}
+
+.formIconPurple {
+  background: linear-gradient(135deg, #7559ed, #a18bff);
+  box-shadow: 0 7px 16px #7659ed30;
+}
+
+.formIconOrange {
+  background: linear-gradient(135deg, #f49a37, #ffc16e);
+  box-shadow: 0 7px 16px #f49a3730;
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px 17px;
+}
+
+.formGrid label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: #52617e;
+  font: 800 11px "Montserrat", sans-serif;
+}
+
+.formGrid input,
+.formGrid select {
+  width: 100%;
+  height: 45px;
+  padding: 0 13px;
+  border: 1px solid #e0e6f0;
+  border-radius: 11px;
+  outline: 0;
+  background: #fbfcff;
+  color: #33425f;
+  font: 600 12px "Inter", sans-serif;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.formGrid input:focus,
+.formGrid select:focus {
+  border-color: #9888f4;
+  background: #fff;
+  box-shadow: 0 0 0 4px #f0edff;
+}
+
+.formGrid input::placeholder {
+  color: #a5afc1;
+  font-weight: 500;
+}
+
+.span2 {
+  grid-column: span 2;
+}
+
+.formDivider {
+  height: 1px;
+  margin: 25px 0;
+  border-top: 1px dashed #e4e8f1;
+}
+
+.formError {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 11px 13px;
+  border: 1px solid #ffd4d4;
+  border-radius: 10px;
+  background: #fff4f4;
+  color: #c34a4a;
+  font: 650 11px/1.5 "Inter", sans-serif;
+}
+
+.formFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid #edf0f6;
+}
+
+.cancelButton {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid #e2e7f0;
+  border-radius: 12px;
+  background: #fff;
+  color: #63718c;
+  font: 800 11px "Montserrat", sans-serif;
+  cursor: pointer;
+}
+
+/* ACADEMIC WORKSPACE */
+
+.workspace {
+  min-width: 0;
+  display: grid;
+  gap: 20px;
+  padding: clamp(15px, 2vw, 26px);
+  background: linear-gradient(145deg, #f5f7ff, #f8faff 58%, #f8f6ff);
+  border-radius: 22px;
+}
+
+.workspaceHeader {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 4px 2px 3px;
+}
+
+.workspaceEyebrow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #6d62dc;
+  font: 900 10px/1.3 "Montserrat", sans-serif;
+  letter-spacing: 1.6px;
+}
+
+.workspaceEyebrow span {
+  color: #b4bbcf;
+}
+
+.workspaceHeader h1 {
+  margin: 10px 0 6px;
+  color: #192542;
+  font: 900 clamp(27px, 3vw, 38px)/1.12 "Montserrat", sans-serif;
+  letter-spacing: -1.2px;
+}
+
+.workspaceHeader p {
+  margin: 0;
+  color: #7886a0;
+  font: 500 13px/1.6 "Inter", sans-serif;
+}
+
+.workspaceCount {
+  padding: 10px 14px;
+  border: 1px solid #e0e6f2;
+  border-radius: 99px;
+  background: #fff;
+  color: #687794;
+  font: 800 10px "Montserrat", sans-serif;
+  white-space: nowrap;
+}
+
+/* WORKSPACE TABS */
+
+.workspaceTabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px;
+  border: 1px solid #e2e7f1;
+  border-radius: 18px;
+  background: #ffffffd9;
+  box-shadow: 0 8px 24px #24365a0a;
+}
+
+.workspaceTab,
+.workspaceTabActive {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 48px;
+  padding: 0 19px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: #71809b;
+  font: 850 12px "Montserrat", sans-serif;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.workspaceTab:hover {
+  background: #f5f3ff;
+  color: #6c59df;
+}
+
+.workspaceTabActive {
+  border-color: #dcd5ff;
+  background: linear-gradient(135deg, #f1edff, #e9e7ff);
+  color: #6653e8;
+  box-shadow: inset 0 1px #fff, 0 5px 13px #6958d414;
+}
+
+.workspacePanel {
+  min-width: 0;
+}
+
+.workspacePanel .page {
+  padding: 0;
+  background: transparent;
+}
+
+/* RESPONSIVE TABLET */
+
+@media (max-width: 1100px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .listTop {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .topActions {
+    justify-content: flex-start;
+  }
+}
+
+/* RESPONSIVE MOBILE */
+
+@media (max-width: 700px) {
+  .page {
+    padding: 17px 13px 28px;
+  }
+
+  .hero {
+    margin-bottom: 19px;
+  }
+
+  .hero h1 {
+    font-size: 30px;
+  }
+
+  .hero p {
+    font-size: 12px;
+  }
+
+  .heroIcon {
+    flex-basis: 62px;
+    width: 62px;
+    height: 62px;
+    border-radius: 19px;
+  }
+
+  .heroIcon svg {
+    width: 32px;
+  }
+
+  .metrics {
+    gap: 10px;
+    margin-bottom: 17px;
+  }
+
+  .metric {
+    min-height: 110px;
+    gap: 10px;
+    padding: 13px;
+    border-radius: 17px;
+  }
+
+  .metricIcon {
+    flex-basis: 43px;
+    width: 43px;
+    height: 43px;
+    border-radius: 14px;
+  }
+
+  .metricIcon svg {
+    width: 22px;
+  }
+
+  .metric small {
+    font-size: 8px;
+  }
+
+  .metric strong {
+    font-size: 25px;
+  }
+
+  .metric em {
+    font-size: 9px;
+  }
+
+  .metric .dateMetric {
+    font-size: 14px;
+  }
+
+  .listTop {
+    padding: 19px 16px 16px;
+  }
+
+  .listTop h2 {
+    font-size: 20px;
+  }
+
+  .topActions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .topActions .primaryButton {
+    grid-column: 1 / -1;
+  }
+
+  .primaryButton,
+  .secondaryButton {
+    min-height: 43px;
+    padding: 0 11px;
+    font-size: 10px;
+  }
+
+  .filterBar {
+    flex-wrap: wrap;
+    padding: 0 15px 15px;
+  }
+
+  .searchField {
+    flex-basis: 100%;
+  }
+
+  .statusFilter {
+    flex: 1;
+  }
+
+  .errorNotice,
+  .successNotice {
+    margin: 0 15px 14px;
+  }
+
+  .table {
+    min-width: 1000px;
+  }
+
+  .pagination {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 14px 15px;
+  }
+
+  .pagination > div {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .modalBackdrop {
+    padding: 8px;
+  }
+
+  .modal {
+    max-height: 96vh;
+    border-radius: 18px;
+  }
+
+  .modalHeader {
+    padding: 19px 17px 16px;
+  }
+
+  .modalHeader h2 {
+    font-size: 20px;
+  }
+
+  .admissionForm {
+    padding: 18px 17px 20px;
+  }
+
+  .formGrid {
+    grid-template-columns: 1fr;
+    gap: 13px;
+  }
+
+  .span2 {
+    grid-column: auto;
+  }
+
+  .formDivider {
+    margin: 20px 0;
+  }
+
+  .formSectionTitle h3 {
+    font-size: 14px;
+  }
+
+  .formFooter {
+    position: sticky;
+    bottom: -20px;
+    padding: 14px 0 4px;
+    background: #fff;
+  }
+
+  .formFooter .primaryButton {
+    flex: 1;
+  }
+}
+
+/* WORKSPACE MOBILE */
+
+@media (max-width: 650px) {
+  .workspace {
+    gap: 14px;
+    padding: 12px;
+    border-radius: 16px;
+  }
+
+  .workspaceHeader {
+    align-items: flex-start;
+  }
+
+  .workspaceHeader h1 {
+    font-size: 27px;
+  }
+
+  .workspaceHeader p {
+    font-size: 11px;
+  }
+
+  .workspaceCount {
+    display: none;
+  }
+
+  .workspaceTabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+    padding: 5px;
+    border-radius: 14px;
+  }
+
+  .workspaceTab,
+  .workspaceTabActive {
+    min-height: 44px;
+    padding: 0 8px;
+    font-size: 10px;
+    gap: 6px;
+  }
+
+  .workspaceTab svg,
+  .workspaceTabActive svg {
+    width: 17px;
+    height: 17px;
+  }
+}
+
+/* ACCESSIBILITY: CSS MODULE SAFE SELECTORS */
+
+@media (prefers-reduced-motion: reduce) {
+  .page *,
+  .page *::before,
+  .page *::after,
+  .workspace *,
+  .workspace *::before,
+  .workspace *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.studentCardActions .cardRestore {
+  border-color: #bcebd5;
+  background: #effbf5;
+  color: #168e64;
+}
+
+.studentCardActions .cardRestore:hover {
+  border-color: #8fe0ba;
+  background: #e2f8ed;
+  color: #08794f;
+}
+
+
+/* =========================================================
+   STUDENT DIRECTORY — MISSING STYLES FIX
+   Premium SaaS Student Cards + Category Tabs
+========================================================= */
+
+/* CATEGORY TABS */
+
+.studentCategoryTabs {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  width: 100%;
+  margin: 0;
+  padding: 0 20px;
+  border-bottom: 1px solid #e4eaf4;
+  background: #fff;
+}
+
+.studentCategoryTab,
+.studentCategoryActive {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 58px;
+  padding: 0 23px;
+  appearance: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: #8390aa;
+  font: 800 12px/1.2 "Montserrat", sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color .2s ease, background .2s ease;
+}
+
+.studentCategoryTab:hover {
+  color: #5369df;
+  background: #f8f8ff;
+}
+
+.studentCategoryActive {
+  border-bottom-color: #3979f6;
+  color: #2864e8;
+}
+
+.studentCategoryTab span,
+.studentCategoryActive span {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 99px;
+  background: #edf1fa;
+  color: #667795;
+  font: 900 10px "Montserrat", sans-serif;
+}
+
+.studentCategoryActive span {
+  background: #e7edff;
+  color: #2864e8;
+}
+
+/* STUDENT CARD LIST */
+
+.studentCards {
+  display: grid;
+  gap: 30px;
+  padding: 24px 20px;
+  background: #fff;
+}
+
+.studentCard {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  gap: 0;
+  padding: 22px 24px;
+  border: 1px solid #dce5f2;
+  border-top: 5px solid #4385ff;
+  border-radius: 22px;
+  background: linear-gradient(145deg, #fff 0%, #fbfcff 100%);
+  box-shadow: 0 12px 28px rgba(34, 54, 90, .08);
+  transition: transform .22s ease, box-shadow .22s ease;
+}
+
+.studentCard:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 38px rgba(34, 54, 90, .12);
+}
+
+.studentCardSection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 17px 0;
+  border-bottom: 1px dashed #d6dfec;
+}
+
+.studentCardSection:first-child {
+  padding-top: 13px;
+}
+
+.studentCardLabel {
+  color: #64748f;
+  font: 900 10px/1.3 "Montserrat", sans-serif;
+  letter-spacing: 1px;
+}
+
+.studentCardIdentity {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.studentCardAvatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 43px;
+  width: 43px;
+  height: 43px;
+  border: 1px solid #d7dff0;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #edf1f8, #dce5f2);
+  color: #667895;
+  font: 900 15px "Montserrat", sans-serif;
+}
+
+.studentCardIdentity strong {
+  display: block;
+  color: #1c2944;
+  font: 900 15px/1.35 "Montserrat", sans-serif;
+  text-transform: uppercase;
+}
+
+.studentCardIdentity small {
+  display: block;
+  margin-top: 4px;
+  color: #3979ee;
+  font: 800 10px "Montserrat", sans-serif;
+}
+
+.studentCourse {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid #e0e7f1;
+  border-radius: 10px;
+  background: #f2f5fa;
+  color: #34425e;
+  font: 800 11px "Montserrat", sans-serif;
+}
+
+.studentCardContact {
+  display: grid;
+  gap: 8px;
+}
+
+.studentCardContact span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #566783;
+  font: 600 11px "Inter", sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.studentCardContact svg {
+  flex: 0 0 auto;
+  color: #8b9ab3;
+}
+
+.studentCardStatus {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.studentStatusBadge,
+.examineeBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 27px;
+  padding: 0 13px;
+  border-radius: 99px;
+  font: 900 9px "Montserrat", sans-serif;
+  letter-spacing: .4px;
+}
+
+.studentActive {
+  border: 1px solid #9cebc9;
+  background: #dff9ed;
+  color: #07875d;
+}
+
+.studentSuspended {
+  border: 1px solid #ffd7a4;
+  background: #fff2df;
+  color: #c47718;
+}
+
+.examineeBadge {
+  border: 1px solid #bfd5ff;
+  border-radius: 6px;
+  background: #e6efff;
+  color: #2864e8;
+}
+
+/* OPERATIONS */
+
+.studentCardOperations {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 17px;
+}
+
+.studentCardActions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.studentCardActions button {
+  display: grid;
+  place-items: center;
+  width: 43px;
+  height: 43px;
+  appearance: none;
+  border: 1px solid #e1e7f0;
+  border-radius: 12px;
+  background: #f5f7fb;
+  color: #62738f;
+  cursor: pointer;
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+
+.studentCardActions button:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 7px 15px rgba(30, 50, 90, .12);
+}
+
+.studentCardActions .cardSuspend {
+  border-color: #ffdf9c;
+  background: #fff8e8;
+  color: #d68a16;
+}
+
+.studentCardActions .cardSuspend:hover {
+  border-color: #ffc96c;
+  background: #fff0cf;
+  color: #b86b00;
+}
+
+.studentCardActions .cardRestore {
+  border-color: #bcebd5;
+  background: #effbf5;
+  color: #168e64;
+}
+
+.studentCardActions .cardRestore:hover {
+  border-color: #8fe0ba;
+  background: #e2f8ed;
+  color: #08794f;
+}
+
+.studentCardActions .cardDelete {
+  border-color: #ffd4d4;
+  background: #fff3f3;
+  color: #d44d59;
+}
+
+.studentCardActions .cardDelete:hover {
+  border-color: #ffb5b5;
+  background: #ffe8e8;
+  color: #bd2638;
+}
+
+/* STUDENT EMPTY STATE */
+
+.studentCards > .emptyState {
+  min-height: 260px;
+  padding: 35px 15px;
+  border: 1px dashed #dce4f1;
+  border-radius: 18px;
+  background: #fcfdff;
+}
+
+/* MOBILE STUDENT DIRECTORY */
+
+@media (max-width: 700px) {
+  .studentCategoryTabs {
+    display: flex;
+    overflow-x: auto;
+    padding: 0 10px;
+    scrollbar-width: none;
+  }
+
+  .studentCategoryTabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .studentCategoryTab,
+  .studentCategoryActive {
+    flex: 0 0 auto;
+    min-height: 52px;
+    padding: 0 13px;
+    gap: 6px;
+    font-size: 10px;
+  }
+
+  .studentCategoryTab span,
+  .studentCategoryActive span {
+    min-width: 21px;
+    height: 21px;
+    font-size: 9px;
+  }
+
+  .studentCards {
+    gap: 19px;
+    padding: 16px 12px;
+  }
+
+  .studentCard {
+    padding: 17px 16px;
+    border-radius: 18px;
+  }
+
+  .studentCardSection {
+    padding: 14px 0;
+  }
+
+  .studentCardIdentity strong {
+    font-size: 13px;
+  }
+
+  .studentCardActions {
+    justify-content: flex-start;
+  }
+
+  .studentCardActions button {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studentCard,
+  .studentCardActions button,
+  .studentCategoryTab,
+  .studentCategoryActive {
+    transition: none;
+  }
+}
+
+
+/* Student profile photo — admission form */
+.studentPhotoField {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: 0 0 20px;
+  padding: 16px;
+  border: 1px dashed #d9def0;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #fbfaff, #f7faff);
+}
+
+.studentPhotoPreview {
+  display: grid;
+  place-items: center;
+  flex: 0 0 104px;
+  width: 104px;
+  height: 116px;
+  overflow: hidden;
+  border: 1px solid #e2e5f2;
+  border-radius: 14px;
+  background: #eeebff;
+  color: #8068e9;
+}
+
+.studentPhotoPreview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.studentPhotoControls {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.studentPhotoControls strong {
+  color: #263451;
+  font: 850 13px "Montserrat", sans-serif;
+}
+
+.studentPhotoControls small {
+  color: #8490a8;
+  font: 500 11px/1.5 "Inter", sans-serif;
+}
+
+.studentPhotoButtons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 3px;
+}
+
+.photoChooseButton,
+.photoRemoveButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid #ded8ff;
+  border-radius: 10px;
+  background: #f2efff;
+  color: #7059df;
+  font: 800 10px "Montserrat", sans-serif;
+  cursor: pointer;
+}
+
+.photoRemoveButton {
+  border-color: #f5d7d7;
+  background: #fff5f5;
+  color: #c64c58;
+}
+
+/* Profile photo in student directory cards */
+.studentCardPhoto {
+  display: block;
+  flex: 0 0 43px;
+  width: 43px;
+  height: 43px;
+  border: 1px solid #d7dff0;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #edf1f8;
+}
+
+@media (max-width: 560px) {
+  .studentPhotoField {
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .studentPhotoPreview {
+    flex-basis: 82px;
+    width: 82px;
+    height: 96px;
+  }
+}
+
+
+.page{--ink:#17233f;--muted:#72809c;min-height:100%;padding:clamp(18px,2.3vw,34px);color:var(--ink);background:radial-gradient(ellipse at 4% 0%,#ece8ff 0,transparent 34%),radial-gradient(ellipse at 100% 18%,#e6f4ff 0,transparent 32%),linear-gradient(145deg,#f7f8ff,#f8faff 58%,#f9f6ff)}
+.hero{display:flex;align-items:center;justify-content:space-between;gap:24px;margin:4px 0 28px}.heroCopy{min-width:0}.eyebrow,.sectionKicker{display:flex;align-items:center;gap:9px;color:#6c62d9;font:900 11px/1.2 "Montserrat",sans-serif;letter-spacing:1.65px}.eyebrow span{width:9px;height:9px;border-radius:50%;background:#8064f3;box-shadow:0 0 0 5px #8064f31a}.eyebrow i{font-style:normal;color:#b3b8ca}.hero h1{margin:13px 0 8px;color:#192542;font:900 clamp(32px,3.6vw,46px)/1.08 "Montserrat",sans-serif;letter-spacing:-1.7px}.hero p{max-width:760px;margin:0;color:#7785a1;font:500 15px/1.7 "Inter",sans-serif}.heroIcon{display:grid;place-items:center;flex:0 0 86px;width:86px;height:86px;border:1px solid #e4ddff;border-radius:27px;background:linear-gradient(145deg,#fff,#eeeaff);color:#795df0;box-shadow:0 15px 34px #6553c51b}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:24px}.metric{display:flex;align-items:center;gap:16px;min-height:132px;padding:20px;border:1px solid transparent;border-radius:22px;background:#fff;box-shadow:0 12px 30px #26385c0b;transition:transform .22s,box-shadow .22s}.metric:hover{transform:translateY(-4px);box-shadow:0 18px 38px #26385c17}.metricIcon{display:grid;place-items:center;flex:0 0 58px;width:58px;height:58px;border-radius:19px;color:#fff;box-shadow:0 8px 16px #26385c16}.metric small,.metric em{display:block}.metric small{color:#66738f;font:850 10px/1.4 "Montserrat",sans-serif;letter-spacing:1px}.metric strong{display:block;margin:5px 0 3px;color:#1d2946;font:900 32px/1 "Montserrat",sans-serif;letter-spacing:-1px}.metric em{color:#8b97ad;font:500 11px/1.4 "Inter",sans-serif;font-style:normal}.metricViolet{border-color:#e4dcff;background:linear-gradient(135deg,#fff,#f4f0ff)}.metricViolet .metricIcon{background:linear-gradient(135deg,#7357ed,#a18aff)}.metricMint{border-color:#d4f2e5;background:linear-gradient(135deg,#fff,#edfbf5)}.metricMint .metricIcon{background:linear-gradient(135deg,#0fa77b,#55d6a5)}.metricAmber{border-color:#ffe7c9;background:linear-gradient(135deg,#fff,#fff6e9)}.metricAmber .metricIcon{background:linear-gradient(135deg,#f49a36,#ffc46e)}.metricBlue{border-color:#d8eaff;background:linear-gradient(135deg,#fff,#eff7ff)}.metricBlue .metricIcon{background:linear-gradient(135deg,#3b8de9,#76baff)}.metric .dateMetric{font-size:19px;letter-spacing:-.4px;margin-top:10px}
+.listCard{overflow:hidden;border:1px solid #e1e7f2;border-radius:24px;background:#fff;box-shadow:0 16px 40px #25365b0c}.listTop{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:25px 27px 21px}.listTop h2{margin:8px 0 5px;color:#1d2946;font:900 24px/1.2 "Montserrat",sans-serif;letter-spacing:-.7px}.listTop p{margin:0;color:#8490a8;font:500 12px/1.6 "Inter",sans-serif}.topActions{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap}.primaryButton,.secondaryButton,.iconButton{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:46px;padding:0 17px;border-radius:13px;font:800 12px/1 "Montserrat",sans-serif;cursor:pointer;transition:transform .2s,box-shadow .2s,border-color .2s}.primaryButton{border:0;background:linear-gradient(110deg,#6255ed,#8c55f5 58%,#a35cf2);color:#fff;box-shadow:0 9px 20px #7659ed38}.primaryButton:hover{transform:translateY(-2px);box-shadow:0 13px 25px #7659ed4d}.primaryButton:disabled{opacity:.65;cursor:wait;transform:none}.secondaryButton{border:1px solid #e1e5f2;background:linear-gradient(135deg,#fff,#f8f9ff);color:#53617f}.secondaryButton:hover,.iconButton:hover{border-color:#a99aff;transform:translateY(-2px)}.iconButton{width:46px;padding:0;border:1px solid #e1e5f2;background:#fff;color:#697895}
+.filterBar{display:flex;align-items:center;gap:11px;padding:0 27px 19px}.searchField,.statusFilter{display:flex;align-items:center;gap:10px;height:47px;padding:0 14px;border:1px solid #e3e8f2;border-radius:13px;background:#fbfcff;color:#8995aa}.searchField{flex:1;min-width:180px}.searchField:focus-within,.statusFilter:focus-within{border-color:#9c8df7;box-shadow:0 0 0 4px #f0edff}.searchField input,.statusFilter select{width:100%;border:0;outline:0;background:transparent;color:#34425f;font:600 12px "Inter",sans-serif}.searchField input::placeholder{color:#a1abc0}.statusFilter{min-width:170px}.statusFilter select{cursor:pointer}.errorNotice,.successNotice{display:flex;align-items:center;gap:10px;margin:0 27px 16px;padding:12px 14px;border-radius:12px}.errorNotice{border:1px solid #ffd7d7;background:#fff4f4;color:#c34848}.successNotice{border:1px solid #cceedd;background:#f0fbf5;color:#16865e}.errorNotice p,.successNotice p{flex:1;margin:0;font:650 12px/1.5 "Inter",sans-serif}.errorNotice button,.successNotice button{display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:inherit;cursor:pointer}
+.tableWrap{overflow:auto;border-top:1px solid #edf0f6}.table{width:100%;min-width:1050px;border-collapse:separate;border-spacing:0;text-align:left}.table thead{background:#f7f8fd}.table th{height:54px;padding:0 16px;color:#697792;font:900 10px/1.2 "Montserrat",sans-serif;letter-spacing:.9px;white-space:nowrap}.table th:first-child,.table td:first-child{padding-left:27px}.table td{height:76px;padding:11px 16px;border-top:1px solid #eff1f7;color:#4e5c78;font:600 12px/1.45 "Inter",sans-serif;white-space:nowrap}.table tbody tr{transition:background .18s}.table tbody tr:hover{background:#fafaff}.studentCell{display:flex;align-items:center;gap:12px}.studentAvatar{display:grid;place-items:center;flex:0 0 43px;width:43px;height:43px;border:1px solid #e3dcff;border-radius:14px;background:linear-gradient(145deg,#eee9ff,#dcd4ff);color:#7258e8;font:900 17px "Montserrat",sans-serif}.studentCell strong,.studentCell small,.parentCell strong,.parentCell small{display:block}.studentCell strong,.parentCell strong{max-width:190px;overflow:hidden;color:#263451;font:800 12px "Montserrat",sans-serif;text-overflow:ellipsis}.studentCell small,.parentCell small{max-width:220px;margin-top:4px;overflow:hidden;color:#8a96ad;font:500 10px "Inter",sans-serif;text-overflow:ellipsis}.admissionCode{display:inline-flex;padding:7px 10px;border:1px solid #e6e9f2;border-radius:9px;background:#f9faff;color:#4d5b7b;font:800 11px "Montserrat",sans-serif}.batchBadge{display:inline-flex;align-items:center;gap:7px;padding:8px 10px;border:1px solid #e5e9f3;border-radius:9px;background:#f7f9ff;color:#657391;font:700 10px "Inter",sans-serif}.contactCell{display:grid;gap:5px}.contactCell span{display:flex;align-items:center;gap:6px;color:#65728d;font:600 10px "Inter",sans-serif}.contactCell svg{color:#929db3}.statusPill{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border-radius:99px;font:800 10px "Montserrat",sans-serif}.statusPill i{width:7px;height:7px;border-radius:50%;background:currentColor}.statusActive{background:#e9f9f1;color:#15986a}.statusSuspended{background:#fff2e6;color:#d17a23}.actionColumn{text-align:center}.rowActions{display:flex;align-items:center;justify-content:center;gap:6px}.rowActions button{display:grid;place-items:center;width:35px;height:35px;border:1px solid #e7eaf2;border-radius:10px;background:#fff;color:#65738e;cursor:pointer;transition:all .18s}.rowActions button:hover{transform:translateY(-2px);border-color:#b8aaff;background:#f5f2ff;color:#7259e9}.rowActions .suspendAction:hover{border-color:#ffdcae;background:#fff7eb;color:#d17a23}.rowActions .restoreAction:hover{border-color:#bcebd5;background:#effbf5;color:#168e64}.rowActions .deleteAction:hover{border-color:#ffcaca;background:#fff2f2;color:#d64f4f}.emptyState{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;min-height:230px;color:#8995aa;text-align:center;font:600 12px "Inter",sans-serif}.emptyState strong{color:#293653;font:850 16px "Montserrat",sans-serif}.emptyState small{max-width:360px;color:#8b97ad;font:500 11px/1.6 "Inter",sans-serif}.emptyIcon{display:grid;place-items:center;width:58px;height:58px;margin-bottom:4px;border-radius:18px;background:#f0edff;color:#785dec}.emptyState button{display:flex;align-items:center;gap:7px;margin-top:7px;padding:10px 15px;border:0;border-radius:10px;background:#7059ed;color:white;font:800 11px "Montserrat",sans-serif;cursor:pointer}.loadingSpinner{width:25px;height:25px;border:3px solid #e9e5ff;border-top-color:#755bea;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.pagination{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:16px 27px;border-top:1px solid #edf0f6;color:#8792a8;font:500 11px "Inter",sans-serif}.pagination b{color:#465472;font-weight:800}.pagination>div{display:flex;align-items:center;gap:12px}.pagination strong{color:#475575;font:850 11px "Montserrat",sans-serif}.pagination button{display:inline-flex;align-items:center;gap:5px;height:36px;padding:0 10px;border:1px solid #e2e7f0;border-radius:9px;background:#fff;color:#596985;font:700 10px "Montserrat",sans-serif;cursor:pointer}.pagination button:disabled{opacity:.4;cursor:not-allowed}
+.modalBackdrop{position:fixed;z-index:1200;inset:0;display:grid;place-items:center;padding:18px;background:#131d36a8;backdrop-filter:blur(8px)}.modal{width:min(820px,100%);max-height:94vh;overflow:auto;border:1px solid #e7e4fa;border-radius:24px;background:#fff;box-shadow:0 28px 100px #111a344a;animation:modalIn .22s ease}@keyframes modalIn{from{opacity:0;transform:translateY(12px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}.modalHeader{display:flex;align-items:flex-start;justify-content:space-between;gap:15px;padding:25px 28px 20px;border-bottom:1px solid #edf0f6;background:linear-gradient(115deg,#f6f3ff,#f2f8ff)}.modalHeader h2{margin:8px 0 5px;color:#1d2946;font:900 24px "Montserrat",sans-serif;letter-spacing:-.6px}.modalHeader p{margin:0;color:#8290a9;font:500 12px "Inter",sans-serif}.closeButton{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border:1px solid #e5e0ff;border-radius:12px;background:#fff;color:#765bea;cursor:pointer}.admissionForm{padding:23px 28px 25px}.formSectionTitle{display:flex;align-items:center;gap:12px;margin-bottom:18px}.formSectionTitle h3{margin:0;color:#263451;font:900 16px "Montserrat",sans-serif}.formSectionTitle p{margin:4px 0 0;color:#8b96ac;font:500 11px "Inter",sans-serif}.formIconPurple,.formIconOrange{display:grid;place-items:center;width:46px;height:46px;border-radius:15px;color:white}.formIconPurple{background:linear-gradient(135deg,#7559ed,#a18bff);box-shadow:0 7px 16px #7659ed30}.formIconOrange{background:linear-gradient(135deg,#f49a37,#ffc16e);box-shadow:0 7px 16px #f49a3730}.formGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 17px}.formGrid label{display:flex;flex-direction:column;gap:7px;color:#52617e;font:800 11px "Montserrat",sans-serif}.formGrid input,.formGrid select{width:100%;height:45px;padding:0 13px;border:1px solid #e0e6f0;border-radius:11px;outline:0;background:#fbfcff;color:#33425f;font:600 12px "Inter",sans-serif;transition:border-color .2s,box-shadow .2s}.formGrid input:focus,.formGrid select:focus{border-color:#9888f4;background:#fff;box-shadow:0 0 0 4px #f0edff}.formGrid input::placeholder{color:#a5afc1;font-weight:500}.span2{grid-column:span 2}.formDivider{height:1px;margin:25px 0;border-top:1px dashed #e4e8f1}.formError{display:flex;align-items:center;gap:8px;margin-top:18px;padding:11px 13px;border:1px solid #ffd4d4;border-radius:10px;background:#fff4f4;color:#c34a4a;font:650 11px/1.5 "Inter",sans-serif}.formFooter{display:flex;justify-content:flex-end;gap:10px;margin-top:24px;padding-top:18px;border-top:1px solid #edf0f6}.cancelButton{min-height:44px;padding:0 18px;border:1px solid #e2e7f0;border-radius:12px;background:#fff;color:#63718c;font:800 11px "Montserrat",sans-serif;cursor:pointer}
+@media(max-width:1100px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.listTop{align-items:flex-start;flex-direction:column}.topActions{justify-content:flex-start}}@media(max-width:700px){.page{padding:17px 13px 28px}.hero{margin-bottom:19px}.hero h1{font-size:30px}.hero p{font-size:12px}.heroIcon{flex-basis:62px;width:62px;height:62px;border-radius:19px}.heroIcon svg{width:32px}.metrics{gap:10px;margin-bottom:17px}.metric{min-height:110px;gap:10px;padding:13px;border-radius:17px}.metricIcon{flex-basis:43px;width:43px;height:43px;border-radius:14px}.metricIcon svg{width:22px}.metric small{font-size:8px}.metric strong{font-size:25px}.metric em{font-size:9px}.metric .dateMetric{font-size:14px}.listTop{padding:19px 16px 16px}.listTop h2{font-size:20px}.topActions{width:100%;display:grid;grid-template-columns:1fr 1fr}.topActions .primaryButton{grid-column:1/-1}.primaryButton,.secondaryButton{min-height:43px;padding:0 11px;font-size:10px}.filterBar{flex-wrap:wrap;padding:0 15px 15px}.searchField{flex-basis:100%}.statusFilter{flex:1}.errorNotice,.successNotice{margin:0 15px 14px}.table{min-width:1000px}.pagination{align-items:flex-start;flex-direction:column;padding:14px 15px}.pagination>div{width:100%;justify-content:space-between}.modalBackdrop{padding:8px}.modal{max-height:96vh;border-radius:18px}.modalHeader{padding:19px 17px 16px}.modalHeader h2{font-size:20px}.admissionForm{padding:18px 17px 20px}.formGrid{grid-template-columns:1fr;gap:13px}.span2{grid-column:auto}.formDivider{margin:20px 0}.formSectionTitle h3{font-size:14px}.formFooter{position:sticky;bottom:-20px;padding:14px 0 4px;background:#fff}.formFooter .primaryButton{flex:1}}@media(prefers-reduced-motion:reduce){.page *, .page *::before, .page *::after, .workspace *, .workspace *::before, .workspace *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+
+/* Route workspace layout */
+.workspace{min-width:0;display:grid;gap:20px;padding:clamp(15px,2vw,26px);background:linear-gradient(145deg,#f5f7ff,#f8faff 58%,#f8f6ff);border-radius:22px}
+.workspaceHeader{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap;padding:4px 2px 3px}
+.workspaceEyebrow{display:flex;align-items:center;gap:9px;color:#6d62dc;font:900 10px/1.3 Montserrat,sans-serif;letter-spacing:1.6px}
+.workspaceEyebrow span{color:#b4bbcf}
+.workspaceHeader h1{margin:10px 0 6px;color:#192542;font:900 clamp(27px,3vw,38px)/1.12 Montserrat,sans-serif;letter-spacing:-1.2px}
+.workspaceHeader p{margin:0;color:#7886a0;font:500 13px/1.6 Inter,sans-serif}
+.workspaceCount{padding:10px 14px;border:1px solid #e0e6f2;border-radius:99px;background:#fff;color:#687794;font:800 10px Montserrat,sans-serif;white-space:nowrap}
+.workspaceTabs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px;border:1px solid #e2e7f1;border-radius:18px;background:#ffffffd9;box-shadow:0 8px 24px #24365a0a}
+.workspaceTab,.workspaceTabActive{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:48px;padding:0 19px;border:1px solid transparent;border-radius:12px;background:transparent;color:#71809b;font:850 12px Montserrat,sans-serif;cursor:pointer;transition:all .2s}
+.workspaceTab:hover{background:#f5f3ff;color:#6c59df}
+.workspaceTabActive{border-color:#dcd5ff;background:linear-gradient(135deg,#f1edff,#e9e7ff);color:#6653e8;box-shadow:inset 0 1px #fff,0 5px 13px #6958d414}
+.workspacePanel{min-width:0}
+.workspacePanel .page{padding:0;background:transparent}
+@media(max-width:650px){.workspace{gap:14px;padding:12px;border-radius:16px}.workspaceHeader{align-items:flex-start}.workspaceHeader h1{font-size:27px}.workspaceHeader p{font-size:11px}.workspaceCount{display:none}.workspaceTabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:5px;border-radius:14px}.workspaceTab,.workspaceTabActive{min-height:44px;padding:0 8px;font-size:10px;gap:6px}.workspaceTab svg,.workspaceTabActive svg{width:17px;height:17px}}
+
+/* STUDENT DIRECTORY CATEGORY TABS */
+.studentCategoryTabs{display:flex;align-items:stretch;gap:0;width:100%;margin:0;padding:0 20px;border-bottom:1px solid #e4eaf4;background:#fff}
+.studentCategoryTab,.studentCategoryActive{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:58px;padding:0 23px;appearance:none;border:0;border-bottom:3px solid transparent;border-radius:0;background:transparent;color:#8390aa;font:800 12px/1.2 "Montserrat",sans-serif;white-space:nowrap;cursor:pointer;transition:color .2s ease,background .2s ease}
+.studentCategoryTab:hover{color:#5369df;background:#f8f8ff}
+.studentCategoryActive{border-bottom-color:#3979f6;color:#2864e8}
+.studentCategoryTab span,.studentCategoryActive span{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 7px;border-radius:99px;background:#edf1fa;color:#667795;font:900 10px "Montserrat",sans-serif}
+.studentCategoryActive span{background:#e7edff;color:#2864e8}
+
+/* STUDENT DIRECTORY CARDS */
+.studentCards{display:grid;gap:30px;padding:24px 20px;background:#fff}
+.studentCard{position:relative;overflow:hidden;display:grid;gap:0;padding:22px 24px;border:1px solid #dce5f2;border-top:5px solid #4385ff;border-radius:22px;background:linear-gradient(145deg,#fff 0%,#fbfcff 100%);box-shadow:0 12px 28px rgba(34,54,90,.08);transition:transform .22s ease,box-shadow .22s ease}
+.studentCard:hover{transform:translateY(-3px);box-shadow:0 18px 38px rgba(34,54,90,.12)}
+.studentCardSection{display:flex;flex-direction:column;gap:12px;padding:17px 0;border-bottom:1px dashed #d6dfec}
+.studentCardSection:first-child{padding-top:13px}
+.studentCardLabel{color:#64748f;font:900 10px/1.3 "Montserrat",sans-serif;letter-spacing:1px}
+.studentCardIdentity{display:flex;align-items:center;gap:13px}
+.studentCardAvatar,.studentCardPhoto{display:grid;place-items:center;flex:0 0 52px;width:52px;height:52px;border:1px solid #d7dff0;border-radius:50%;background:linear-gradient(145deg,#edf1f8,#dce5f2);color:#667895;font:900 15px "Montserrat",sans-serif}
+.studentCardPhoto{display:block;object-fit:cover}
+.studentCardIdentity strong{display:block;color:#1c2944;font:900 15px/1.35 "Montserrat",sans-serif;text-transform:uppercase}
+.studentCardIdentity small{display:block;margin-top:4px;color:#3979ee;font:800 10px "Montserrat",sans-serif}
+.studentCourse{width:100%;padding:10px 12px;border:1px solid #e0e7f1;border-radius:10px;background:#f2f5fa;color:#34425e;font:800 11px "Montserrat",sans-serif}
+.studentCardContact{display:grid;gap:8px}
+.studentCardContact span{display:flex;align-items:center;gap:9px;color:#566783;font:600 11px "Inter",sans-serif;overflow-wrap:anywhere}
+.studentCardContact svg{flex:0 0 auto;color:#8b9ab3}
+.studentCardStatus{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px;min-height:48px}
+.studentStatusBadge,.examineeBadge{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:27px;padding:0 13px;border-radius:99px;font:900 9px "Montserrat",sans-serif;letter-spacing:.4px}
+.studentActive{border:1px solid #9cebc9;background:#dff9ed;color:#07875d}
+.studentSuspended{border:1px solid #ffd7a4;background:#fff2df;color:#c47718}
+.examineeBadge{border:1px solid #bfd5ff;border-radius:6px;background:#e6efff;color:#2864e8}
+.studentCardOperations{display:flex;flex-direction:column;gap:12px;padding-top:17px}
+.studentCardActions{display:flex;justify-content:flex-end;align-items:center;gap:9px;flex-wrap:wrap}
+.studentCardActions button{display:grid;place-items:center;width:43px;height:43px;appearance:none;border:1px solid #e1e7f0;border-radius:12px;background:#f5f7fb;color:#62738f;cursor:pointer;transition:transform .18s ease,box-shadow .18s ease}
+.studentCardActions button:hover{transform:translateY(-3px);box-shadow:0 7px 15px rgba(30,50,90,.12)}
+.studentCardActions .cardSuspend{border-color:#ffdf9c;background:#fff8e8;color:#d68a16}
+.studentCardActions .cardRestore{border-color:#bcebd5;background:#effbf5;color:#168e64}
+.studentCardActions .cardDelete{border-color:#ffd4d4;background:#fff3f3;color:#d44d59}
+.studentCards>.emptyState{min-height:260px;padding:35px 15px;border:1px dashed #dce4f1;border-radius:18px;background:#fcfdff}
+
+/* STUDENT PHOTO UPLOAD */
+.studentPhotoField{display:flex;align-items:center;gap:18px;margin:0 0 20px;padding:16px;border:1px dashed #d9def0;border-radius:16px;background:linear-gradient(135deg,#fbfaff,#f7faff)}
+.studentPhotoPreview{display:grid;place-items:center;flex:0 0 104px;width:104px;height:116px;overflow:hidden;border:1px solid #e2e5f2;border-radius:14px;background:#eeebff;color:#8068e9}
+.studentPhotoPreview img{display:block;width:100%;height:100%;object-fit:cover}
+.studentPhotoControls{display:grid;gap:7px;min-width:0}
+.studentPhotoControls strong{color:#263451;font:850 13px "Montserrat",sans-serif}
+.studentPhotoControls small{color:#8490a8;font:500 11px/1.5 "Inter",sans-serif}
+.studentPhotoButtons{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:3px}
+.photoChooseButton,.photoRemoveButton{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:0 12px;border:1px solid #ded8ff;border-radius:10px;background:#f2efff;color:#7059df;font:800 10px "Montserrat",sans-serif;cursor:pointer}
+.photoRemoveButton{border-color:#f5d7d7;background:#fff5f5;color:#c64c58}
+
+@media(max-width:700px){
+ .studentCategoryTabs{display:flex;overflow-x:auto;padding:0 10px;scrollbar-width:none}
+ .studentCategoryTabs::-webkit-scrollbar{display:none}
+ .studentCategoryTab,.studentCategoryActive{flex:0 0 auto;min-height:52px;padding:0 13px;gap:6px;font-size:10px}
+ .studentCategoryTab span,.studentCategoryActive span{min-width:21px;height:21px;font-size:9px}
+ .studentCards{gap:19px;padding:16px 12px}
+ .studentCard{padding:17px 16px;border-radius:18px}
+ .studentCardSection{padding:14px 0}
+ .studentCardIdentity strong{font-size:13px}
+ .studentCardActions{justify-content:flex-start}
+ .studentCardActions button{width:40px;height:40px}
+}
+@media(max-width:560px){.studentPhotoField{align-items:flex-start;gap:12px;padding:12px}.studentPhotoPreview{flex-basis:82px;width:82px;height:96px}}
+@media(prefers-reduced-motion:reduce){.studentCard,.studentCardActions button,.studentCategoryTab,.studentCategoryActive{transition:none}}

@@ -1,0 +1,287 @@
+
+/* SECTION 1: BASE */
+.shell{display:flex;min-height:100vh;background:#f3f6fc;color:#263653;font-family:Arial,Helvetica,sans-serif}
+.loading{min-height:100vh;display:grid;place-items:center;background:#f3f6fc}
+.loadingCard{display:flex;flex-direction:column;align-items:center;gap:12px;padding:35px;border-radius:18px;background:white;color:#4265dc;box-shadow:0 10px 35px #1d376014}
+.loadingCard strong{color:#243653}
+.loadingCard span{color:#8b97ac;font-size:12px}
+
+/* SECTION 2: SIDEBAR */
+.sidebar{position:sticky;top:0;width:270px;min-width:270px;height:100vh;display:flex;flex-direction:column;padding:20px 14px;background:linear-gradient(180deg,#14213e,#243d68);box-sizing:border-box;z-index:30}
+.brand{display:flex;align-items:center;gap:11px;padding:0 7px 19px;border-bottom:1px solid #ffffff20}
+.brandIcon{width:44px;height:44px;display:grid;place-items:center;border-radius:14px;background:linear-gradient(145deg,#7393ff,#4569dc);color:white}
+.brand strong{display:block;color:white;font-size:14px;font-weight:900;letter-spacing:1.4px}
+.brand small{display:block;margin-top:5px;color:#afc0e5;font-size:9px;font-weight:800;letter-spacing:2px}
+.closeMenu{display:none}
+
+/* SECTION 3: STAFF PROFILE */
+.staffMini{display:flex;align-items:center;gap:10px;padding:13px;margin:17px 0 21px;border:1px solid #ffffff20;border-radius:14px;background:#ffffff12}
+.staffAvatar{width:41px;height:41px;display:grid;place-items:center;flex-shrink:0;border-radius:13px;background:#e6edff;color:#315bd6;font-weight:900;font-size:17px}
+.staffMini>div:nth-child(2){flex:1;min-width:0}
+.staffMini strong{display:block;overflow:hidden;color:white;font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.staffMini small{display:block;margin-top:4px;color:#b9c8e5;font-size:10px}
+.staffMini>i{width:8px;height:8px;border-radius:50%;background:#3bd49a}
+
+/* SECTION 4: NAVIGATION */
+.navigation{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#8295bb transparent}
+.navGroup{margin-bottom:20px}
+.navGroup>small{display:block;padding:0 10px 9px;color:#91a6d0;font-size:9px;font-weight:900;letter-spacing:1.6px}
+.navGroup button{width:100%;min-height:44px;display:flex;align-items:center;gap:11px;margin:3px 0;padding:10px 12px;border:0;border-radius:10px;background:transparent;color:#c3cee6;text-align:left;font-size:12px;font-weight:650;cursor:pointer;transition:.2s}
+.navGroup button svg{flex-shrink:0}
+.navGroup button:hover{background:#ffffff12;color:white}
+.navGroup button.activeNav{background:linear-gradient(100deg,#4169e6,#7188f4);color:white;box-shadow:0 7px 18px #365bcb45}
+.logout{min-height:44px;display:flex;align-items:center;gap:10px;margin-top:12px;padding:0 13px;border:1px solid #ff9aa533;border-radius:10px;background:#ff7b8b15;color:#ffb5bd;font-size:12px;font-weight:800;cursor:pointer}
+
+/* SECTION 5: MAIN AND TOPBAR */
+.main{flex:1;min-width:0}
+.topbar{position:sticky;top:0;z-index:20;min-height:80px;display:flex;align-items:center;gap:14px;padding:0 27px;border-bottom:1px solid #e8edf5;background:#ffffffed;backdrop-filter:blur(14px)}
+.topTitle{flex:1;min-width:0}
+.topTitle small{color:#8795b1;font-size:9px;font-weight:900;letter-spacing:1.5px}
+.topTitle h1{margin:5px 0 0;color:#1e2c48;font-size:21px;font-weight:900}
+.topActions{display:flex;align-items:center;gap:12px}
+.portalStatus{color:#18865e;font-size:10px;font-weight:850}
+.refreshButton{display:flex;align-items:center;gap:7px;padding:10px 13px;border:1px solid #dfe6f1;border-radius:10px;background:white;color:#42536f;font-size:11px;font-weight:800;cursor:pointer}
+.topAvatar{width:39px;height:39px;border:0;border-radius:50%;background:#e5ecff;color:#315bd6;font-weight:900;cursor:pointer}
+.menuButton{display:none}
+.content{max-width:1550px;margin:auto;padding:25px 28px 45px;box-sizing:border-box}
+
+/* SECTION 6: WELCOME */
+.welcome{min-height:185px;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:29px 31px;margin-bottom:20px;border-radius:20px;background:linear-gradient(115deg,#2d50c5,#7389ef);color:white;box-shadow:0 12px 30px #385bc52b;box-sizing:border-box}
+.welcome>div>span{font-size:10px;font-weight:900;letter-spacing:2px;color:#e0e7ff}
+.welcome h2{margin:10px 0;font-size:28px;font-weight:900;overflow-wrap:anywhere}
+.welcome p{max-width:490px;margin:0 0 13px;color:#e8edff;font-size:13px;line-height:1.7}
+.welcome small{color:#e0e7ff;font-size:11px}
+.welcome>svg{flex-shrink:0}
+
+/* SECTION 7: STATS */
+.statsGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:20px}
+.statsGrid article{min-width:0;display:flex;flex-direction:column;gap:9px;padding:17px;border:1px solid #e7ebf3;border-radius:15px;background:white;box-shadow:0 5px 17px #233d6a08}
+.statsGrid article>div{width:39px;height:39px;display:grid;place-items:center;border-radius:12px}
+.statsGrid article>div svg{width:20px;height:20px}
+.statsGrid article strong{color:#263653;font-size:24px;font-weight:900;overflow-wrap:anywhere}
+.statsGrid article span{color:#8490a5;font-size:11px}
+.statBlue>div{background:#e8edff;color:#4267df}
+.statPurple>div{background:#f0eaff;color:#8960d7}
+.statGreen>div{background:#e1f7ed;color:#159b6c}
+.statOrange>div{background:#fff0df;color:#df8a30}
+
+/* SECTION 8: PANELS */
+.panel{min-width:0;padding:22px;margin-bottom:19px;border:1px solid #e7ebf3;border-radius:17px;background:white;box-shadow:0 5px 18px #20375f07;box-sizing:border-box}
+.panelHeading{display:flex;align-items:center;justify-content:space-between;gap:13px;margin-bottom:19px}
+.panelHeading h2{margin:5px 0 0;color:#293957;font-size:19px;font-weight:900}
+.panelHeading h3{margin:5px 0 0;color:#293957;font-size:16px;font-weight:900}
+.eyebrow{color:#8291b1;font-size:9px;font-weight:900;letter-spacing:1.8px}
+.description{margin:7px 0 0;color:#8793a9;font-size:11px;line-height:1.6}
+.textButton{border:0;background:transparent;color:#315bd6;font-size:11px;font-weight:900;cursor:pointer}
+.countBadge{padding:8px 12px;border-radius:22px;background:#edf1ff;color:#315bd6;font-size:10px;font-weight:900;white-space:nowrap}
+
+/* SECTION 9: BATCH CARDS */
+.batchGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.batchCard,.homeworkCard,.examCard,.noticeCard{min-width:0;padding:18px;border:1px solid #e4eaff;border-radius:15px;background:linear-gradient(145deg,#fff,#f4f6ff);box-shadow:0 5px 17px #334b8a08;transition:.2s}
+.batchCard:hover,.homeworkCard:hover,.examCard:hover,.noticeCard:hover{transform:translateY(-2px);box-shadow:0 10px 23px #334b8a12}
+.batchCard h3,.homeworkCard h3,.examCard h3,.noticeCard h3{margin:12px 0 6px;color:#293957;font-size:15px;font-weight:900;overflow-wrap:anywhere}
+.batchCard p,.homeworkCard p,.examCard p,.noticeCard p{margin:0 0 12px;color:#8490a7;font-size:11px;line-height:1.6;overflow-wrap:anywhere}
+.batchCard>small{display:block;margin-top:7px;color:#8793a9;font-size:10px;overflow-wrap:anywhere}
+.cardIconBlue,.cardIconPurple,.cardIconOrange,.cardIconPink,.cardIconGreen{width:40px;height:40px;display:grid;place-items:center;border-radius:12px}
+.cardIconBlue{background:#e8edff;color:#4166d9}
+.cardIconPurple{background:#f0eaff;color:#895ed7}
+.cardIconOrange{background:#fff0df;color:#dd8b32}
+.cardIconPink{background:#ffeaf0;color:#d95682}
+.cardIconGreen{background:#e0f7eb;color:#16996b}
+.cardMeta{display:flex;align-items:center;gap:7px;margin-top:9px;color:#7c8ba5;font-size:10px;font-weight:700}
+
+/* SECTION 10: TIMING */
+.timingList{display:flex;flex-direction:column;gap:7px;margin-top:10px}
+.timingList>div{display:flex;align-items:flex-start;gap:7px;color:#4165d5;font-size:11px;font-weight:750;line-height:1.5;overflow-wrap:anywhere}
+.timingList svg{flex-shrink:0;margin-top:1px}
+.noTiming{display:block;margin-top:9px;color:#9aa4b6;font-size:10px}
+
+/* SECTION 11: QUICK ACTIONS */
+.quickGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:20px}
+.quickGrid button{min-height:85px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:10px;padding:15px;border:1px solid #e6eaf3;border-radius:14px;background:white;color:#40516d;font-size:11px;font-weight:850;cursor:pointer;transition:.2s}
+.quickGrid button svg{color:#4165d5}
+.quickGrid button:hover{border-color:#bdcbff;background:#f7f9ff;transform:translateY(-2px)}
+
+/* SECTION 12: PROFILE */
+.profileAvatar{width:53px;height:53px;display:grid;place-items:center;border-radius:16px;background:#e6edff;color:#315bd6;font-size:22px;font-weight:900}
+.profileGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.profileGrid>div{min-width:0;padding:15px;border:1px solid #e8edf5;border-radius:12px;background:#f9faff}
+.profileGrid span{display:block;margin-bottom:7px;color:#8591a6;font-size:10px;font-weight:750}
+.profileGrid strong{color:#2b3a57;font-size:12px;overflow-wrap:anywhere}
+.infoNote{padding:13px;margin-top:16px;border-radius:10px;background:#eef3ff;color:#687b9d;font-size:11px;line-height:1.6}
+
+/* SECTION 13: FILTERS */
+.filters{display:flex;gap:11px;margin-bottom:17px}
+.searchBox{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;gap:9px;padding:0 12px;border:1px solid #dfe5ef;border-radius:10px;background:white;color:#8b98ac}
+.searchBox input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#34435c;font:inherit;font-size:12px}
+.filters select{min-width:190px;min-height:44px;padding:0 12px;border:1px solid #dfe5ef;border-radius:10px;background:white;color:#34435c;font-size:12px}
+
+/* SECTION 14: STUDENT CARDS */
+.studentGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.studentCard{min-width:0;padding:17px;border:1px solid #dfe7ff;border-radius:16px;background:linear-gradient(145deg,#fff,#f0f4ff);box-shadow:0 6px 18px #3655a00a}
+.studentTop{display:flex;align-items:center;justify-content:space-between;margin-bottom:13px}
+.studentAvatar{width:47px;height:47px;flex-shrink:0;display:grid;place-items:center;overflow:hidden;border:3px solid white;border-radius:15px;background:linear-gradient(145deg,#5475e7,#8a9df4);color:white;font-size:18px;font-weight:900;box-shadow:0 4px 12px #4769d72a}
+.studentAvatar img{width:100%;height:100%;object-fit:cover}
+.studentIndex{padding:6px 10px;border-radius:20px;background:#e5ecff;color:#4164d3;font-size:10px;font-weight:900}
+.studentCard h3{margin:0 0 5px;color:#293957;font-size:15px;font-weight:900;overflow-wrap:anywhere}
+.studentCard>p{margin:0 0 14px;color:#8591a8;font-size:10px}
+.infoRows{display:flex;flex-direction:column;gap:7px}
+.infoRows>div{display:flex;justify-content:space-between;gap:9px;padding:9px 10px;border:1px solid #e8edfa;border-radius:9px;background:#ffffffc9}
+.infoRows span{color:#8390a7;font-size:10px}
+.infoRows strong{max-width:62%;color:#34466a;font-size:10px;text-align:right;overflow-wrap:anywhere}
+.studentStatus{display:flex;align-items:center;gap:7px;padding-top:11px;margin-top:12px;border-top:1px solid #e3eafa;color:#159568;font-size:10px;font-weight:850}
+.studentStatus i{width:7px;height:7px;border-radius:50%;background:#24bd84}
+
+/* SECTION 15: ATTENDANCE */
+.attendanceSummary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:17px}
+.attendanceSummary article{display:flex;flex-direction:column;gap:7px;padding:14px;border:1px solid #e4eaf3;border-radius:13px;background:#f5f7ff}
+.attendanceSummary article:nth-child(1){background:#eaf8f1;border-color:#d4efdf}
+.attendanceSummary article:nth-child(2){background:#fff0f1;border-color:#ffe0e3}
+.attendanceSummary article:nth-child(3){background:#eef2ff;border-color:#dce5ff}
+.attendanceSummary span{color:#77859d;font-size:10px;font-weight:750}
+.attendanceSummary strong{color:#273853;font-size:23px;font-weight:900}
+.attendanceCard{min-width:0;padding:15px;border:1px solid #e4eaf4;border-radius:15px;background:linear-gradient(145deg,#fff,#f8faff)}
+.attendanceHead{display:flex;align-items:center;gap:10px}
+.attendanceStudent{flex:1;min-width:0}
+.attendanceStudent h3{margin:0 0 5px;color:#293957;font-size:12px;font-weight:900;overflow-wrap:anywhere}
+.attendanceStudent span{color:#8995aa;font-size:10px}
+.batchTag{display:flex;align-items:center;gap:7px;padding:10px;margin:13px 0;border-radius:9px;background:#edf2ff;color:#4865c3;font-size:10px;font-weight:750}
+.attendanceActions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.presentButton,.absentButton{min-height:39px;display:flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:9px;font-size:10px;font-weight:850;cursor:pointer}
+.presentButton{background:#dcf6e9;color:#168558}
+.absentButton{background:#ffe6e8;color:#d64c5a}
+.presentBadge,.absentBadge,.pendingBadge{padding:6px 9px;border-radius:20px;font-size:9px;font-weight:850;white-space:nowrap}
+.presentBadge{background:#e2f7eb;color:#168558}
+.absentBadge{background:#ffe9eb;color:#d64c5a}
+.pendingBadge{background:#fff4df;color:#a66a10}
+
+/* SECTION 16: FORMS */
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.form label{min-width:0;display:flex;flex-direction:column;gap:8px;color:#64728a;font-size:11px;font-weight:800}
+.form input,.form select,.form textarea{width:100%;min-width:0;min-height:44px;padding:11px 12px;border:1px solid #dfe5ef;border-radius:9px;outline:0;background:white;color:#26354c;font-family:inherit;font-size:12px;box-sizing:border-box}
+.form textarea{min-height:105px;resize:vertical}
+.form input:focus,.form select:focus,.form textarea:focus{border-color:#5476e5;box-shadow:0 0 0 3px #5476e51a}
+.fullField{grid-column:1/-1}
+.primaryButton{width:fit-content;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 17px;border:0;border-radius:9px;background:#3157d5;color:white;font-size:11px;font-weight:850;cursor:pointer}
+
+/* SECTION 17: TIMETABLE */
+.timetableCard{padding:18px;margin-bottom:14px;border:1px solid #e0e8ff;border-radius:15px;background:linear-gradient(145deg,#fff,#f4f6ff)}
+.timetableCard>.timingList{padding:13px;border-radius:10px;background:#edf2ff}
+.timeForm{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin-top:17px}
+.timeForm label{flex:1;min-width:110px;display:flex;flex-direction:column;gap:6px;color:#7b879a;font-size:10px;font-weight:800}
+.timeForm input,.timeForm select{width:100%;min-height:42px;padding:9px;border:1px solid #dfe5ef;border-radius:8px;background:white;color:#34435c;box-sizing:border-box}
+.timeForm button{min-height:42px;padding:10px 15px;border:0;border-radius:8px;background:#3157d5;color:white;font-size:10px;font-weight:850;cursor:pointer}
+
+/* SECTION 18: EXAM AND RESULTS */
+.examStatus{display:inline-flex;width:fit-content;padding:6px 10px;margin-top:10px;border-radius:20px;background:#fff1dc;color:#ad731d;font-size:10px;font-weight:850}
+.resultGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.resultCard{padding:18px;border:1px solid #e1e7ff;border-radius:15px;background:linear-gradient(145deg,#fff,#f2f4ff)}
+.resultTop{display:flex;align-items:center;justify-content:space-between;margin-bottom:13px}
+.resultTop>span{padding:7px 11px;border-radius:20px;background:#e3f7ed;color:#188459;font-size:11px;font-weight:900}
+.resultCard h3{margin:0 0 5px;color:#293957;font-size:14px;font-weight:900}
+.resultCard p{margin:0 0 13px;color:#8793aa;font-size:10px}
+.resultMarks{display:flex;align-items:baseline;gap:7px;margin-bottom:11px}
+.resultMarks strong{color:#315bd6;font-size:25px;font-weight:900}
+.resultMarks span{color:#8591a8;font-size:10px}
+.progress{height:8px;overflow:hidden;border-radius:10px;background:#e5eafa}
+.progress div{height:100%;border-radius:10px;background:linear-gradient(90deg,#4267dc,#7d91f3)}
+.resultCard>small{display:block;margin-top:10px;color:#7d8ba5;font-size:10px}
+
+/* SECTION 19: SALARY */
+.salaryHero{display:flex;align-items:center;gap:15px;padding:22px;margin-bottom:17px;border-radius:17px;background:linear-gradient(115deg,#147e70,#35b99a);color:white;box-shadow:0 10px 25px #1c9a7e29}
+.salaryHero>div{width:52px;height:52px;display:grid;place-items:center;border-radius:15px;background:#ffffff25}
+.salaryHero section{display:flex;flex-direction:column;gap:6px}
+.salaryHero span{color:#dcfff2;font-size:11px}
+.salaryHero strong{color:white;font-size:26px;font-weight:900}
+.salaryGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.salaryCard{padding:18px;border:1px solid #d9efe4;border-radius:15px;background:linear-gradient(145deg,#fff,#effaf4)}
+.salaryTop{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.salaryCard h3{margin:0 0 5px;color:#2a4050;font-size:15px;font-weight:900}
+.salaryCard p{margin:0 0 14px;color:#80938d;font-size:10px}
+.salaryAmount{padding:13px;border-radius:11px;background:#e1f7ea;color:#14845b;font-size:23px;font-weight:900}
+.salaryAmount small{display:block;margin-top:4px;color:#6d9b83;font-size:10px;font-weight:700}
+.salaryRows{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.salaryRows>div{display:flex;justify-content:space-between;gap:10px}
+.salaryRows span{color:#81938a;font-size:10px}
+.salaryRows strong{color:#405b4e;font-size:10px;text-align:right}
+.paidBadge{padding:6px 10px;border-radius:20px;background:#dff6e8;color:#168558;font-size:10px;font-weight:850}
+
+/* SECTION 20: EMPTY AND MESSAGE */
+.emptyCard{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:34px 18px;margin-top:13px;border:1px dashed #d8e1f0;border-radius:15px;background:linear-gradient(145deg,#f8faff,#f0f4ff);color:#7790d7;text-align:center}
+.emptyCard h3{margin:12px 0 5px;color:#30415f;font-size:14px;font-weight:900}
+.emptyCard p{max-width:300px;margin:0;color:#8491a9;font-size:11px;line-height:1.7}
+.message{display:flex;align-items:center;gap:9px;padding:12px 14px;margin-bottom:16px;border:1px solid #ccebd9;border-radius:10px;background:#edfaf2;color:#167747;font-size:11px;font-weight:700}
+.message span{flex:1}
+.message button{border:0;background:transparent;color:inherit;font-size:19px;cursor:pointer}
+
+/* SECTION 21: TABLET */
+@media(max-width:1100px){
+  .sidebar{width:245px;min-width:245px}
+  .content{padding:21px}
+  .statsGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .quickGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+/* SECTION 22: MOBILE */
+@media(max-width:760px){
+  .shell{display:block;min-height:100vh}
+  .sidebar{position:fixed;top:0;bottom:0;left:0;width:min(305px,88vw);min-width:0;height:100dvh;padding:19px 14px 14px;transform:translateX(-110%);visibility:hidden;transition:transform .25s ease,visibility .25s ease;box-shadow:18px 0 55px #07112555}
+  .sidebarOpen{transform:translateX(0);visibility:visible}
+  .closeMenu{width:35px;height:35px;display:grid;place-items:center;margin-left:auto;border:0;border-radius:9px;background:#ffffff19;color:white}
+  .overlay{position:fixed;inset:0;z-index:29;width:100%;height:100%;border:0;background:#07112580;backdrop-filter:blur(2px)}
+  .main{width:100%;min-height:100vh}
+  .topbar{min-height:69px;padding:0 12px;gap:9px}
+  .menuButton{width:38px;height:38px;flex-shrink:0;display:grid;place-items:center;border:0;border-radius:10px;background:#eef2ff;color:#40516e}
+  .topTitle small{font-size:7px;letter-spacing:1px}
+  .topTitle h1{font-size:15px}
+  .topActions{gap:7px}
+  .portalStatus{display:none}
+  .refreshButton{width:36px;height:36px;justify-content:center;padding:0;font-size:0}
+  .refreshButton svg{width:17px;height:17px}
+  .topAvatar{width:34px;height:34px}
+  .content{padding:15px 12px 30px}
+  .welcome{min-height:150px;padding:20px 16px;margin-bottom:13px;border-radius:16px}
+  .welcome h2{font-size:21px}
+  .welcome p{font-size:11px}
+  .welcome>svg{width:40px;height:40px}
+  .statsGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-bottom:14px}
+  .statsGrid article{padding:13px 11px;border-radius:13px}
+  .statsGrid article strong{font-size:20px}
+  .statsGrid article span{font-size:9px}
+  .panel{padding:15px 12px;margin-bottom:13px;border-radius:14px}
+  .panelHeading{align-items:flex-start;flex-wrap:wrap;gap:9px}
+  .panelHeading h2{font-size:16px}
+  .batchGrid,.studentGrid,.resultGrid,.salaryGrid{grid-template-columns:1fr;gap:11px}
+  .quickGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .quickGrid button{min-height:72px;padding:12px;font-size:10px}
+  .profileGrid{grid-template-columns:1fr;gap:9px}
+  .filters{flex-direction:column}
+  .filters select{width:100%;min-width:0}
+  .form{grid-template-columns:1fr;gap:11px}
+  .fullField{grid-column:auto}
+  .primaryButton{width:100%;min-height:45px}
+  .attendanceSummary{gap:6px}
+  .attendanceSummary article{padding:10px 7px}
+  .attendanceSummary span{font-size:9px}
+  .attendanceSummary strong{font-size:19px}
+  .timeForm{flex-direction:column;align-items:stretch}
+  .timeForm label,.timeForm button{width:100%}
+  .salaryHero{padding:17px}
+  .salaryHero strong{font-size:23px}
+}
+
+/* SECTION 23: SMALL MOBILE */
+@media(max-width:380px){
+  .topbar{padding:0 8px;gap:7px}
+  .topTitle h1{font-size:6px}
+  .topTitle small{font-size:6px}
+  .content{padding-left:9px;padding-right:9px}
+  .welcome{padding:17px 13px}
+  .welcome h2{font-size:18px}
+  .welcome>svg{width:33px;height:33px}
+  .statsGrid article{padding:11px 9px}
+  .statsGrid article strong{font-size:18px}
+  .attendanceSummary{gap:4px}
+  .attendanceSummary article{padding:8px 5px}
+  .attendanceSummary strong{font-size:17px}
+}
