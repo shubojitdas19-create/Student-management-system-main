@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Building2,
@@ -74,9 +74,6 @@ type Tab = "inventory" | "assets";
 type StockFilter = "all" | "in-stock" | "low-stock";
 type AssetStatusFilter = "all" | "Available" | "In Use" | "Maintenance";
 
-const INVENTORY_KEY = "study_arena_resources_inventory_v1";
-const ASSETS_KEY = "study_arena_resources_assets_v1";
-
 const INVENTORY_CATEGORIES = [
   "Stationery",
   "Teaching Materials",
@@ -131,7 +128,6 @@ const money = (n: number) =>
   }).format(Number(n || 0));
 
 const today = () => new Date().toISOString().slice(0, 10);
-const makeId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 const emptyInventory = {
   name: "",
@@ -193,25 +189,30 @@ export default function ResourcesAssetsPage() {
   const [inventoryForm, setInventoryForm] = useState(emptyInventory);
   const [assetForm, setAssetForm] = useState(emptyAsset);
 
-  useEffect(() => {
+  const loadResources = useCallback(async () => {
     try {
-      const inv = localStorage.getItem(INVENTORY_KEY);
-      const ast = localStorage.getItem(ASSETS_KEY);
-      if (inv) setInventory(JSON.parse(inv));
-      if (ast) setAssets(JSON.parse(ast));
-    } catch {
-      // Storage unavailable; start with empty registers
+      const response = await fetch("/api/admin/resources", {
+        cache: "no-store",
+      });
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Failed to load resources.");
+      }
+      setInventory((json.inventory || []) as InventoryItem[]);
+      setAssets((json.assets || []) as AssetItem[]);
+    } catch (error) {
+      toast.error(
+        "Load failed",
+        error instanceof Error ? error.message : "Failed to load inventory and assets."
+      );
+    } finally {
+      setReady(true);
     }
-    setReady(true);
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
-    if (ready) localStorage.setItem(INVENTORY_KEY, JSON.stringify(inventory));
-  }, [inventory, ready]);
-
-  useEffect(() => {
-    if (ready) localStorage.setItem(ASSETS_KEY, JSON.stringify(assets));
-  }, [assets, ready]);
+    void loadResources();
+  }, [loadResources]);
 
   const categories = useMemo(
     () =>
@@ -328,70 +329,104 @@ export default function ResourcesAssetsPage() {
     setShowForm(true);
   }
 
-  function saveInventory(e: React.FormEvent<HTMLFormElement>) {
+  async function saveInventory(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const item: InventoryItem = {
-      ...inventoryForm,
-      name: inventoryForm.name.trim(),
-      id: editingId || makeId(),
-      quantity: Math.max(0, Number(inventoryForm.quantity)),
-      purchasePrice: Math.max(0, Number(inventoryForm.purchasePrice)),
-      createdAt: editingId
-        ? inventory.find((x) => x.id === editingId)?.createdAt ||
-          new Date().toISOString()
-        : new Date().toISOString(),
-    };
-    setInventory((old) =>
-      editingId ? old.map((x) => (x.id === editingId ? item : x)) : [item, ...old]
-    );
-    setShowForm(false);
-    setEditingId(null);
-    toast.success(
-      editingId ? "Inventory item updated" : "Inventory item added",
-      `${item.name} · ${item.quantity} ${item.unit}`
-    );
+    try {
+      const payload = {
+        ...inventoryForm,
+        id: editingId ?? undefined,
+        kind: "inventory",
+        name: inventoryForm.name.trim(),
+        quantity: Math.max(0, Number(inventoryForm.quantity)),
+        purchasePrice: Math.max(0, Number(inventoryForm.purchasePrice)),
+      };
+      const response = await fetch("/api/admin/resources", {
+        method: editingId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Failed to save inventory item.");
+      }
+      await loadResources();
+      setShowForm(false);
+      setEditingId(null);
+      toast.success(
+        editingId ? "Inventory item updated" : "Inventory item added",
+        `${payload.name} · ${payload.quantity} ${inventoryForm.unit}`
+      );
+    } catch (error) {
+      toast.error(
+        "Save failed",
+        error instanceof Error ? error.message : "Failed to save inventory item."
+      );
+    }
   }
 
-  function saveAsset(e: React.FormEvent<HTMLFormElement>) {
+  async function saveAsset(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const item: AssetItem = {
-      ...assetForm,
-      name: assetForm.name.trim(),
-      id: editingId || makeId(),
-      purchaseCost: Math.max(0, Number(assetForm.purchaseCost)),
-      createdAt: editingId
-        ? assets.find((x) => x.id === editingId)?.createdAt ||
-          new Date().toISOString()
-        : new Date().toISOString(),
-    };
-    setAssets((old) =>
-      editingId ? old.map((x) => (x.id === editingId ? item : x)) : [item, ...old]
-    );
-    setShowForm(false);
-    setEditingId(null);
-    toast.success(
-      editingId ? "Asset updated" : "Asset registered",
-      `${item.name} · ${money(item.purchaseCost)}`
-    );
+    try {
+      const payload = {
+        ...assetForm,
+        id: editingId ?? undefined,
+        kind: "asset",
+        name: assetForm.name.trim(),
+        purchaseCost: Math.max(0, Number(assetForm.purchaseCost)),
+      };
+      const response = await fetch("/api/admin/resources", {
+        method: editingId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Failed to save asset.");
+      }
+      await loadResources();
+      setShowForm(false);
+      setEditingId(null);
+      toast.success(
+        editingId ? "Asset updated" : "Asset registered",
+        `${payload.name} · ${money(payload.purchaseCost)}`
+      );
+    } catch (error) {
+      toast.error(
+        "Save failed",
+        error instanceof Error ? error.message : "Failed to save asset."
+      );
+    }
   }
 
   async function removeItem(item: InventoryItem | AssetItem) {
     const ok = await confirmAction({
       title: `Delete ${item.name}?`,
       description:
-        "This record will be permanently removed from your local register.",
+        "This record will be permanently removed from the database register.",
       confirmLabel: "Delete record",
       tone: "danger",
     });
     if (!ok) return;
 
-    if (isInventoryItem(item)) {
-      setInventory((old) => old.filter((x) => x.id !== item.id));
-    } else {
-      setAssets((old) => old.filter((x) => x.id !== item.id));
+    try {
+      const kind = isInventoryItem(item) ? "inventory" : "asset";
+      const response = await fetch(
+        `/api/admin/resources?kind=${kind}&id=${encodeURIComponent(item.id)}`,
+        { method: "DELETE" }
+      );
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Failed to delete record.");
+      }
+      await loadResources();
+      setDetail(null);
+      toast.success("Record deleted", item.name);
+    } catch (error) {
+      toast.error(
+        "Delete failed",
+        error instanceof Error ? error.message : "Failed to delete record."
+      );
     }
-    setDetail(null);
-    toast.success("Record deleted", item.name);
   }
 
   function switchTab(next: Tab) {

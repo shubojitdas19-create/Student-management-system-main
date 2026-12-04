@@ -31,7 +31,9 @@ import {
 import "@/app/admin/admin-tokens.css";
 import {
   BRAND_UPDATED_EVENT,
+  fetchBrandSettings,
   readBrandSettings,
+  resolveBrandIdentity,
   type BrandSettings,
 } from "@/lib/brand-settings";
 
@@ -235,6 +237,11 @@ export function PremiumAuthShell({
 
     const loadBrand = () => setBrand(readBrandSettings());
     loadBrand();
+    void fetchBrandSettings().then((remote) => {
+      if (remote && (remote.instituteName || remote.logoDataUrl)) {
+        setBrand(remote);
+      }
+    });
 
     const syncTheme = () => {
       const next = readSavedTheme();
@@ -272,7 +279,7 @@ export function PremiumAuthShell({
     setTimeout(() => setDemoFilled(false), 1600);
   };
 
-  const instituteName = brand.instituteName?.trim() || "STUDY ARENA";
+  const { instituteName, logoUrl } = resolveBrandIdentity(brand);
   const instituteInitial = instituteName.charAt(0).toUpperCase() || "S";
   const isDark = theme === "dark";
 
@@ -327,14 +334,20 @@ export function PremiumAuthShell({
               href="/"
               className="group inline-flex items-center gap-3 text-white no-underline"
             >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#2563EB] text-[16px] font-bold text-white shadow-[0_8px_24px_-6px_rgba(37,99,235,0.6),inset_0_1px_0_rgba(255,255,255,0.25)] transition-transform duration-200 group-hover:scale-[1.03]">
-                {brand.logoDataUrl ? (
+              <span
+                className={`flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl text-[16px] font-bold transition-transform duration-200 group-hover:scale-[1.03] ${
+                  logoUrl
+                    ? "bg-white ring-1 ring-white/30 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.45)]"
+                    : "bg-[#2563EB] text-white shadow-[0_8px_24px_-6px_rgba(37,99,235,0.6),inset_0_1px_0_rgba(255,255,255,0.25)]"
+                }`}
+              >
+                {logoUrl ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
-                    src={brand.logoDataUrl}
+                    src={logoUrl}
                     alt={instituteName}
                     referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover"
+                    className="h-full w-full object-contain"
                   />
                 ) : (
                   instituteInitial
@@ -450,14 +463,20 @@ export function PremiumAuthShell({
 
               {/* Mobile Compact Brand Lockup */}
               <div className="flex min-w-0 items-center gap-2 lg:hidden">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--sa-accent)] text-[12px] font-bold text-white">
-                  {brand.logoDataUrl ? (
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg text-[12px] font-bold ${
+                    logoUrl
+                      ? "border border-[var(--sa-border)] bg-white"
+                      : "bg-[var(--sa-accent)] text-white"
+                  }`}
+                >
+                  {logoUrl ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
-                      src={brand.logoDataUrl}
+                      src={logoUrl}
                       alt={instituteName}
                       referrerPolicy="no-referrer"
-                      className="h-full w-full object-cover"
+                      className="h-full w-full object-contain"
                     />
                   ) : (
                     instituteInitial

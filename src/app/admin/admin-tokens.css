@@ -17,6 +17,8 @@
    globals.css :root / html.dark-more variables never collide with V2 tokens. */
 :root,
 [data-sa-ui="v2"] {
+  --font-jakarta: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-jetbrains: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   /* Crisp Slate & Cobalt — Light Mode (Default) */
   --sa-canvas: #F8FAFC;
   --sa-surface: #FFFFFF;

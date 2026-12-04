@@ -22,10 +22,6 @@ import {
   X,
 } from "lucide-react";
 
-import { createClient } from "@/lib/supabase/client";
-import { getValidSupabaseUser } from "@/lib/supabase/valid-user";
-import { readRecords } from "@/lib/store";
-
 import {
   ActionButton,
   AdaptiveSheet,
@@ -100,14 +96,7 @@ type Result = {
 type Tab = "exams" | "questions" | "results" | "performance";
 type ModeFilter = "All" | "Offline" | "Online";
 
-const KEYS = {
-  exams: "study_arena_examinations_v1",
-  questions: "study_arena_exam_questions_v1",
-  results: "study_arena_exam_results_v1",
-};
-
-const DB_NAME = "study-arena-exam-files";
-const STORE_NAME = "question-papers";
+const MAX_PAPER_FILE_BYTES = 15 * 1024 * 1024;
 
 const INPUT_CLASS =
   "h-[42px] w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-3 text-[13.5px] text-[var(--sa-text)] placeholder:text-[var(--sa-text-muted)] outline-none transition-all focus:border-[var(--sa-accent)] focus:bg-[var(--sa-surface)] focus:ring-2 focus:ring-[var(--sa-accent-ring)] md:h-[38px]";
@@ -122,22 +111,19 @@ const LABEL_CLASS =
    HELPERS (PRESERVED EXACTLY)
 ===================================================== */
 
-const makeId = () =>
-  typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-function readLocal<T>(key: string): T[] {
-  try {
-    const value = localStorage.getItem(key);
-    return value ? (JSON.parse(value) as T[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeLocal<T>(key: string, value: T[]) {
-  localStorage.setItem(key, JSON.stringify(value));
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result);
+      } else {
+        reject(new Error("Failed to read file."));
+      }
+    };
+    reader.onerror = () => reject(reader.error || new Error("Failed to read file."));
+    reader.readAsDataURL(file);
+  });
 }
 
 function percentage(marks: number, total: number) {
@@ -175,28 +161,16 @@ function getExamStatusTone(
   return "neutral";
 }
 
-function getLocalExamBatches(): Batch[] {
-  const rows = readRecords("batches");
-  const unique = new Map<string, Batch>();
+function normalizeBatchId(value: unknown): string {
+  const raw = String(value ?? "").trim();
+  if (!raw) return "";
+  return raw.startsWith("BAT-") ? raw : `BAT-${raw}`;
+}
 
-  rows.forEach((row) => {
-    const status = String(row.status || "Active")
-      .trim()
-      .toLowerCase();
-    if (["inactive", "archived", "deleted", "suspended"].includes(status))
-      return;
-
-    const id = String(row.id || "").trim();
-    const name = String(row.batchName || row.name || row.title || "").trim();
-    if (!id || !name) return;
-
-    const normalizedName = name.replace(/\s+/g, " ").toLocaleLowerCase();
-    if (!unique.has(normalizedName)) unique.set(normalizedName, { id, name });
-  });
-
-  return Array.from(unique.values()).sort((a, b) =>
-    a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
-  );
+function normalizeStudentId(value: unknown): string {
+  const raw = String(value ?? "").trim();
+  if (!raw) return "";
+  return raw.startsWith("STU-") ? raw : `STU-${raw}`;
 }
 
 function studentBelongsToBatch(student: Student, batch: Batch): boolean {
@@ -218,139 +192,6 @@ function studentBelongsToBatch(student: Student, batch: Batch): boolean {
       normalize(batch.name) &&
       normalize(student.batchName) === normalize(batch.name)
   );
-}
-
-/* =====================================================
-   INDEXED DB QUESTION PAPER STORAGE
-===================================================== */
-
-function openFileDB(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (typeof window === "undefined" || !("indexedDB" in window)) {
-      reject(new Error("IndexedDB is not available in this browser."));
-      return;
-    }
-
-    let request: IDBOpenDBRequest;
-    try {
-      request = window.indexedDB.open(DB_NAME, 2);
-    } catch (error) {
-      reject(
-        error instanceof Error
-          ? error
-          : new Error("Unable to open browser storage.")
-      );
-      return;
-    }
-
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME);
-      }
-    };
-
-    request.onsuccess = () => {
-      const db = request.result;
-      db.onversionchange = () => db.close();
-      resolve(db);
-    };
-
-    request.onerror = () => {
-      reject(
-        request.error ||
-          new Error("Unable to open question paper storage.")
-      );
-    };
-
-    request.onblocked = () => {
-      reject(
-        new Error(
-          "Storage is busy. Close other STUDY ARENA tabs and try again."
-        )
-      );
-    };
-  });
-}
-
-async function savePDF(id: string, file: File): Promise<void> {
-  const db = await openFileDB();
-
-  return new Promise<void>((resolve, reject) => {
-    let settled = false;
-
-    const finish = (error?: Error) => {
-      if (settled) return;
-      settled = true;
-      db.close();
-      if (error) reject(error);
-      else resolve();
-    };
-
-    try {
-      const tx = db.transaction(STORE_NAME, "readwrite");
-      const safeBlob = new Blob([file], {
-        type: file.type || "application/octet-stream",
-      });
-      tx.objectStore(STORE_NAME).put(safeBlob, id);
-
-      tx.oncomplete = () => finish();
-      tx.onerror = () =>
-        finish(
-          new Error(
-            tx.error?.message || "The browser could not save this file."
-          )
-        );
-      tx.onabort = () =>
-        finish(
-          new Error(tx.error?.message || "File saving was interrupted.")
-        );
-    } catch (error) {
-      finish(
-        error instanceof Error
-          ? error
-          : new Error("Unable to write file to browser storage.")
-      );
-    }
-  });
-}
-
-async function getPDF(id: string): Promise<Blob | null> {
-  const db = await openFileDB();
-
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readonly");
-    const request = tx.objectStore(STORE_NAME).get(id);
-
-    request.onsuccess = () => {
-      db.close();
-      resolve((request.result as Blob) || null);
-    };
-
-    request.onerror = () => {
-      db.close();
-      reject(request.error);
-    };
-  });
-}
-
-async function deletePDF(id: string) {
-  const db = await openFileDB();
-
-  return new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readwrite");
-    tx.objectStore(STORE_NAME).delete(id);
-
-    tx.oncomplete = () => {
-      db.close();
-      resolve();
-    };
-
-    tx.onerror = () => {
-      db.close();
-      reject(tx.error);
-    };
-  });
 }
 
 /* =====================================================
@@ -420,207 +261,141 @@ export default function ExaminationResultsModule() {
   });
 
   /* =====================================================
-     PERSISTENCE
+     DATABASE SYNC & LOADERS
   ===================================================== */
 
-  const persistExams = (next: Exam[]) => {
-    setExams(next);
-    writeLocal(KEYS.exams, next);
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event("studentflow-data"));
-    }
-  };
-
-  const persistPapers = (next: QuestionPaper[]) => {
-    setPapers(next);
-    writeLocal(KEYS.questions, next);
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event("studentflow-data"));
-    }
-  };
-
-  const persistResults = (next: Result[]) => {
-    setResults(next);
-    writeLocal(KEYS.results, next);
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event("studentflow-data"));
-    }
-  };
-
   const loadStudentsAndBatches = useCallback(async () => {
-    const localBatchList = getLocalExamBatches();
-    setBatches(localBatchList);
-
     const normalize = (value: unknown) =>
       String(value ?? "")
         .trim()
         .replace(/\s+/g, " ")
         .toLocaleLowerCase();
 
-    const batchById = new Map(
-      localBatchList.map((batch) => [String(batch.id), batch])
-    );
-    const batchByName = new Map(
-      localBatchList.map((batch) => [normalize(batch.name), batch])
-    );
-
-    const localStudentRows = readRecords("students");
-
-    const localStudentList: Student[] = localStudentRows
-      .filter((student) => {
-        const status = normalize(student.status || "active");
-        return !["deleted", "archived", "inactive", "suspended"].includes(
-          status
-        );
-      })
-      .map((student) => {
-        const rawBatchId = String(
-          student.batchId || student.batch_id || student.batchID || ""
-        ).trim();
-
-        const batchObj =
-          typeof student.batch === "object" && student.batch !== null
-            ? (student.batch as { name?: unknown })
-            : null;
-
-        const rawBatchName = String(
-          student.classBatch ||
-            student.batchName ||
-            student.batch_name ||
-            (typeof student.batch === "string"
-              ? student.batch
-              : batchObj?.name) ||
-            student.courseName ||
-            student.course_name ||
-            student.course ||
-            ""
-        ).trim();
-
-        const matchedBatch =
-          (rawBatchId ? batchById.get(rawBatchId) : undefined) ||
-          (rawBatchName
-            ? batchByName.get(normalize(rawBatchName))
-            : undefined);
-
-        const firstName = String(student.firstName || student.first_name || "");
-        const middleName = String(
-          student.middleName || student.middle_name || ""
-        );
-        const lastName = String(student.lastName || student.last_name || "");
-        const fullName =
-          student.name ||
-          [firstName, middleName, lastName].filter(Boolean).join(" ");
-
-        return {
-          id: String(student.id || student.studentId || student.student_id || ""),
-          name: String(fullName || "Unnamed student"),
-          admissionNo: String(
-            student.admissionNo || student.admission_number || ""
-          ),
-          batchId: String(matchedBatch?.id || rawBatchId),
-          batchName: String(
-            matchedBatch?.name || rawBatchName || "Unassigned"
-          ),
-        };
-      })
-      .filter((student) => student.id);
-
-    if (localStudentList.length > 0) {
-      setStudents(localStudentList);
-      return;
-    }
-
     try {
-      const supabase = createClient();
-      const user = await getValidSupabaseUser(supabase);
-      if (!user) {
-        setStudents([]);
-        return;
-      }
+      const [batchesRes, studentsRes] = await Promise.all([
+        fetch("/api/admin/batches", { cache: "no-store" }),
+        fetch("/api/admin/students", { cache: "no-store" }),
+      ]);
 
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("institute_id")
-        .eq("id", user.id)
-        .maybeSingle();
+      const batchesJson = await batchesRes.json();
+      const studentsJson = await studentsRes.json();
 
-      if (profileError || !profile?.institute_id) {
-        setStudents([]);
-        return;
-      }
-
-      const { data: studentRows, error: studentError } = await supabase
-        .from("students")
-        .select("id,first_name,middle_name,last_name,admission_number,batch_id")
-        .eq("institute_id", profile.institute_id);
-
-      if (studentError) {
-        setStudents([]);
-        return;
-      }
-
-      const fallbackStudents: Student[] = (studentRows || []).map((row) => {
-        const record = row as Record<string, unknown>;
-        const batchId = String(record.batch_id || "");
-        return {
-          id: String(record.id),
-          name:
-            [record.first_name, record.middle_name, record.last_name]
-              .filter(Boolean)
-              .join(" ") || "Unnamed student",
-          admissionNo: String(record.admission_number || ""),
-          batchId,
-          batchName: batchById.get(batchId)?.name || "Unassigned",
-        };
+      const uniqueBatches = new Map<string, Batch>();
+      ((batchesJson.batches || []) as Record<string, unknown>[]).forEach((row) => {
+        const status = normalize(row.status || "active");
+        if (["inactive", "archived", "deleted", "suspended"].includes(status))
+          return;
+        const id = normalizeBatchId(row.id);
+        const name = String(row.name || row.batchName || row.title || "").trim();
+        if (!id || !name) return;
+        const normalizedName = normalize(name);
+        if (!uniqueBatches.has(normalizedName)) {
+          uniqueBatches.set(normalizedName, { id, name });
+        }
       });
 
-      setStudents(fallbackStudents);
+      const batchList = Array.from(uniqueBatches.values()).sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
+      );
+      setBatches(batchList);
+
+      const batchById = new Map(batchList.map((b) => [b.id, b]));
+      const batchByName = new Map(
+        batchList.map((b) => [normalize(b.name), b])
+      );
+
+      const studentList: Student[] = (
+        (studentsJson.students || []) as Record<string, unknown>[]
+      )
+        .filter((student) => {
+          const status = normalize(student.status || "active");
+          return !["deleted", "archived", "inactive", "suspended"].includes(
+            status
+          );
+        })
+        .map((student) => {
+          const rawBatchId = normalizeBatchId(
+            student.batch_id ?? student.batchId
+          );
+          const rawBatchName = String(
+            student.batch_name || student.batchName || student.classBatch || ""
+          ).trim();
+
+          const matchedBatch =
+            (rawBatchId ? batchById.get(rawBatchId) : undefined) ||
+            (rawBatchName
+              ? batchByName.get(normalize(rawBatchName))
+              : undefined);
+
+          const fullName = String(
+            student.full_name ||
+              student.name ||
+              [student.first_name, student.middle_name, student.last_name]
+                .filter(Boolean)
+                .join(" ") ||
+              "Unnamed student"
+          ).trim();
+
+          return {
+            id: normalizeStudentId(student.id),
+            name: fullName,
+            admissionNo: String(
+              student.admission_no || student.admissionNo || ""
+            ),
+            batchId: matchedBatch?.id || rawBatchId,
+            batchName:
+              matchedBatch?.name || rawBatchName || "Unassigned",
+          };
+        })
+        .filter((s) => Boolean(s.id));
+
+      setStudents(studentList);
     } catch {
+      setBatches([]);
       setStudents([]);
     }
   }, []);
 
-  const loadLocalData = useCallback(() => {
-    setExams(readLocal<Exam>(KEYS.exams));
-    setPapers(readLocal<QuestionPaper>(KEYS.questions));
-    setResults(readLocal<Result>(KEYS.results));
+  const loadExamData = useCallback(async () => {
+    const response = await fetch("/api/admin/exams", { cache: "no-store" });
+    const json = await response.json();
+    if (!response.ok) {
+      throw new Error(json?.error || "Failed to load examination data.");
+    }
+    setExams((json.exams || []) as Exam[]);
+    setPapers((json.papers || []) as QuestionPaper[]);
+    setResults((json.results || []) as Result[]);
   }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
-    loadLocalData();
-    await loadStudentsAndBatches();
-    setLoading(false);
-  }, [loadLocalData, loadStudentsAndBatches]);
+    try {
+      await Promise.all([loadExamData(), loadStudentsAndBatches()]);
+    } catch (error) {
+      toast.error(
+        "Load failed",
+        error instanceof Error ? error.message : "Unable to load examinations."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [loadExamData, loadStudentsAndBatches, toast]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
   useEffect(() => {
-    const syncBatches = () => {
-      const nextBatches = getLocalExamBatches();
-      setBatches(nextBatches);
-      setExamForm((current) => ({
-        ...current,
-        batchId:
-          current.batchId &&
-          nextBatches.some((batch) => batch.id === current.batchId)
-            ? current.batchId
-            : current.batchId &&
-                !nextBatches.some((batch) => batch.id === current.batchId)
-              ? ""
-              : current.batchId,
-      }));
+    const syncData = () => {
+      void loadStudentsAndBatches();
     };
-
-    window.addEventListener("studentflow-data", syncBatches);
-    window.addEventListener("focus", syncBatches);
+    window.addEventListener("studentflow-data", syncData);
+    window.addEventListener("focus", syncData);
     return () => {
-      window.removeEventListener("studentflow-data", syncBatches);
-      window.removeEventListener("focus", syncBatches);
+      window.removeEventListener("studentflow-data", syncData);
+      window.removeEventListener("focus", syncData);
     };
-  }, []);
+  }, [loadStudentsAndBatches]);
 
   /* =====================================================
      DERIVED DATA & KPIs
@@ -832,7 +607,7 @@ export default function ExaminationResultsModule() {
     setExamModal(true);
   }
 
-  function saveExam(e: React.FormEvent) {
+  async function saveExam(e: React.FormEvent) {
     e.preventDefault();
     const batch = batches.find((b) => b.id === examForm.batchId);
     const total = Number(examForm.totalMarks);
@@ -848,38 +623,51 @@ export default function ExaminationResultsModule() {
       return;
     }
 
-    const record: Exam = {
-      id: editingExam?.id || makeId(),
-      name: examForm.name.trim(),
-      mode: examForm.mode,
-      batchId: batch.id,
-      batchName: batch.name,
-      subject: examForm.subject.trim(),
-      examDate: examForm.examDate,
-      totalMarks: total,
-      passingMarks: passing,
-      duration: Math.max(0, Number(examForm.duration) || 0),
-      status: examForm.status,
-      createdAt: editingExam?.createdAt || new Date().toISOString(),
-    };
+    try {
+      const payload = {
+        id: editingExam?.id,
+        kind: "exam",
+        name: examForm.name.trim(),
+        mode: examForm.mode,
+        batchId: batch.id,
+        batchName: batch.name,
+        subject: examForm.subject.trim(),
+        examDate: examForm.examDate,
+        totalMarks: total,
+        passingMarks: passing,
+        duration: Math.max(0, Number(examForm.duration) || 0),
+        status: examForm.status,
+      };
 
-    const next = editingExam
-      ? exams.map((x) => (x.id === record.id ? record : x))
-      : [record, ...exams];
+      const response = await fetch("/api/admin/exams", {
+        method: editingExam ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Failed to save examination.");
+      }
 
-    persistExams(next);
-    setExamModal(false);
-    toast.success(
-      editingExam ? "Examination updated" : "Examination created",
-      `"${record.name}" saved for ${record.batchName}.`
-    );
+      await loadExamData();
+      setExamModal(false);
+      toast.success(
+        editingExam ? "Examination updated" : "Examination created",
+        `"${payload.name}" saved for ${payload.batchName}.`
+      );
+    } catch (error) {
+      const msg =
+        error instanceof Error ? error.message : "Failed to save examination.";
+      setExamFormError(msg);
+      toast.error("Save failed", msg);
+    }
   }
 
   async function deleteExam(exam: Exam) {
     const confirmed = await confirm({
       title: `Delete "${exam.name}"?`,
       description:
-        "This examination along with its linked question papers and entered results will be permanently removed.",
+        "This examination along with its linked question papers and entered results will be permanently removed from the database.",
       confirmLabel: "Delete Exam",
       cancelLabel: "Cancel",
       tone: "danger",
@@ -887,19 +675,26 @@ export default function ExaminationResultsModule() {
 
     if (!confirmed) return;
 
-    const linkedPapers = papers.filter((p) => p.examId === exam.id);
-    for (const paper of linkedPapers) {
-      await deletePDF(paper.id).catch(() => undefined);
+    try {
+      const response = await fetch(
+        `/api/admin/exams?kind=exam&id=${encodeURIComponent(exam.id)}`,
+        { method: "DELETE" }
+      );
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Failed to delete examination.");
+      }
+      await loadExamData();
+      if (paperTargetExam?.id === exam.id) {
+        setPaperTargetExam(null);
+      }
+      toast.success("Examination deleted", `"${exam.name}" was removed.`);
+    } catch (error) {
+      toast.error(
+        "Delete failed",
+        error instanceof Error ? error.message : "Failed to delete examination."
+      );
     }
-
-    persistPapers(papers.filter((p) => p.examId !== exam.id));
-    persistResults(results.filter((r) => r.examId !== exam.id));
-    persistExams(exams.filter((e) => e.id !== exam.id));
-
-    if (paperTargetExam?.id === exam.id) {
-      setPaperTargetExam(null);
-    }
-    toast.success("Examination deleted", `"${exam.name}" was removed.`);
   }
 
   function openPaperUpload(exam: Exam) {
@@ -912,6 +707,10 @@ export default function ExaminationResultsModule() {
 
   function selectQuestionPaperFile(file?: File) {
     if (!file) return;
+    if (file.size > MAX_PAPER_FILE_BYTES) {
+      setPaperFormError("Question paper file must be 15 MB or smaller.");
+      return;
+    }
     setPaperFormError("");
     setPaperForm((current) => ({ ...current, file }));
   }
@@ -933,41 +732,35 @@ export default function ExaminationResultsModule() {
     setPaperFormError("");
 
     try {
-      const id = makeId();
-      await savePDF(id, file);
-
-      const record: QuestionPaper = {
-        id,
-        examId: exam.id,
-        title,
-        fileName: file.name || "uploaded-file",
-        createdAt: new Date().toISOString(),
-      };
-
-      const nextPapers = [record, ...papers];
-
-      try {
-        writeLocal(KEYS.questions, nextPapers);
-      } catch (storageError) {
-        await deletePDF(id).catch(() => undefined);
-        throw new Error(
-          storageError instanceof Error
-            ? storageError.message
-            : "Unable to save file details."
-        );
+      const fileData = await readFileAsDataUrl(file);
+      const response = await fetch("/api/admin/exams", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "paper",
+          examId: exam.id,
+          title,
+          fileName: file.name || "paper.pdf",
+          fileType: file.type || "application/pdf",
+          fileData,
+        }),
+      });
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Unable to upload file.");
       }
 
-      setPapers(nextPapers);
-      window.dispatchEvent(new Event("studentflow-data"));
+      await loadExamData();
       setPaperForm({ title: "", file: null });
       setPaperModal(false);
       setPaperDragActive(false);
-      toast.success("Question paper uploaded", `"${title}" attached to ${exam.name}.`);
+      toast.success(
+        "Question paper uploaded",
+        `"${title}" attached to ${exam.name}.`
+      );
     } catch (error) {
       const msg =
-        error instanceof Error
-          ? error.message
-          : "Unable to upload file.";
+        error instanceof Error ? error.message : "Unable to upload file.";
       setPaperFormError(msg);
       toast.error("Upload failed", msg);
     } finally {
@@ -977,23 +770,25 @@ export default function ExaminationResultsModule() {
 
   async function downloadPaper(paper: QuestionPaper) {
     try {
-      const file = await getPDF(paper.id);
-      if (!file) {
+      const response = await fetch(
+        `/api/admin/exams?paperId=${encodeURIComponent(paper.id)}`,
+        { cache: "no-store" }
+      );
+      const json = await response.json();
+      if (!response.ok || !json.fileData) {
         toast.warning(
           "File unavailable",
-          "This file was not found in browser storage."
+          json?.error || "This file was not found in database storage."
         );
         return;
       }
 
-      const url = URL.createObjectURL(file);
       const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = paper.fileName;
+      anchor.href = String(json.fileData);
+      anchor.download = String(json.fileName || paper.fileName || "paper.pdf");
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
       toast.error(
         "Download failed",
@@ -1013,9 +808,23 @@ export default function ExaminationResultsModule() {
 
     if (!confirmed) return;
 
-    await deletePDF(paper.id).catch(() => undefined);
-    persistPapers(papers.filter((p) => p.id !== paper.id));
-    toast.success("File deleted", `"${paper.title}" was removed.`);
+    try {
+      const response = await fetch(
+        `/api/admin/exams?kind=paper&id=${encodeURIComponent(paper.id)}`,
+        { method: "DELETE" }
+      );
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Failed to delete file.");
+      }
+      await loadExamData();
+      toast.success("File deleted", `"${paper.title}" was removed.`);
+    } catch (error) {
+      toast.error(
+        "Delete failed",
+        error instanceof Error ? error.message : "Failed to delete file."
+      );
+    }
   }
 
   function openResult(exam: Exam, student: Student) {
@@ -1035,7 +844,7 @@ export default function ExaminationResultsModule() {
     setResultModal(true);
   }
 
-  function saveResult(e: React.FormEvent) {
+  async function saveResult(e: React.FormEvent) {
     e.preventDefault();
     const exam = exams.find((x) => x.id === resultForm.examId);
     const student = students.find((x) => x.id === resultForm.studentId);
@@ -1051,44 +860,44 @@ export default function ExaminationResultsModule() {
       return;
     }
 
-    const record: Result = {
-      id: makeId(),
-      examId: exam.id,
-      studentId: student.id,
-      studentName: student.name,
-      admissionNo: student.admissionNo,
-      batchId: student.batchId,
-      batchName: student.batchName,
-      date: resultForm.date,
-      marks,
-      totalMarks: exam.totalMarks,
-      remarks: resultForm.remarks.trim(),
-    };
+    try {
+      const response = await fetch("/api/admin/exams", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "result",
+          examId: exam.id,
+          studentId: student.id,
+          studentName: student.name,
+          admissionNo: student.admissionNo,
+          batchId: student.batchId,
+          batchName: student.batchName,
+          date: resultForm.date,
+          marks,
+          totalMarks: exam.totalMarks,
+          remarks: resultForm.remarks.trim(),
+        }),
+      });
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Failed to save result.");
+      }
 
-    const existingIndex = results.findIndex(
-      (r) => r.examId === exam.id && r.studentId === student.id
-    );
-
-    const next = [...results];
-    if (existingIndex >= 0) {
-      next[existingIndex] = {
-        ...next[existingIndex],
-        ...record,
-        id: next[existingIndex].id,
-      };
-    } else {
-      next.unshift(record);
+      await loadExamData();
+      setResultModal(false);
+      toast.success(
+        "Result saved",
+        `${student.name}: ${marks}/${exam.totalMarks} (${percentage(
+          marks,
+          exam.totalMarks
+        ).toFixed(1)}%).`
+      );
+    } catch (error) {
+      const msg =
+        error instanceof Error ? error.message : "Failed to save result.";
+      setResultFormError(msg);
+      toast.error("Save failed", msg);
     }
-
-    persistResults(next);
-    setResultModal(false);
-    toast.success(
-      "Result saved",
-      `${student.name}: ${marks}/${exam.totalMarks} (${percentage(
-        marks,
-        exam.totalMarks
-      ).toFixed(1)}%).`
-    );
   }
 
   // Live auto-calculated preview for Result Entry Sheet
@@ -1838,7 +1647,7 @@ export default function ExaminationResultsModule() {
                                           </div>
                                           <div className="sa-num text-[12px] text-[var(--sa-text-muted)]">
                                             {student.admissionNo ||
-                                              "No admission no."}
+                                              "No registration no."}
                                           </div>
                                         </td>
                                         <td className="px-3 py-3 text-[13px]">
@@ -2055,7 +1864,7 @@ export default function ExaminationResultsModule() {
                                       {student.name}
                                     </div>
                                     <div className="sa-num text-[12px] text-[var(--sa-text-muted)]">
-                                      {student.admissionNo || "No admission no."}
+                                      {student.admissionNo || "No registration no."}
                                     </div>
                                   </td>
                                   <td className="px-3 py-3 text-[13px] text-[var(--sa-text-secondary)]">
@@ -2660,7 +2469,7 @@ export default function ExaminationResultsModule() {
         title={profileStudent ? profileStudent.name : "Student Performance"}
         subtitle={
           profileStudent
-            ? `${profileStudent.admissionNo || "No admission number"} · ${
+            ? `${profileStudent.admissionNo || "No registration number"} · ${
                 profileStudent.batchName
               }`
             : undefined

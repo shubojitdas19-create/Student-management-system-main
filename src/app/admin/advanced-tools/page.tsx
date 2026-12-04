@@ -34,39 +34,12 @@ type BackupEntry = {
   payload: string;
 };
 
-const BACKUP_KEY = "study-arena-advanced-tools-backups-v1";
-const APP_PREFIXES = ["study-arena-", "studentflow:", "studyArena", "sa_"];
-const STORAGE_QUOTA_BYTES = 5 * 1024 * 1024;
-
 const formatBytes = (value: number) =>
   value < 1024
     ? `${value} B`
     : value < 1024 * 1024
       ? `${(value / 1024).toFixed(1)} KB`
       : `${(value / 1024 / 1024).toFixed(2)} MB`;
-
-const isAppKey = (key: string) =>
-  APP_PREFIXES.some((prefix) => key.startsWith(prefix));
-
-function getBackups(): BackupEntry[] {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(BACKUP_KEY) || "[]");
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function collectAppData(): Record<string, string> {
-  const data: Record<string, string> = {};
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (!key || !isAppKey(key) || key === BACKUP_KEY) continue;
-    const value = localStorage.getItem(key);
-    if (value !== null) data[key] = value;
-  }
-  return data;
-}
 
 function saveDownload(fileName: string, content: string) {
   const blob = new Blob([content], { type: "application/json" });
@@ -90,137 +63,166 @@ function formatDateTime(iso: string): string {
   });
 }
 
+const BACKUP_TABLE_COUNT = 26;
+
 export default function AdvancedToolsPage() {
   const toast = useAdminToast();
 
   const [backups, setBackups] = useState<BackupEntry[]>([]);
-  const [storageBytes, setStorageBytes] = useState(0);
-  const [storageKeys, setStorageKeys] = useState(0);
+  const [totalBackupBytes, setTotalBackupBytes] = useState(0);
   const [dialog, setDialog] = useState<{
     type: "restore" | "delete";
     backup: BackupEntry;
   } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
 
-  const refresh = useCallback(() => {
-    setBackups(getBackups());
-    let size = 0;
-    let count = 0;
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && isAppKey(key) && key !== BACKUP_KEY) {
-        size += new Blob([localStorage.getItem(key) || ""]).size;
-        count++;
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await fetch("/api/admin/backup", { cache: "no-store" });
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Failed to load database backups.");
       }
+      const list = (json.backups || []) as BackupEntry[];
+      setBackups(list);
+      setTotalBackupBytes(
+        list.reduce((sum, item) => sum + Number(item.size || 0), 0)
+      );
+    } catch (error) {
+      toast.error(
+        "Load failed",
+        error instanceof Error ? error.message : "Failed to load backups."
+      );
+    } finally {
+      setLoading(false);
     }
-    setStorageBytes(size);
-    setStorageKeys(count);
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
-    refresh();
-    setLoading(false);
+    void refresh();
   }, [refresh]);
 
   const latestBackup = useMemo(() => backups[0], [backups]);
-  const usagePercent = Math.min(
-    100,
-    Math.round((storageBytes / STORAGE_QUOTA_BYTES) * 1000) / 10
-  );
-
-  const createBackup = () => {
-    const data = collectAppData();
-    const createdAt = new Date().toISOString();
-    const payload = JSON.stringify(
-      {
-        product: "STUDY ARENA",
-        type: "browser-local-data-backup",
-        version: 1,
-        createdAt,
-        data,
-      },
-      null,
-      2
-    );
-    const entry: BackupEntry = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      name: `Study-Arena-Backup-${createdAt.slice(0, 10)}.json`,
-      createdAt,
-      size: new Blob([payload]).size,
-      payload,
-    };
-    const updated = [entry, ...backups].slice(0, 20);
-    localStorage.setItem(BACKUP_KEY, JSON.stringify(updated));
-    setBackups(updated);
-    saveDownload(entry.name, payload);
-    toast.success(
-      "Backup created & downloaded",
-      `${Object.keys(data).length} storage records included (${formatBytes(entry.size)}).`
-    );
-  };
-
-  const restoreBackup = (entry: BackupEntry) => {
+  const latestRowCount = useMemo(() => {
+    if (!latestBackup) return 0;
     try {
-      const parsed = JSON.parse(entry.payload);
-      if (
-        parsed.product !== "STUDY ARENA" ||
-        !parsed.data ||
-        typeof parsed.data !== "object"
-      ) {
-        throw new Error("Invalid backup");
-      }
-      const rows = Object.entries(parsed.data as Record<string, unknown>);
-      if (
-        rows.some(
-          ([key, value]) =>
-            !isAppKey(key) || key === BACKUP_KEY || typeof value !== "string"
-        )
-      ) {
-        throw new Error("Unsupported backup data");
-      }
-      rows.forEach(([key, value]) => localStorage.setItem(key, value as string));
-      window.dispatchEvent(new Event("studentflow-data"));
-      setDialog(null);
-      refresh();
-      toast.success(
-        "Backup restored",
-        `${rows.length} storage records have been restored cleanly.`
+      const parsed = JSON.parse(latestBackup.payload) as {
+        tables?: Record<string, unknown[]>;
+      };
+      if (!parsed.tables) return 0;
+      return Object.values(parsed.tables).reduce(
+        (sum, arr) => sum + (Array.isArray(arr) ? arr.length : 0),
+        0
       );
     } catch {
-      setDialog(null);
-      toast.error(
-        "Restore failed",
-        "This backup file is invalid or incompatible."
+      return 0;
+    }
+  }, [latestBackup]);
+
+  const createBackup = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const response = await fetch("/api/admin/backup", { method: "POST" });
+      const json = await response.json();
+      if (!response.ok || !json.backup) {
+        throw new Error(json?.error || "Failed to create database backup.");
+      }
+      const entry = json.backup as BackupEntry;
+      saveDownload(entry.name, entry.payload);
+      await refresh();
+      toast.success(
+        "Database backup created & downloaded",
+        `${json.tableCount || BACKUP_TABLE_COUNT} MySQL tables included (${formatBytes(entry.size)}).`
       );
+    } catch (error) {
+      toast.error(
+        "Backup failed",
+        error instanceof Error ? error.message : "Failed to create backup."
+      );
+    } finally {
+      setBusy(false);
     }
   };
 
-  const deleteBackup = (entry: BackupEntry) => {
-    const updated = backups.filter((item) => item.id !== entry.id);
-    localStorage.setItem(BACKUP_KEY, JSON.stringify(updated));
-    setBackups(updated);
-    setDialog(null);
-    toast.success("Backup deleted", "Removed from local backup history.");
+  const restoreBackup = async (entry: BackupEntry) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const response = await fetch("/api/admin/backup", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ payload: entry.payload }),
+      });
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Restore failed.");
+      }
+      window.dispatchEvent(new Event("studentflow-data"));
+      setDialog(null);
+      await refresh();
+      toast.success(
+        "Database snapshot restored",
+        `${json.restoredRows ?? 0} MySQL records restored cleanly.`
+      );
+    } catch (error) {
+      setDialog(null);
+      toast.error(
+        "Restore failed",
+        error instanceof Error
+          ? error.message
+          : "This backup file is invalid or incompatible."
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteBackup = async (entry: BackupEntry) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const response = await fetch(
+        `/api/admin/backup?id=${encodeURIComponent(entry.id)}`,
+        { method: "DELETE" }
+      );
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Failed to delete backup.");
+      }
+      setDialog(null);
+      await refresh();
+      toast.success("Backup deleted", "Removed from database backup history.");
+    } catch (error) {
+      toast.error(
+        "Delete failed",
+        error instanceof Error ? error.message : "Failed to delete backup."
+      );
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <AdminWorkspace>
       <PageToolbar
         title="Advanced Tools"
-        subtitle="Backup & Restore Vault — create downloadable snapshots and recover local application data."
+        subtitle="MySQL Database Backup & Restore Vault — create downloadable snapshots and restore institute tables."
         actions={
           <>
             <ActionButton
               variant="secondary"
               icon={<RefreshCw className="h-3.5 w-3.5" />}
-              onClick={refresh}
+              onClick={() => void refresh()}
             >
               Refresh
             </ActionButton>
             <ActionButton
               variant="primary"
               icon={<CloudDownload className="h-4 w-4" />}
-              onClick={createBackup}
+              onClick={() => void createBackup()}
             >
               Create New Backup
             </ActionButton>
@@ -233,24 +235,24 @@ export default function AdvancedToolsPage() {
         items={[
           {
             id: "storage-used",
-            label: "Storage Used",
-            value: loading ? "—" : formatBytes(storageBytes),
-            hint: `${usagePercent}% of 5 MB browser quota`,
+            label: "Archive Size",
+            value: loading ? "—" : formatBytes(totalBackupBytes),
+            hint: `${backups.length} snapshots in MySQL`,
             icon: <Database className="h-4 w-4" />,
             tone: "accent",
           },
           {
             id: "data-records",
-            label: "Data Records",
-            value: loading ? "—" : storageKeys.toLocaleString(),
-            hint: "Supported app storage entries",
+            label: "Tables Covered",
+            value: BACKUP_TABLE_COUNT.toString(),
+            hint: `${latestRowCount.toLocaleString()} rows in latest snapshot`,
             icon: <FileJson className="h-4 w-4" />,
           },
           {
             id: "saved-backups",
             label: "Saved Backups",
             value: loading ? "—" : backups.length.toString().padStart(2, "0"),
-            hint: "Stored in local vault (max 20)",
+            hint: "Stored in MySQL database",
             icon: <HardDrive className="h-4 w-4" />,
             tone: "success",
           },
@@ -279,21 +281,15 @@ export default function AdvancedToolsPage() {
         <div className="flex min-w-0 items-center gap-2 text-[12.5px]">
           <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--sa-accent)]" />
           <span className="font-medium text-[var(--sa-text)]">
-            Local Storage Footprint
+            Server Database Snapshot Engine
           </span>
           <span className="hidden text-[var(--sa-text-muted)] sm:inline">
-            · Browser localStorage snapshot protection
+            · Full MySQL institute table snapshot protection
           </span>
         </div>
         <div className="flex w-full items-center gap-3 sm:w-auto sm:min-w-[260px]">
-          <div className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--sa-surface-subtle)]">
-            <div
-              className="h-full rounded-full bg-[var(--sa-accent)] transition-all duration-300"
-              style={{ width: `${Math.max(usagePercent, storageBytes > 0 ? 2 : 0)}%` }}
-            />
-          </div>
           <span className="sa-num shrink-0 text-[12px] font-medium text-[var(--sa-text-secondary)]">
-            {formatBytes(storageBytes)} / 5 MB
+            {BACKUP_TABLE_COUNT} database tables · {formatBytes(totalBackupBytes)} total archive
           </span>
         </div>
       </section>
@@ -475,7 +471,7 @@ export default function AdvancedToolsPage() {
 
           <div className="flex items-center gap-2 border-t border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-4 py-2.5 text-[12px] text-[var(--sa-text-muted)] md:px-5">
             <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--sa-text-muted)]" />
-            <span>Your backup history is saved locally in this browser on this device.</span>
+            <span>Your backup history is persisted securely in the institute MySQL database.</span>
           </div>
         </section>
 
@@ -491,24 +487,24 @@ export default function AdvancedToolsPage() {
                   What Is Included
                 </h3>
                 <p className="text-[12px] text-[var(--sa-text-muted)]">
-                  Local snapshot coverage
+                  MySQL database snapshot coverage
                 </p>
               </div>
             </div>
 
             <p className="text-[13px] leading-relaxed text-[var(--sa-text-secondary)]">
-              Each snapshot captures all supported browser{" "}
+              Each snapshot exports all{" "}
               <code className="sa-num rounded bg-[var(--sa-surface)] px-1.5 py-0.5 text-[12px] font-medium text-[var(--sa-text)]">
-                localStorage
+                {BACKUP_TABLE_COUNT}
               </code>{" "}
-              records for this institute workspace.
+              institute MySQL tables including students, fees, attendance, staff, exams, and settings.
             </p>
 
             <ul className="space-y-2 text-[13px] text-[var(--sa-text-secondary)]">
               {[
-                "Supported application storage keys",
+                "Full institute SQL records snapshot",
                 "Downloadable JSON backup archive",
-                "One-click restore from saved history",
+                "Restore missing records from history",
               ].map((item) => (
                 <li key={item} className="flex items-center gap-2">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--sa-success)]" />
@@ -520,8 +516,7 @@ export default function AdvancedToolsPage() {
             <div className="flex items-start gap-2.5 rounded-xl border border-[var(--sa-warning)]/30 bg-[var(--sa-warning-soft)] p-3 text-[12.5px] leading-relaxed text-[var(--sa-warning)]">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
-                This tool does not back up Supabase tables, uploaded files, authentication
-                accounts, or server-side database records.
+                Authentication accounts, passwords, and role tables are excluded from snapshot JSON files for security.
               </span>
             </div>
           </div>
@@ -532,27 +527,27 @@ export default function AdvancedToolsPage() {
             </h3>
             <div className="divide-y divide-[var(--sa-border)] rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface)] text-[13px]">
               <div className="flex items-center justify-between px-3.5 py-2.5">
-                <span className="text-[var(--sa-text-secondary)]">Storage records</span>
+                <span className="text-[var(--sa-text-secondary)]">Latest rows</span>
                 <span className="sa-num font-semibold text-[var(--sa-text)]">
-                  {storageKeys}
+                  {latestRowCount.toLocaleString()}
                 </span>
               </div>
               <div className="flex items-center justify-between px-3.5 py-2.5">
-                <span className="text-[var(--sa-text-secondary)]">Estimated size</span>
+                <span className="text-[var(--sa-text-secondary)]">Total archive size</span>
                 <span className="sa-num font-semibold text-[var(--sa-text)]">
-                  {formatBytes(storageBytes)}
+                  {formatBytes(totalBackupBytes)}
                 </span>
               </div>
               <div className="flex items-center justify-between px-3.5 py-2.5">
                 <span className="text-[var(--sa-text-secondary)]">Saved backups</span>
                 <span className="sa-num font-semibold text-[var(--sa-text)]">
-                  {backups.length} / 20
+                  {backups.length}
                 </span>
               </div>
               <div className="flex items-center justify-between px-3.5 py-2.5">
-                <span className="text-[var(--sa-text-secondary)]">Key namespaces</span>
+                <span className="text-[var(--sa-text-secondary)]">Tables covered</span>
                 <span className="sa-num font-semibold text-[var(--sa-text)]">
-                  {APP_PREFIXES.length}
+                  {BACKUP_TABLE_COUNT}
                 </span>
               </div>
             </div>
@@ -560,7 +555,7 @@ export default function AdvancedToolsPage() {
             <ActionButton
               variant="primary"
               icon={<CloudDownload className="h-4 w-4" />}
-              onClick={createBackup}
+              onClick={() => void createBackup()}
               className="w-full"
             >
               Create Fresh Backup
@@ -632,16 +627,16 @@ export default function AdvancedToolsPage() {
               <div className="flex items-start gap-2.5 rounded-xl border border-[var(--sa-warning)]/30 bg-[var(--sa-warning-soft)] p-3.5 text-[13px] leading-relaxed text-[var(--sa-warning)]">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
-                  Matching browser storage values will be replaced with the records saved in
-                  this snapshot.
+                  Institute settings and any missing records from this snapshot will be
+                  restored into MySQL.
                 </span>
               </div>
             ) : (
               <div className="flex items-start gap-2.5 rounded-xl border border-[var(--sa-danger)]/30 bg-[var(--sa-danger-soft)] p-3.5 text-[13px] leading-relaxed text-[var(--sa-danger)]">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
-                  This permanently removes the saved backup entry from this browser&apos;s
-                  backup history. Any previously downloaded JSON files remain unaffected.
+                  This permanently removes the saved backup entry from the MySQL database.
+                  Any previously downloaded JSON files remain unaffected.
                 </span>
               </div>
             )}

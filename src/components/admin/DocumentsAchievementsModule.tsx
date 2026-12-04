@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Rnd } from "react-rnd";
 import { QRCodeSVG } from "qrcode.react";
@@ -29,16 +29,8 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { getValidSupabaseUser } from "@/lib/supabase/valid-user";
-import {
-  exportCsv,
-  readRecords,
-  removeRecord,
-  upsertRecord,
-  type DataRecord,
-} from "@/lib/store";
-import { readBrandSettings } from "@/lib/brand-settings";
+import { exportCsv, type DataRecord } from "@/lib/store";
+import { DEFAULT_INSTITUTE_NAME } from "@/lib/brand-settings";
 import {
   ActionButton,
   AdaptiveSheet,
@@ -116,7 +108,7 @@ type GalleryItem = DataRecord & {
 
 const FIELD_OPTIONS = [
   { field: "student_name", label: "Student Name", type: "text" as const },
-  { field: "admission_no", label: "Admission Number", type: "text" as const },
+  { field: "admission_no", label: "Registration Number", type: "text" as const },
   { field: "batch", label: "Class / Batch", type: "text" as const },
   { field: "course_name", label: "Course / Stream", type: "text" as const },
   {
@@ -144,12 +136,6 @@ const GALLERY_CATEGORIES = [
   "Event",
   "Other",
 ];
-
-const STORAGE = {
-  templates: (kind: DocKind) => `documents:${kind}:templates`,
-  issued: (kind: DocKind) => `documents:${kind}:issued`,
-  gallery: "gallery",
-};
 
 const INPUT_CLASS =
   "h-[40px] w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-3 text-[13px] text-[var(--sa-text)] placeholder:text-[var(--sa-text-muted)] outline-none transition-all focus:border-[var(--sa-accent)] focus:bg-[var(--sa-surface)] focus:ring-2 focus:ring-[var(--sa-accent-ring)] md:h-[36px]";
@@ -194,10 +180,6 @@ async function compressImage(file: File): Promise<string> {
   return data;
 }
 
-function readTemplates(kind: DocKind): DocTemplate[] {
-  return readRecords(STORAGE.templates(kind)) as DocTemplate[];
-}
-
 function newTemplate(kind: DocKind): DocTemplate {
   const isCard = kind === "id-cards";
   const width = isCard ? 856 : 1122;
@@ -228,7 +210,7 @@ function newTemplate(kind: DocKind): DocTemplate {
       {
         id: "admission_no",
         field: "admission_no",
-        label: "Admission Number",
+        label: "Registration Number",
         type: "text",
         x: isCard ? 270 : 180,
         y: isCard ? 220 : 355,
@@ -276,7 +258,7 @@ function fieldValue(
     case "session":
       return student.session || "—";
     case "institution":
-      return institution || "STUDY ARENA";
+      return institution || DEFAULT_INSTITUTE_NAME;
     case "father_name":
       return student.fatherName || "—";
     case "mother_name":
@@ -305,7 +287,7 @@ export default function DocumentsAchievementsModule({
   const [students, setStudents] = useState<DocStudent[]>([]);
   const [loadingStudents, setLoadingStudents] = useState(true);
   const [studentError, setStudentError] = useState("");
-  const [institution, setInstitution] = useState("STUDY ARENA");
+  const [institution, setInstitution] = useState(DEFAULT_INSTITUTE_NAME);
 
   const [counts, setCounts] = useState({
     idTemplates: 0,
@@ -315,124 +297,89 @@ export default function DocumentsAchievementsModule({
     galleryTotal: 0,
   });
 
-  const refreshCounts = () => {
-    const idT = readTemplates("id-cards").length;
-    const certT = readTemplates("certificates").length;
-    const issued =
-      readRecords(STORAGE.issued("id-cards")).length +
-      readRecords(STORAGE.issued("certificates")).length;
-    const gal = readRecords(STORAGE.gallery) as GalleryItem[];
-    setCounts({
-      idTemplates: idT,
-      certTemplates: certT,
-      issuedTotal: issued,
-      galleryPublished: gal.filter((g) => g.status === "Published").length,
-      galleryTotal: gal.length,
-    });
-  };
-
-  useEffect(() => {
-    refreshCounts();
-    const handler = () => refreshCounts();
-    window.addEventListener("studentflow-data", handler);
-    return () => window.removeEventListener("studentflow-data", handler);
+  const refreshCounts = useCallback(async () => {
+    try {
+      const response = await fetch("/api/admin/documents", {
+        cache: "no-store",
+      });
+      if (!response.ok) return;
+      const json = await response.json();
+      const templates = (json.templates || []) as (DocTemplate & {
+        kind?: string;
+      })[];
+      const issued = (json.issued || []) as unknown[];
+      const gal = (json.gallery || []) as GalleryItem[];
+      setCounts({
+        idTemplates: templates.filter((t) => t.kind === "id-cards").length,
+        certTemplates: templates.filter((t) => t.kind === "certificates").length,
+        issuedTotal: issued.length,
+        galleryPublished: gal.filter((g) => g.status === "Published").length,
+        galleryTotal: gal.length,
+      });
+    } catch {
+      // Keep current counts if request fails
+    }
   }, []);
 
   useEffect(() => {
+    void refreshCounts();
+    const handler = () => void refreshCounts();
+    window.addEventListener("studentflow-data", handler);
+    return () => window.removeEventListener("studentflow-data", handler);
+  }, [refreshCounts]);
+
+  useEffect(() => {
     let alive = true;
-    const brand = readBrandSettings();
-    if (brand.instituteName) {
-      setInstitution(brand.instituteName);
-    }
 
     (async () => {
       setLoadingStudents(true);
       setStudentError("");
       try {
-        const localStudents = readRecords("students");
-        if (localStudents && localStudents.length > 0) {
-          const mapped: DocStudent[] = localStudents.map((s) => ({
-            id: str(s.id || s.dbId),
-            createdAt: str(s.createdAt),
-            updatedAt: str(s.updatedAt),
-            admissionNo: str(s.admissionNo),
-            name: str(s.name),
-            phone: str(s.mobile),
-            status: str(s.status) || "Active",
-            fatherName: str(s.fatherName || s.guardian),
-            motherName: str(s.motherName),
-            guardianName: str(s.guardian),
-            familyPhone: str(s.mobile),
-            email: str(s.email),
-            batch: str(s.classBatch),
-            photoUrl: str(s.photoUrl),
-            division: "",
-            session: "2026-27",
-          }));
-          if (alive) setStudents(mapped);
-          setLoadingStudents(false);
-          return;
-        }
+        const [instRes, stuRes] = await Promise.all([
+          fetch("/api/institute", { cache: "no-store" }),
+          fetch("/api/admin/students", { cache: "no-store" }),
+        ]);
 
-        const supabase = createClient();
-        const user = await getValidSupabaseUser(supabase);
-        if (!user) {
-          if (alive) setStudents([]);
-          return;
-        }
-
-        const { data: profile, error: profileError } = await supabase
-          .from("profiles")
-          .select("institute_id")
-          .eq("id", user.id)
-          .maybeSingle();
-        if (profileError) throw new Error(profileError.message);
-        if (!profile?.institute_id) {
-          if (alive) setStudents([]);
-          return;
-        }
-
-        const { data, error } = await supabase
-          .from("students")
-          .select("*, families(*), batches(*)")
-          .eq("institute_id", profile.institute_id)
-          .order("created_at", { ascending: false });
-        if (error) throw new Error(error.message);
-
-        const mapped: DocStudent[] = (data || []).map(
-          (row: Record<string, unknown>) => {
-            const rawFam = row.families;
-            const family = (
-              Array.isArray(rawFam) ? rawFam[0] : rawFam
-            ) as Record<string, unknown> | undefined;
-            const rawBatch = row.batches;
-            const batch = (
-              Array.isArray(rawBatch) ? rawBatch[0] : rawBatch
-            ) as Record<string, unknown> | undefined;
-
-            return {
-              id: str(row.id),
-              createdAt: str(row.created_at),
-              updatedAt: str(row.updated_at || row.created_at),
-              admissionNo: str(row.admission_number),
-              name: [row.first_name, row.middle_name, row.last_name]
-                .map((v) => str(v))
-                .filter(Boolean)
-                .join(" "),
-              phone: str(row.phone),
-              status: str(row.status) || "active",
-              fatherName: str(family?.father_name),
-              motherName: str(family?.mother_name),
-              guardianName: str(family?.guardian_name),
-              familyPhone: str(family?.phone),
-              email: str(family?.email),
-              batch: str(batch?.name),
-              photoUrl: str(row.photo_url || row.profile_photo_url),
-              division: str(row.division || row.grade || row.class_grade),
-              session: str(row.academic_session || row.session),
-            };
+        if (instRes.ok) {
+          const instJson = await instRes.json();
+          const instName = str(instJson?.institute?.name).trim();
+          if (alive && instName) {
+            setInstitution(instName);
           }
-        );
+        }
+
+        const stuJson = await stuRes.json();
+        if (!stuRes.ok) {
+          throw new Error(stuJson?.error || "Unable to load student roster.");
+        }
+
+        const rows = (stuJson.students || []) as Record<string, unknown>[];
+        const mapped: DocStudent[] = rows.map((row) => ({
+          id: str(row.id).startsWith("STU-") ? str(row.id) : `STU-${str(row.id)}`,
+          createdAt: str(row.created_at),
+          updatedAt: str(row.updated_at || row.created_at),
+          admissionNo: str(row.admission_no || row.admissionNo),
+          name:
+            str(row.full_name) ||
+            [row.first_name, row.middle_name, row.last_name]
+              .map((v) => str(v))
+              .filter(Boolean)
+              .join(" "),
+          phone: str(row.phone),
+          status: str(row.status) || "Active",
+          fatherName: str(
+            row.effective_father_name || row.father_name || row.effective_guardian_name
+          ),
+          motherName: str(row.effective_mother_name || row.mother_name),
+          guardianName: str(row.effective_guardian_name || row.guardian_name),
+          familyPhone: str(row.effective_guardian_phone || row.guardian_phone || row.phone),
+          email: str(row.effective_guardian_email || row.email),
+          batch: str(row.batch_name || row.batchName || "Unassigned"),
+          photoUrl: str(row.photo_url || row.photoUrl),
+          division: str(row.division || row.roll_no || ""),
+          session: "2026-27",
+        }));
+
         if (alive) setStudents(mapped);
       } catch (error) {
         if (alive) {
@@ -571,6 +518,7 @@ function DocumentStudio({
   const isCard = kind === "id-cards";
   const [mode, setMode] = useState<"builder" | "issue">("issue");
   const [templates, setTemplates] = useState<DocTemplate[]>([]);
+  const [issuedHistory, setIssuedHistory] = useState<DataRecord[]>([]);
   const [template, setTemplate] = useState<DocTemplate>(() =>
     newTemplate(kind)
   );
@@ -584,14 +532,34 @@ function DocumentStudio({
   const [showPrint, setShowPrint] = useState(false);
   const [backgroundBusy, setBackgroundBusy] = useState(false);
 
+  const loadStudioData = useCallback(async () => {
+    try {
+      const response = await fetch(
+        `/api/admin/documents?kind=${encodeURIComponent(kind)}`,
+        { cache: "no-store" }
+      );
+      if (!response.ok) return;
+      const json = await response.json();
+      const loadedTemplates = (json.templates || []) as DocTemplate[];
+      setTemplates(loadedTemplates);
+      setIssuedHistory((json.issued || []) as DataRecord[]);
+      setSelectedTemplate((cur) =>
+        cur && loadedTemplates.some((t) => t.id === cur)
+          ? cur
+          : loadedTemplates[0]?.id || ""
+      );
+    } catch {
+      // Keep current templates if fetch fails
+    }
+  }, [kind]);
+
   useEffect(() => {
-    const loaded = readTemplates(kind);
-    setTemplates(loaded);
     setTemplate(newTemplate(kind));
-    setSelectedTemplate(loaded[0]?.id || "");
+    setSelectedTemplate("");
     setMode("issue");
     setSelectedStudentIds([]);
-  }, [kind]);
+    void loadStudioData();
+  }, [kind, loadStudioData]);
 
   const filteredStudents = useMemo(
     () =>
@@ -614,7 +582,7 @@ function DocumentStudio({
       id: "preview",
       createdAt: "",
       updatedAt: "",
-      admissionNo: "SA-2026-001",
+      admissionNo: "SIE-2026-0001",
       name: "Sample Student",
       phone: "+91 98765 43210",
       status: "Active",
@@ -645,31 +613,45 @@ function DocumentStudio({
       ),
     }));
 
-  const saveTemplate = () => {
+  const saveTemplate = async () => {
     if (!template.title.trim()) {
       toast.error("Template name required", "Enter a title before saving.");
       return;
     }
-    const next = [
-      ...templates.filter((t) => t.id !== template.id),
-      { ...template, title: template.title.trim(), updatedAt: new Date().toISOString() },
-    ];
     try {
-      localStorage.setItem(
-        `studentflow:${STORAGE.templates(kind)}`,
-        JSON.stringify(next)
-      );
+      const payload = {
+        ...template,
+        type: "template",
+        kind,
+        name: template.title.trim(),
+        title: template.title.trim(),
+        updatedAt: new Date().toISOString(),
+      };
+      const response = await fetch("/api/admin/documents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Could not save template.");
+      }
+
+      const savedId = String(json.id || template.id);
+      setTemplate((cur) => ({ ...cur, id: savedId }));
+      await loadStudioData();
+      setSelectedTemplate(savedId);
       window.dispatchEvent(new Event("studentflow-data"));
-      setTemplates(next);
-      setSelectedTemplate(template.id);
       toast.success(
         `${isCard ? "ID card" : "Certificate"} template saved`,
         template.title.trim()
       );
-    } catch {
+    } catch (error) {
       toast.error(
         "Could not save template",
-        "Reduce the background image size and try again."
+        error instanceof Error
+          ? error.message
+          : "Reduce the background image size and try again."
       );
     }
   };
@@ -687,24 +669,33 @@ function DocumentStudio({
     const ok = await confirmAction({
       title: `Delete "${item.title}"?`,
       description:
-        "This template will be permanently removed from your studio.",
+        "This template will be permanently removed from the database.",
       confirmLabel: "Delete template",
       tone: "danger",
     });
     if (!ok) return;
 
-    const next = templates.filter((t) => t.id !== item.id);
-    localStorage.setItem(
-      `studentflow:${STORAGE.templates(kind)}`,
-      JSON.stringify(next)
-    );
-    window.dispatchEvent(new Event("studentflow-data"));
-    setTemplates(next);
-    if (selectedTemplate === item.id) {
-      setSelectedTemplate(next[0]?.id || "");
-      setTemplate(newTemplate(kind));
+    try {
+      const response = await fetch(
+        `/api/admin/documents?type=template&id=${encodeURIComponent(item.id)}`,
+        { method: "DELETE" }
+      );
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Could not delete template.");
+      }
+      await loadStudioData();
+      window.dispatchEvent(new Event("studentflow-data"));
+      if (selectedTemplate === item.id) {
+        setTemplate(newTemplate(kind));
+      }
+      toast.success("Template deleted", item.title);
+    } catch (error) {
+      toast.error(
+        "Delete failed",
+        error instanceof Error ? error.message : "Could not delete template."
+      );
     }
-    toast.success("Template deleted", item.title);
   };
 
   const addField = () => {
@@ -773,14 +764,9 @@ function DocumentStudio({
     setShowPrint(true);
   };
 
-  const runPrint = () => {
-    const key = STORAGE.issued(kind);
-    const previous = readRecords(key);
-    const createdAt = new Date().toISOString();
+  const runPrint = async () => {
     const issued = printStudents.map((student) => ({
-      id: `${kind}-${student.id}-${Date.now()}`,
-      createdAt,
-      updatedAt: createdAt,
+      kind,
       studentId: student.id,
       studentName: student.name,
       admissionNo: student.admissionNo,
@@ -791,13 +777,24 @@ function DocumentStudio({
       verificationUrl: studentProfileUrl(student.id),
     }));
     try {
-      localStorage.setItem(
-        `studentflow:${key}`,
-        JSON.stringify([...issued, ...previous])
-      );
+      const response = await fetch("/api/admin/documents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "issued", items: issued }),
+      });
+      if (!response.ok) {
+        const json = await response.json().catch(() => ({}));
+        throw new Error(json?.error || "Issuance history could not be saved.");
+      }
+      await loadStudioData();
       window.dispatchEvent(new Event("studentflow-data"));
-    } catch {
-      toast.error("Issuance history could not be saved in browser storage.");
+    } catch (error) {
+      toast.error(
+        "Issuance history warning",
+        error instanceof Error
+          ? error.message
+          : "Issuance history could not be saved in database."
+      );
     }
     window.setTimeout(() => {
       window.print();
@@ -900,10 +897,7 @@ function DocumentStudio({
               <ActionButton
                 variant="secondary"
                 onClick={() => {
-                  exportCsv(
-                    `${kind}-issued-history.csv`,
-                    readRecords(STORAGE.issued(kind))
-                  );
+                  exportCsv(`${kind}-issued-history.csv`, issuedHistory);
                   toast.success("Issuance history exported");
                 }}
                 icon={<Download className="h-3.5 w-3.5" />}
@@ -1331,7 +1325,7 @@ function DocumentStudio({
                   type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search name, admission no., or batch..."
+                  placeholder="Search name, registration no., or batch..."
                   className="h-[40px] w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] pl-9 pr-3 text-[13px] text-[var(--sa-text)] placeholder:text-[var(--sa-text-muted)] outline-none focus:border-[var(--sa-accent)] focus:bg-[var(--sa-surface)] md:h-[36px]"
                 />
               </div>
@@ -1363,7 +1357,7 @@ function DocumentStudio({
                           {student.name || "Unnamed student"}
                         </div>
                         <div className="sa-num truncate text-[11.5px] text-[var(--sa-text-muted)]">
-                          {student.admissionNo || "No admission no."} ·{" "}
+                          {student.admissionNo || "No registration no."} ·{" "}
                           {student.batch || "No batch"}
                         </div>
                       </div>
@@ -1724,14 +1718,25 @@ function GalleryManager({ students }: { students: DocStudent[] }) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<GalleryStatusFilter>("all");
 
-  const load = () => setItems(readRecords(STORAGE.gallery) as GalleryItem[]);
+  const load = useCallback(async () => {
+    try {
+      const response = await fetch("/api/admin/documents", {
+        cache: "no-store",
+      });
+      if (!response.ok) return;
+      const json = await response.json();
+      setItems((json.gallery || []) as GalleryItem[]);
+    } catch {
+      // Keep current items
+    }
+  }, []);
 
   useEffect(() => {
-    load();
-    const handler = () => load();
+    void load();
+    const handler = () => void load();
     window.addEventListener("studentflow-data", handler);
     return () => window.removeEventListener("studentflow-data", handler);
-  }, []);
+  }, [load]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -1747,7 +1752,7 @@ function GalleryManager({ students }: { students: DocStudent[] }) {
     });
   }, [items, search, statusFilter]);
 
-  const save = (e: React.FormEvent) => {
+  const save = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !imageData) {
       toast.error(
@@ -1758,20 +1763,28 @@ function GalleryManager({ students }: { students: DocStudent[] }) {
     }
     const linked = students.find((student) => student.id === studentId);
     try {
-      const record = upsertRecord(STORAGE.gallery, {
-        title: title.trim(),
-        category,
-        description: description.trim(),
-        imageData,
-        studentId,
-        studentName: linked?.name || "",
-        status,
-        eventDate,
+      const response = await fetch("/api/admin/documents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "gallery",
+          title: title.trim(),
+          category,
+          description: description.trim(),
+          imageData,
+          studentId,
+          studentName: linked?.name || "",
+          status,
+          eventDate,
+        }),
       });
-      setItems((current) => [
-        record as GalleryItem,
-        ...current.filter((item) => item.id !== record.id),
-      ]);
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Could not save achievement photo.");
+      }
+
+      await load();
+      window.dispatchEvent(new Event("studentflow-data"));
       setTitle("");
       setDescription("");
       setStudentId("");
@@ -1783,18 +1796,40 @@ function GalleryManager({ students }: { students: DocStudent[] }) {
           ? "Visible on the Student Achievements feed."
           : `Saved as ${status}.`
       );
-    } catch {
+    } catch (error) {
       toast.error(
-        "Browser storage is full",
-        "Reduce the image size or remove older gallery items."
+        "Save failed",
+        error instanceof Error
+          ? error.message
+          : "Reduce the image size or try again."
       );
     }
   };
 
-  const changeStatus = (item: GalleryItem, next: GalleryItem["status"]) => {
-    upsertRecord(STORAGE.gallery, { ...item, status: next }, item.id);
-    load();
-    toast.success("Visibility updated", `${item.title} · ${next}`);
+  const changeStatus = async (item: GalleryItem, next: GalleryItem["status"]) => {
+    try {
+      const response = await fetch("/api/admin/documents", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...item,
+          type: "gallery",
+          status: next,
+        }),
+      });
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Could not update status.");
+      }
+      await load();
+      window.dispatchEvent(new Event("studentflow-data"));
+      toast.success("Visibility updated", `${item.title} · ${next}`);
+    } catch (error) {
+      toast.error(
+        "Update failed",
+        error instanceof Error ? error.message : "Could not update status."
+      );
+    }
   };
 
   const deleteItem = async (item: GalleryItem) => {
@@ -1805,9 +1840,24 @@ function GalleryManager({ students }: { students: DocStudent[] }) {
       tone: "danger",
     });
     if (!ok) return;
-    removeRecord(STORAGE.gallery, item.id);
-    load();
-    toast.success("Gallery photo deleted");
+    try {
+      const response = await fetch(
+        `/api/admin/documents?type=gallery&id=${encodeURIComponent(item.id)}`,
+        { method: "DELETE" }
+      );
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Could not delete photo.");
+      }
+      await load();
+      window.dispatchEvent(new Event("studentflow-data"));
+      toast.success("Gallery photo deleted");
+    } catch (error) {
+      toast.error(
+        "Delete failed",
+        error instanceof Error ? error.message : "Could not delete photo."
+      );
+    }
   };
 
   return (

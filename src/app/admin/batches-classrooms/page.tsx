@@ -24,7 +24,7 @@ import {
   XCircle,
 } from "lucide-react";
 
-import { readRecords, removeRecord, upsertRecord } from "@/lib/store";
+import { readRecords, writeCacheOnly } from "@/lib/store";
 import type { DataRecord } from "@/lib/store";
 
 import {
@@ -301,17 +301,132 @@ export default function BatchesClassroomsPage() {
 
   const [attendanceDate, setAttendanceDate] = useState(localDate);
 
-  const loadData = useCallback(() => {
-    setBatches(readRecords("batches") as Batch[]);
-    setStudents(readRecords("students") as Student[]);
-    setStaff(readRecords("staff") as Staff[]);
-    setAttendance(readRecords("attendance") as AttendanceRecord[]);
+  const loadData = useCallback(async () => {
+    try {
+      const [batRes, stuRes, staffRes, attRes] = await Promise.all([
+        fetch("/api/admin/batches", { cache: "no-store" }),
+        fetch("/api/admin/students", { cache: "no-store" }),
+        fetch("/api/admin/staff", { cache: "no-store" }),
+        fetch("/api/admin/attendance?all=1", { cache: "no-store" }),
+      ]);
+
+      if (batRes.ok) {
+        const bd = await batRes.json().catch(() => null);
+        if (Array.isArray(bd?.batches)) {
+          const mappedBatches = bd.batches.map((b: Record<string, unknown>) => ({
+            id: `BAT-${b.id}`,
+            dbId: b.id,
+            name: String(b.name || ""),
+            batchName: String(b.name || ""),
+            code: String(b.code || ""),
+            batchCode: String(b.code || ""),
+            course: String(b.course || ""),
+            className: String(b.class_name || ""),
+            subject: String(b.subject || ""),
+            teacherId: String(b.teacher_id || ""),
+            teacher: String(b.teacher_name || ""),
+            teacherName: String(b.teacher_name || ""),
+            schedule: String(b.schedule_timing || ""),
+            timing: String(b.schedule_timing || ""),
+            days: String(b.days || b.schedule_timing || ""),
+            weeklySchedule: (b.weekly_schedule_obj as Record<string, unknown>) || {},
+            room: String(b.room || ""),
+            classroom: String(b.room || ""),
+            capacity: Number(b.capacity || 40),
+            fee: Number(b.fee || 0),
+            admissionFee: Number(b.admission_fee || 0),
+            lateFeeType: String(b.late_fee_type || "fixed"),
+            lateFeeAmount: Number(b.late_fee_amount || 0),
+            graceDays: Number(b.grace_days || 0),
+            dueDay: Number(b.due_day || 10),
+            startDate: String(b.start_date || ""),
+            endDate: String(b.end_date || ""),
+            academicYear: String(b.academic_year || ""),
+            studentIds: Array.isArray(b.student_ids) ? b.student_ids : [],
+            status: String(b.status || "Active"),
+            createdAt: String(b.created_at || new Date().toISOString()),
+            updatedAt: String(b.created_at || new Date().toISOString()),
+          }));
+          setBatches(mappedBatches as Batch[]);
+          writeCacheOnly("batches", mappedBatches as DataRecord[]);
+        }
+      }
+
+      if (stuRes.ok) {
+        const sd0 = await stuRes.json().catch(() => null);
+        if (Array.isArray(sd0?.students)) {
+          const mappedStudents = sd0.students.map((s: Record<string, unknown>) => ({
+            id: `STU-${s.id}`,
+            dbId: s.id,
+            admissionNo: String(s.admission_no || ""),
+            name: String(s.full_name || ""),
+            batchId: s.batch_id ? `BAT-${s.batch_id}` : "",
+            classBatch: String(s.batch_name || ""),
+            phone: String(s.phone || ""),
+            status: String(s.status || "Active"),
+            createdAt: String(s.created_at || new Date().toISOString()),
+            updatedAt: String(s.created_at || new Date().toISOString()),
+          }));
+          setStudents(mappedStudents as Student[]);
+          writeCacheOnly("students", mappedStudents as DataRecord[]);
+        }
+      }
+
+      if (staffRes.ok) {
+        const sd = await staffRes.json().catch(() => null);
+        if (Array.isArray(sd?.staff)) {
+          const mappedStaff = sd.staff.map((st: Record<string, unknown>) => ({
+            ...st,
+            id: String(st.id),
+            name: String(st.name || ""),
+          }));
+          setStaff(mappedStaff as Staff[]);
+          writeCacheOnly("staff", mappedStaff as DataRecord[]);
+        } else {
+          setStaff(readRecords("staff") as Staff[]);
+        }
+      } else {
+        setStaff(readRecords("staff") as Staff[]);
+      }
+
+      if (attRes.ok) {
+        const ad = await attRes.json().catch(() => null);
+        if (Array.isArray(ad?.records)) {
+          const mappedAtt: AttendanceRecord[] = ad.records.map(
+            (r: Record<string, unknown>) => ({
+              id: String(r.id),
+              createdAt: String(r.date || new Date().toISOString()),
+              updatedAt: String(r.date || new Date().toISOString()),
+              batchId: r.batch_id ? `BAT-${r.batch_id}` : "",
+              batchName: String(r.batch_name || ""),
+              studentId: `STU-${r.student_id}`,
+              studentName: String(r.student_name || ""),
+              date: String(r.date || "").slice(0, 10),
+              status: (r.status as "Present" | "Absent") || "Present",
+            })
+          );
+          setAttendance(mappedAtt);
+          writeCacheOnly("attendance", mappedAtt as DataRecord[]);
+        } else {
+          setAttendance(readRecords("attendance") as AttendanceRecord[]);
+        }
+      } else {
+        setAttendance(readRecords("attendance") as AttendanceRecord[]);
+      }
+    } catch {
+      setStaff(readRecords("staff") as Staff[]);
+      setAttendance(readRecords("attendance") as AttendanceRecord[]);
+    }
+
     setLoaded(true);
   }, []);
 
   useEffect(() => {
-    loadData();
-    const refresh = () => loadData();
+    void loadData();
+    const refresh = () => {
+      setBatches(readRecords("batches") as Batch[]);
+      setStudents(readRecords("students") as Student[]);
+    };
     window.addEventListener("studentflow-data", refresh);
     return () => {
       window.removeEventListener("studentflow-data", refresh);
@@ -558,7 +673,7 @@ export default function BatchesClassroomsPage() {
     setShowBatchForm(true);
   }
 
-  function saveBatch(event: React.FormEvent<HTMLFormElement>) {
+  async function saveBatch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
 
@@ -587,34 +702,59 @@ export default function BatchesClassroomsPage() {
         form.weeklySchedule || {}
       ).filter(([, slot]) => slot?.startTime || slot?.endTime);
 
-      const values: Record<string, unknown> = {
-        ...form,
-        batchName: form.batchName.trim(),
-        weeklySchedule: Object.fromEntries(activeScheduleEntries),
+      const batchDbId =
+        editingBatch?.dbId ||
+        Number(String(editingBatch?.id || "").replace("BAT-", "")) ||
+        undefined;
+
+      const payload: Record<string, unknown> = {
+        ...(batchDbId ? { id: batchDbId } : {}),
+        name: form.batchName.trim(),
+        code: form.batchCode.trim(),
+        course: form.course.trim(),
+        class_name: form.className.trim(),
+        subject: form.subject.trim(),
+        teacher_id: form.teacherId || null,
+        teacher_name: teacher ? staffName(teacher) : form.teacherName.trim(),
+        room: form.classroom.trim(),
+        weekly_schedule: Object.fromEntries(activeScheduleEntries),
         days: activeScheduleEntries.map(([day]) => day).join(", "),
-        timing: "",
-        teacherName: teacher ? staffName(teacher) : form.teacherName,
-        capacity: Number(form.capacity) || 0,
+        schedule_timing: activeScheduleEntries.map(([day]) => day).join(", "),
+        capacity: Number(form.capacity) || 40,
         fee: Number(form.fee) || 0,
-        admissionFee: Number(form.admissionFee) || 0,
-        lateFeeAmount: Number(form.lateFeeAmount) || 0,
-        graceDays: Number(form.graceDays) || 0,
-        dueDay: Number(form.dueDay) || 1,
-        studentIds: editingBatch?.studentIds || [],
+        admission_fee: Number(form.admissionFee) || 0,
+        late_fee_type: form.lateFeeType || "fixed",
+        late_fee_amount: Number(form.lateFeeAmount) || 0,
+        grace_days: Number(form.graceDays) || 0,
+        due_day: Number(form.dueDay) || 10,
+        start_date: form.startDate || null,
+        end_date: form.endDate || null,
+        academic_year: form.academicYear.trim(),
+        status: form.status || "Active",
       };
 
-      upsertRecord("batches", values, editingBatch?.id);
+      const res = await fetch("/api/admin/batches", {
+        method: batchDbId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || "Unable to save batch to database.");
+      }
 
       setShowBatchForm(false);
       setEditingBatch(null);
       toast.success(
         editingBatch ? "Batch updated" : "Batch created",
-        `"${form.batchName.trim()}" saved successfully.`
+        `"${form.batchName.trim()}" saved to database.`
       );
-      loadData();
-    } catch {
-      setFormError("Unable to save batch. Please try again.");
-      toast.error("Save failed", "Unable to save batch. Please try again.");
+      await loadData();
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Unable to save batch. Please try again.";
+      setFormError(msg);
+      toast.error("Save failed", msg);
     } finally {
       setSaving(false);
     }
@@ -639,10 +779,27 @@ export default function BatchesClassroomsPage() {
 
     if (!confirmed) return;
 
-    removeRecord("batches", batch.id);
-    if (selectedBatchId === batch.id) setSelectedBatchId(null);
-    toast.success("Batch deleted", `"${batchName(batch)}" was removed.`);
-    loadData();
+    try {
+      const batchDbId =
+        batch.dbId || Number(String(batch.id).replace("BAT-", "")) || 0;
+      if (batchDbId) {
+        const res = await fetch(`/api/admin/batches?id=${batchDbId}`, {
+          method: "DELETE",
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(data?.error || "Unable to delete batch.");
+        }
+      }
+      if (selectedBatchId === batch.id) setSelectedBatchId(null);
+      toast.success("Batch deleted", `"${batchName(batch)}" was removed.`);
+      await loadData();
+    } catch (err) {
+      toast.error(
+        "Delete failed",
+        err instanceof Error ? err.message : "Unable to delete batch."
+      );
+    }
   }
 
   function openBatchDetails(batch: Batch, initialTab: DetailTab = "overview") {
@@ -667,7 +824,7 @@ export default function BatchesClassroomsPage() {
     );
   }
 
-  function assignStudents() {
+  async function assignStudents() {
     if (!selectedBatch || selectedStudentIds.length === 0) return;
 
     const currentIds = selectedBatch.studentIds || [];
@@ -684,17 +841,36 @@ export default function BatchesClassroomsPage() {
       return;
     }
 
-    const nextIds = Array.from(new Set([...currentIds, ...selectedStudentIds]));
+    try {
+      const batchDbId =
+        selectedBatch.dbId || Number(String(selectedBatch.id).replace("BAT-", "")) || 0;
+      const res = await fetch("/api/admin/batches", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: batchDbId,
+          action: "assign_students",
+          studentIds: selectedStudentIds,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || "Unable to assign students.");
+      }
 
-    upsertRecord("batches", { studentIds: nextIds }, selectedBatch.id);
-
-    setShowStudentPicker(false);
-    toast.success(
-      "Students assigned",
-      `${selectedStudentIds.length} student(s) added to ${batchName(selectedBatch)}.`
-    );
-    setSelectedStudentIds([]);
-    loadData();
+      setShowStudentPicker(false);
+      toast.success(
+        "Students assigned",
+        `${selectedStudentIds.length} student(s) added to ${batchName(selectedBatch)}.`
+      );
+      setSelectedStudentIds([]);
+      await loadData();
+    } catch (err) {
+      toast.error(
+        "Assignment failed",
+        err instanceof Error ? err.message : "Unable to assign students."
+      );
+    }
   }
 
   async function removeStudentFromBatch(student: Student) {
@@ -710,62 +886,94 @@ export default function BatchesClassroomsPage() {
 
     if (!confirmed) return;
 
-    const nextIds = (selectedBatch.studentIds || []).filter(
-      (id) => id !== student.id
-    );
+    try {
+      const batchDbId =
+        selectedBatch.dbId || Number(String(selectedBatch.id).replace("BAT-", "")) || 0;
+      const res = await fetch("/api/admin/batches", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: batchDbId,
+          action: "remove_student",
+          studentId: student.id,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || "Unable to remove student.");
+      }
 
-    upsertRecord("batches", { studentIds: nextIds }, selectedBatch.id);
-
-    // Keep the student record, but clear its batch reference only if it points here.
-    const currentStudent = readRecords("students").find(
-      (item) => item.id === student.id
-    );
-
-    if (
-      currentStudent &&
-      (currentStudent.batchId === selectedBatch.id ||
-        currentStudent.classBatch === batchName(selectedBatch))
-    ) {
-      upsertRecord(
-        "students",
-        {
-          batchId: "",
-          classBatch: "",
-        },
-        student.id
+      toast.success(
+        "Student removed",
+        `${studentName(student)} removed from ${batchName(selectedBatch)}.`
+      );
+      await loadData();
+    } catch (err) {
+      toast.error(
+        "Removal failed",
+        err instanceof Error ? err.message : "Unable to remove student."
       );
     }
-
-    toast.success(
-      "Student removed",
-      `${studentName(student)} removed from ${batchName(selectedBatch)}.`
-    );
-    loadData();
   }
 
-  function markAttendance(student: Student, status: "Present" | "Absent") {
+  async function markAttendance(student: Student, status: "Present" | "Absent") {
     if (!selectedBatch) return;
 
-    const existing = readRecords("attendance") as AttendanceRecord[];
-    const match = existing.find(
-      (item) =>
-        item.batchId === selectedBatch.id &&
-        item.studentId === student.id &&
-        item.date === attendanceDate
-    );
+    const batchDbId =
+      selectedBatch.dbId || Number(String(selectedBatch.id).replace("BAT-", "")) || null;
+    const studentDbId =
+      student.dbId || Number(String(student.id).replace("STU-", "")) || null;
 
-    const values = {
-      batchId: selectedBatch.id,
-      batchName: batchName(selectedBatch),
-      studentId: student.id,
-      studentName: studentName(student),
-      date: attendanceDate,
-      status,
-      markedAt: new Date().toISOString(),
-    };
+    if (!studentDbId) {
+      toast.error("Sync required", "Student is not synced with MySQL yet.");
+      return;
+    }
 
-    upsertRecord("attendance", values, match?.id);
-    setAttendance(readRecords("attendance") as AttendanceRecord[]);
+    try {
+      const res = await fetch("/api/admin/attendance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          date: attendanceDate,
+          batch_id: batchDbId,
+          attendances: [{ student_id: studentDbId, status }],
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || "Unable to save attendance.");
+      }
+
+      setAttendance((prev) => {
+        const filtered = prev.filter(
+          (item) =>
+            !(
+              item.batchId === selectedBatch.id &&
+              item.studentId === student.id &&
+              item.date === attendanceDate
+            )
+        );
+        const nextRow: AttendanceRecord = {
+          id: `${batchDbId || 0}-${studentDbId}-${attendanceDate}`,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          batchId: selectedBatch.id,
+          batchName: batchName(selectedBatch),
+          studentId: student.id,
+          studentName: studentName(student),
+          date: attendanceDate,
+          status,
+        };
+        const updated = [nextRow, ...filtered];
+        writeCacheOnly("attendance", updated as DataRecord[]);
+        return updated;
+      });
+    } catch (err) {
+      toast.error(
+        "Attendance save failed",
+        err instanceof Error ? err.message : "Unable to save attendance."
+      );
+    }
   }
 
   const lateFeeDescription = (batch: Batch) => {
@@ -1837,7 +2045,7 @@ export default function BatchesClassroomsPage() {
                           type="search"
                           value={studentSearch}
                           onChange={(e) => setStudentSearch(e.target.value)}
-                          placeholder="Search student name or admission number..."
+                          placeholder="Search student name or registration number..."
                           className="h-[40px] w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] pl-9 pr-3 text-[13px] text-[var(--sa-text)] placeholder:text-[var(--sa-text-muted)] outline-none focus:border-[var(--sa-accent)]"
                         />
                       </div>
@@ -1874,7 +2082,7 @@ export default function BatchesClassroomsPage() {
                                   <div className="sa-num truncate text-[11.5px] text-[var(--sa-text-muted)]">
                                     {student.admissionNo ||
                                       student.admissionNumber ||
-                                      "No admission no."}{" "}
+                                      "No registration no."}{" "}
                                     ·{" "}
                                     {student.class ||
                                       student.classBatch ||
@@ -1941,7 +2149,7 @@ export default function BatchesClassroomsPage() {
                                 <span className="sa-num">
                                   {student.admissionNo ||
                                     student.admissionNumber ||
-                                    "No admission no."}
+                                    "No registration no."}
                                 </span>
                                 {" · "}
                                 {student.class ||
@@ -2036,7 +2244,7 @@ export default function BatchesClassroomsPage() {
                                 <div className="sa-num truncate text-[12px] text-[var(--sa-text-muted)]">
                                   {student.admissionNo ||
                                     student.admissionNumber ||
-                                    "No admission no."}
+                                    "No registration no."}
                                 </div>
                               </div>
                             </div>

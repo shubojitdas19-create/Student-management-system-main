@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { dbQuery } from "@/lib/mysql";
+import { ensureMysqlSchema } from "@/lib/mysql-schema";
 import type { RowDataPacket } from "mysql2/promise";
 import { cookies } from "next/headers";
 
@@ -13,26 +14,46 @@ interface UserRow extends RowDataPacket {
   status: string;
 }
 
+interface StudentAuthRow extends RowDataPacket {
+  id: number;
+  institute_id: number;
+  admission_no: string;
+  full_name: string;
+  email: string | null;
+  portal_login_id: string | null;
+  portal_password: string | null;
+  status: string;
+}
+
+interface StaffAuthRow extends RowDataPacket {
+  id: number;
+  institute_id: number;
+  employee_no: string | null;
+  name: string;
+  role: string | null;
+  email: string | null;
+  login_id: string | null;
+  portal_password: string | null;
+  portal_enabled: number;
+  status: string;
+}
+
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const { email, password } = body;
+    await ensureMysqlSchema();
 
-    const trimmedEmail = String(email || "").trim().toLowerCase();
+    const body = await request.json();
+    const { email, password, portal } = body;
+
+    const trimmedIdentifier = String(email || "").trim().toLowerCase();
     const cleanPassword = String(password || "").trim();
 
-    if (!trimmedEmail || !cleanPassword) {
+    if (!trimmedIdentifier || !cleanPassword) {
       return NextResponse.json(
-        { error: "Please enter your email and password." },
+        { error: "Please enter your credentials and password." },
         { status: 400 }
       );
     }
-
-    // Query MySQL users table
-    const users = await dbQuery<UserRow[]>(
-      "SELECT id, institute_id, email, password_hash, full_name, role, status FROM users WHERE (LOWER(email) = ? OR LOWER(full_name) = ?) LIMIT 1",
-      [trimmedEmail, trimmedEmail]
-    );
 
     let authenticatedUser: {
       id: number;
@@ -40,59 +61,145 @@ export async function POST(request: Request) {
       full_name: string;
       role: string;
       institute_id: number;
+      admission_no?: string;
+      staff_id?: number;
     } | null = null;
 
-    if (users.length > 0) {
-      const user = users[0];
-      if (user.password_hash === cleanPassword) {
+    if (portal === "student") {
+      const studentRows = await dbQuery<StudentAuthRow[]>(
+        `SELECT id, institute_id, admission_no, full_name, email, portal_login_id, portal_password, status
+         FROM students
+         WHERE institute_id = 1 AND (
+           LOWER(COALESCE(portal_login_id, '')) = ?
+           OR LOWER(admission_no) = ?
+           OR LOWER(CONCAT('sa-', admission_no)) = ?
+           OR LOWER(COALESCE(email, '')) = ?
+         )
+         LIMIT 1`,
+        [trimmedIdentifier, trimmedIdentifier, trimmedIdentifier, trimmedIdentifier]
+      );
+
+      if (studentRows.length > 0) {
+        const s = studentRows[0];
+        if (!s.portal_password || s.portal_password !== cleanPassword) {
+          return NextResponse.json(
+            { error: "Incorrect student password. Please try again." },
+            { status: 401 }
+          );
+        }
+        if (String(s.status || "").toLowerCase() === "inactive") {
+          return NextResponse.json(
+            { error: "Your student account is currently inactive." },
+            { status: 403 }
+          );
+        }
         authenticatedUser = {
-          id: user.id,
-          email: user.email,
-          full_name: user.full_name,
-          role: user.role,
-          institute_id: user.institute_id,
+          id: s.id,
+          email: s.email || s.admission_no,
+          full_name: s.full_name,
+          role: "student",
+          institute_id: s.institute_id,
+          admission_no: s.admission_no,
         };
-      } else {
-        return NextResponse.json(
-          { error: "Incorrect password. Please try again." },
-          { status: 401 }
-        );
       }
-    } else {
-      // Fallback for demo admin / newly registered email
-      if (trimmedEmail.includes("admin") || cleanPassword === "admin123") {
+    } else if (portal === "staff") {
+      const staffRows = await dbQuery<StaffAuthRow[]>(
+        `SELECT id, institute_id, employee_no, name, role, email, login_id, portal_password, portal_enabled, status
+         FROM staff
+         WHERE institute_id = 1 AND (
+           LOWER(COALESCE(login_id, '')) = ?
+           OR LOWER(COALESCE(employee_no, '')) = ?
+           OR LOWER(COALESCE(email, '')) = ?
+         )
+         LIMIT 1`,
+        [trimmedIdentifier, trimmedIdentifier, trimmedIdentifier]
+      );
+
+      if (staffRows.length > 0) {
+        const st = staffRows[0];
+        if (!st.portal_password || st.portal_password !== cleanPassword) {
+          return NextResponse.json(
+            { error: "Incorrect staff password. Please try again." },
+            { status: 401 }
+          );
+        }
+        if (!st.portal_enabled || String(st.status || "").toLowerCase() !== "active") {
+          return NextResponse.json(
+            { error: "Your Staff Portal access is disabled." },
+            { status: 403 }
+          );
+        }
         authenticatedUser = {
-          id: 1,
-          email: trimmedEmail,
-          full_name: "Institute Administrator",
-          role: "admin",
-          institute_id: 1,
+          id: st.id,
+          email: st.email || st.login_id || st.name,
+          full_name: st.name,
+          role: "staff",
+          institute_id: st.institute_id,
+          staff_id: st.id,
         };
+      }
+    }
+
+    // Fallback or standard admin/user login via MySQL users table
+    if (!authenticatedUser) {
+      const users = await dbQuery<UserRow[]>(
+        "SELECT id, institute_id, email, password_hash, full_name, role, status FROM users WHERE (LOWER(email) = ? OR LOWER(full_name) = ?) LIMIT 1",
+        [trimmedIdentifier, trimmedIdentifier]
+      );
+
+      if (users.length > 0) {
+        const user = users[0];
+        if (user.status && user.status !== "active") {
+          return NextResponse.json(
+            { error: "This account has been deactivated." },
+            { status: 403 }
+          );
+        }
+        if (user.password_hash === cleanPassword) {
+          authenticatedUser = {
+            id: user.id,
+            email: user.email,
+            full_name: user.full_name,
+            role: user.role,
+            institute_id: user.institute_id,
+          };
+        } else {
+          return NextResponse.json(
+            { error: "Incorrect password. Please try again." },
+            { status: 401 }
+          );
+        }
       } else {
         return NextResponse.json(
-          { error: "No account found with this email. Use admin@apexacademy.edu or sign up." },
+          { error: "No account found with these credentials. Please check and try again." },
           { status: 404 }
         );
       }
     }
 
-    // Set session cookie (supports HTTPS iframe preview + standard localhost)
     const isHttps =
       request.url.startsWith("https://") ||
       request.headers.get("x-forwarded-proto") === "https";
     const cookieStore = await cookies();
     cookieStore.set("auth_session", JSON.stringify(authenticatedUser), {
       httpOnly: false,
-      secure: isHttps || process.env.NODE_ENV === "production",
+      secure: isHttps,
       sameSite: isHttps ? "none" : "lax",
       path: "/",
-      maxAge: 60 * 60 * 24 * 30, // 30 days until sign out
+      maxAge: 60 * 60 * 24 * 30,
     });
+
+    const redirectTo =
+      authenticatedUser.role === "student"
+        ? "/student/dashboard"
+        : portal === "staff"
+          ? "/staff/dashboard"
+          : "/admin";
 
     return NextResponse.json({
       success: true,
       user: authenticatedUser,
-      redirectTo: authenticatedUser.role === "student" ? "/student/dashboard" : "/admin",
+      redirectTo,
     });
   } catch (error) {
     console.error("Login authentication error:", error);

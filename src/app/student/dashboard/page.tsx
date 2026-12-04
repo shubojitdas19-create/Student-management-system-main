@@ -19,7 +19,14 @@ import {
 } from "lucide-react";
 
 import { readRecords, upsertRecord } from "@/lib/store";
-import { readBrandSettings, BRAND_UPDATED_EVENT } from "@/lib/brand-settings";
+import {
+  BRAND_UPDATED_EVENT,
+  DEFAULT_INSTITUTE_LOGO,
+  DEFAULT_INSTITUTE_NAME,
+  fetchBrandSettings,
+  readBrandSettings,
+  resolveBrandIdentity,
+} from "@/lib/brand-settings";
 import {
   changeStudentPassword,
   getLoggedInStudent,
@@ -342,9 +349,9 @@ export default function StudentDashboardPage() {
   const [examPapers, setExamPapers] = useState<DataRecord[]>([]);
 
   const [brand, setBrand] = useState({
-    instituteName: "",
-    principalName: "",
-    logoDataUrl: "",
+    instituteName: DEFAULT_INSTITUTE_NAME,
+    principalName: "Principal",
+    logoDataUrl: DEFAULT_INSTITUTE_LOGO,
   });
 
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -590,18 +597,30 @@ export default function StudentDashboardPage() {
     try {
       const profile = readRecords("academy-profile")[0];
       const settings = readBrandSettings();
+      const resolved = resolveBrandIdentity(settings);
 
       setBrand({
-        instituteName: str(profile?.name) ||
-          str(settings.instituteName) ||
-          "STUDY ARENA",
+        instituteName:
+          str(profile?.name) ||
+          resolved.instituteName,
 
-        principalName: str(profile?.director) ||
+        principalName:
+          str(profile?.director) ||
           str(settings.principalName) ||
           "Principal",
 
-        logoDataUrl: str(profile?.logoDataUrl) ||
-          str(settings.logoDataUrl),
+        logoDataUrl:
+          str(profile?.logoDataUrl) ||
+          resolved.logoUrl,
+      });
+
+      void fetchBrandSettings().then((remote) => {
+        const next = resolveBrandIdentity(remote);
+        setBrand((prev) => ({
+          instituteName: str(profile?.name) || next.instituteName || prev.instituteName,
+          principalName: str(profile?.director) || str(remote.principalName) || prev.principalName || "Principal",
+          logoDataUrl: str(profile?.logoDataUrl) || next.logoUrl || prev.logoDataUrl,
+        }));
       });
     } catch (error) {
       console.error("Institution branding error:", error);
@@ -1350,7 +1369,7 @@ export default function StudentDashboardPage() {
                 {photo ? <img src={photo} alt={name} /> : <span>{name[0]}</span>}
                 <div>
                   <h2>{name}</h2>
-                  <p>Admission No: {admission}</p>
+                  <p>Registration No: {admission}</p>
                   <label>{str(student.status) || "Active"}</label>
                 </div>
               </div>
@@ -1358,8 +1377,8 @@ export default function StudentDashboardPage() {
               <div className={styles.detailGrid}>
                 {[
                   ["Name", name],
-                  ["Admission Number", admission],
-                  ["Login ID", str(student.loginId)],
+                  ["Registration Number (ID)", admission],
+                  ["Login ID", str(student.loginId) || admission],
                   ["Batch", batch],
                   ["Phone", str(student.phone)],
                   ["Father", str(student.fatherName)],
@@ -1699,9 +1718,9 @@ export default function StudentDashboardPage() {
 
         {/* SECTION 24 — INSTITUTION FOOTER */}
         <footer className={styles.footer}>
-          <strong>{brand.instituteName}</strong>
+          <strong>{brand.instituteName || DEFAULT_INSTITUTE_NAME}</strong>
           <span>Principal: {brand.principalName}</span>
-          <span>© {new Date().getFullYear()} · STUDY ARENA</span>
+          <span>© {new Date().getFullYear()} · {brand.instituteName || DEFAULT_INSTITUTE_NAME}</span>
         </footer>
       </main>
 

@@ -24,8 +24,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { makeId, readRecords, writeRecords } from "@/lib/store";
+import { readRecords, writeRecords } from "@/lib/store";
 import type { DataRecord } from "@/lib/store";
 import {
   ActionButton,
@@ -121,8 +120,7 @@ type EventForm = {
   description: string;
 };
 
-const supabase = createClient();
-const LOCAL_INSTITUTE_ID = "local-institute";
+const LOCAL_INSTITUTE_ID = "1";
 const emptyNotice: NoticeForm = {
   title: "",
   content: "",
@@ -345,7 +343,17 @@ export default function NoticeBoardModule({
   const [selectedDate, setSelectedDate] = useState(today());
   const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
 
-  const syncNotificationBadge = useCallback(() => {
+  const syncNotificationBadge = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/notifications", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        setUnreadNotifications(Number(data?.unreadCount ?? 0));
+        return;
+      }
+    } catch {
+      // Fallback
+    }
     const rows = readRecords("notifications");
     setUnreadNotifications(
       rows.filter((r) => safeText(r.status || "Unread") !== "Read").length
@@ -374,47 +382,43 @@ export default function NoticeBoardModule({
     setLoading(true);
     setError("");
     try {
-      const { data: auth, error: authError } = await supabase.auth.getUser();
-      if (authError || !auth.user) {
-        loadLocalCommunication();
-        return;
+      const res = await fetch("/api/admin/notices", { cache: "no-store" });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || "Failed to load notices from database.");
       }
 
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("institute_id")
-        .eq("id", auth.user.id)
-        .single();
-
-      if (profileError || !profile?.institute_id) {
-        loadLocalCommunication();
-        return;
-      }
-
-      const iid = String(profile.institute_id);
       setStorageMode("supabase");
-      setInstituteId(iid);
+      setInstituteId("1");
 
-      const [noticeResult, eventResult] = await Promise.all([
-        supabase
-          .from("notices")
-          .select("id,institute_id,title,content,audience,status,publish_at,created_at")
-          .eq("institute_id", iid)
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("calendar_events")
-          .select(
-            "id,institute_id,title,start_at,end_at,event_type,all_day,location,description,audience_type,audience_id,status"
-          )
-          .eq("institute_id", iid)
-          .order("start_at", { ascending: true }),
-      ]);
+      const nextNotices: Notice[] = (data.notices || []).map((n: Record<string, unknown>) => ({
+        id: String(n.id),
+        institute_id: "1",
+        title: safeText(n.title) || "Untitled notice",
+        content: safeText(n.content),
+        audience: safeText(n.audience || n.audience_data || n.target_audience) || "All",
+        status: (n.status === "Draft" || n.status === "Archived" ? n.status : "Published") as NoticeStatus,
+        publish_at: safeText(n.publish_at || n.publish_date) || null,
+        created_at: safeText(n.created_at) || new Date().toISOString(),
+      }));
 
-      if (noticeResult.error) throw noticeResult.error;
-      if (eventResult.error) throw eventResult.error;
+      const nextEvents: EventRow[] = (data.events || []).map((ev: Record<string, unknown>) => ({
+        id: String(ev.id),
+        institute_id: "1",
+        title: safeText(ev.title) || "Untitled event",
+        start_at: safeText(ev.start_at),
+        end_at: safeText(ev.end_at || ev.start_at),
+        event_type: safeText(ev.event_type) || "Event",
+        all_day: Boolean(ev.all_day ?? true),
+        location: safeText(ev.location) || null,
+        description: safeText(ev.description) || null,
+        audience_type: safeText(ev.audience_type) || "All",
+        audience_id: safeText(ev.audience_id) || null,
+        status: safeText(ev.status) || "Active",
+      }));
 
-      setNotices((noticeResult.data || []) as Notice[]);
-      setEvents((eventResult.data || []) as EventRow[]);
+      setNotices(nextNotices);
+      setEvents(nextEvents);
     } catch (e) {
       setError(errorMessage(e));
       loadLocalCommunication();
@@ -426,44 +430,47 @@ export default function NoticeBoardModule({
   const loadRegisteredTargets = useCallback(async () => {
     setTargetsLoading(true);
     try {
-      const { data: auth, error: authError } = await supabase.auth.getUser();
-      if (authError || !auth.user) {
-        loadLocalTargets();
-        return;
-      }
-
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("institute_id")
-        .eq("id", auth.user.id)
-        .single();
-
-      if (profileError || !profile?.institute_id) {
-        loadLocalTargets();
-        return;
-      }
-
-      const iid = String(profile.institute_id);
-      const [studentResult, batchResult] = await Promise.all([
-        supabase
-          .from("students")
-          .select(
-            "id,first_name,middle_name,last_name,admission_number,status,batch_id,batches(name,course_name,subject)"
-          )
-          .eq("institute_id", iid)
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("batches")
-          .select("id,name,course_name,subject,status")
-          .eq("institute_id", iid)
-          .order("created_at", { ascending: false }),
+      const [stuRes, batRes] = await Promise.all([
+        fetch("/api/admin/students", { cache: "no-store" }),
+        fetch("/api/admin/batches", { cache: "no-store" }),
       ]);
+      const stuData = await stuRes.json().catch(() => null);
+      const batData = await batRes.json().catch(() => null);
 
-      if (studentResult.error) throw studentResult.error;
-      if (batchResult.error) throw batchResult.error;
+      if (stuRes.ok && Array.isArray(stuData?.students)) {
+        const mappedStu: StudentRow[] = stuData.students.map((s: Record<string, unknown>) => {
+          const full = safeText(s.full_name);
+          const parts = full ? full.split(/\s+/) : [];
+          return {
+            id: `STU-${s.id}`,
+            first_name: safeText(s.first_name) || parts[0] || full || "Student",
+            middle_name: safeText(s.middle_name) || null,
+            last_name: safeText(s.last_name) || (parts.length > 1 ? parts.slice(1).join(" ") : null),
+            admission_number: safeText(s.admission_no) || null,
+            status: safeText(s.status) || "Active",
+            class_name: safeText(s.batch_name) || null,
+            course_name: safeText(s.batch_name) || null,
+            batch_id: s.batch_id ? `BAT-${s.batch_id}` : null,
+            batches: s.batch_name
+              ? { name: safeText(s.batch_name), course_name: safeText(s.batch_name) }
+              : null,
+          };
+        });
+        setStudents(mappedStu);
+      } else {
+        loadLocalTargets();
+      }
 
-      setStudents((studentResult.data || []) as unknown as StudentRow[]);
-      setBatches((batchResult.data || []) as BatchRow[]);
+      if (batRes.ok && Array.isArray(batData?.batches)) {
+        const mappedBat: BatchRow[] = batData.batches.map((b: Record<string, unknown>) => ({
+          id: `BAT-${b.id}`,
+          name: safeText(b.name) || "Unnamed batch",
+          course_name: safeText(b.course) || null,
+          subject: safeText(b.subject) || null,
+          status: safeText(b.status) || "Active",
+        }));
+        setBatches(mappedBat);
+      }
     } catch {
       loadLocalTargets();
     } finally {
@@ -474,20 +481,16 @@ export default function NoticeBoardModule({
   useEffect(() => {
     void load();
     void loadRegisteredTargets();
-    syncNotificationBadge();
+    void syncNotificationBadge();
   }, [load, loadRegisteredTargets, syncNotificationBadge]);
 
   useEffect(() => {
     const onStoreChange = () => {
-      syncNotificationBadge();
-      if (storageMode === "local") {
-        loadLocalCommunication();
-        loadLocalTargets();
-      }
+      void syncNotificationBadge();
     };
     window.addEventListener("studentflow-data", onStoreChange);
     return () => window.removeEventListener("studentflow-data", onStoreChange);
-  }, [storageMode, loadLocalCommunication, loadLocalTargets, syncNotificationBadge]);
+  }, [syncNotificationBadge]);
 
   // Derived audience target choices
   const classChoices = useMemo<TargetChoice[]>(() => {
@@ -696,60 +699,24 @@ export default function NoticeBoardModule({
         ? new Date(noticeForm.publish_at).toISOString()
         : new Date().toISOString();
 
-      if (storageMode === "local") {
-        const now = new Date().toISOString();
-        const existing = readRecords("notices");
-        if (editingNotice) {
-          const next = existing.map((row) =>
-            row.id === editingNotice
-              ? {
-                  ...row,
-                  title,
-                  content,
-                  audience,
-                  status: noticeForm.status,
-                  publish_at: publishAtIso,
-                  updatedAt: now,
-                }
-              : row
-          );
-          writeRecords("notices", next);
-        } else {
-          const created: DataRecord = {
-            id: makeId("notices"),
-            institute_id: LOCAL_INSTITUTE_ID,
-            title,
-            content,
-            audience,
-            status: noticeForm.status,
-            publish_at: publishAtIso,
-            created_at: now,
-            createdAt: now,
-            updatedAt: now,
-          };
-          writeRecords("notices", [created, ...existing]);
-        }
-        loadLocalCommunication();
-      } else {
-        if (!instituteId) throw new Error("Institute is not loaded. Please refresh the page.");
-        const payload = {
-          institute_id: instituteId,
+      const res = await fetch("/api/admin/notices", {
+        method: editingNotice ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(editingNotice ? { id: Number(editingNotice) } : {}),
           title,
           content,
           audience,
           status: noticeForm.status,
           publish_at: publishAtIso,
-        };
-        const result = editingNotice
-          ? await supabase
-              .from("notices")
-              .update(payload)
-              .eq("id", editingNotice)
-              .eq("institute_id", instituteId)
-          : await supabase.from("notices").insert(payload);
-        if (result.error) throw result.error;
-        await load();
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || "Unable to save notice.");
       }
+      await load();
+      window.dispatchEvent(new Event("studentflow-data"));
 
       const wasEditing = Boolean(editingNotice);
       setNoticeModal(false);
@@ -777,24 +744,17 @@ export default function NoticeBoardModule({
     });
     if (!ok) return;
 
-    if (storageMode === "local") {
-      writeRecords(
-        "notices",
-        readRecords("notices").filter((row) => row.id !== n.id)
-      );
-      loadLocalCommunication();
-    } else {
-      const { error: deleteError } = await supabase
-        .from("notices")
-        .delete()
-        .eq("id", n.id)
-        .eq("institute_id", instituteId);
-      if (deleteError) {
-        setError(deleteError.message);
-        return;
-      }
-      await load();
+    const res = await fetch(
+      `/api/admin/notices?type=notice&id=${encodeURIComponent(n.id)}`,
+      { method: "DELETE" }
+    );
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      setError(data?.error || "Unable to delete notice.");
+      return;
     }
+    await load();
+    window.dispatchEvent(new Event("studentflow-data"));
 
     if (inspectNotice?.id === n.id) setInspectNotice(null);
     toast.success("Notice deleted");
@@ -829,60 +789,12 @@ export default function NoticeBoardModule({
 
       const start = new Date(`${eventForm.date}T00:00:00`).toISOString();
 
-      if (storageMode === "local") {
-        const now = new Date().toISOString();
-        const existing = readRecords("calendar_events");
-        if (editingEvent) {
-          const next = existing.map((row) =>
-            row.id === editingEvent
-              ? {
-                  ...row,
-                  title,
-                  description: eventForm.description.trim() || null,
-                  event_type: "Event",
-                  start_at: start,
-                  end_at: start,
-                  all_day: true,
-                  location: eventForm.location.trim() || null,
-                  audience_type: "All",
-                  audience_id: null,
-                  status: "Active",
-                  updatedAt: now,
-                }
-              : row
-          );
-          writeRecords("calendar_events", next);
-        } else {
-          const created: DataRecord = {
-            id: makeId("calendar_events"),
-            institute_id: LOCAL_INSTITUTE_ID,
-            title,
-            description: eventForm.description.trim() || null,
-            event_type: "Event",
-            start_at: start,
-            end_at: start,
-            all_day: true,
-            location: eventForm.location.trim() || null,
-            audience_type: "All",
-            audience_id: null,
-            status: "Active",
-            createdAt: now,
-            updatedAt: now,
-          };
-          writeRecords("calendar_events", [created, ...existing]);
-        }
-        loadLocalCommunication();
-      } else {
-        if (!instituteId) throw new Error("Institute is not loaded. Please refresh the page.");
-        const { data: authData, error: authError } = await supabase.auth.getUser();
-        if (authError) throw authError;
-        if (!authData.user) throw new Error("Your session has expired. Please sign in again.");
-
-        // Keep values consistent with the existing STUDY ARENA Calendar module:
-        // event_type: Event | Class | Exam | Holiday | Meeting | Reminder | Workshop | Other
-        // status: Active | Cancelled | Completed
-        const payload = {
-          institute_id: instituteId,
+      const res = await fetch("/api/admin/notices", {
+        method: editingEvent ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "event",
+          ...(editingEvent ? { id: Number(editingEvent) } : {}),
           title,
           description: eventForm.description.trim() || null,
           event_type: "Event",
@@ -893,18 +805,14 @@ export default function NoticeBoardModule({
           audience_type: "All",
           audience_id: null,
           status: "Active",
-          created_by: authData.user.id,
-        };
-        const result = editingEvent
-          ? await supabase
-              .from("calendar_events")
-              .update(payload)
-              .eq("id", editingEvent)
-              .eq("institute_id", instituteId)
-          : await supabase.from("calendar_events").insert(payload);
-        if (result.error) throw result.error;
-        await load();
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || "Unable to save event.");
       }
+      await load();
+      window.dispatchEvent(new Event("studentflow-data"));
 
       const wasEditing = Boolean(editingEvent);
       setSelectedDate(eventForm.date);
@@ -939,24 +847,17 @@ export default function NoticeBoardModule({
     });
     if (!ok) return;
 
-    if (storageMode === "local") {
-      writeRecords(
-        "calendar_events",
-        readRecords("calendar_events").filter((row) => row.id !== event.id)
-      );
-      loadLocalCommunication();
-    } else {
-      const { error: deleteError } = await supabase
-        .from("calendar_events")
-        .delete()
-        .eq("id", event.id)
-        .eq("institute_id", instituteId);
-      if (deleteError) {
-        setError(deleteError.message);
-        return;
-      }
-      await load();
+    const res = await fetch(
+      `/api/admin/notices?type=event&id=${encodeURIComponent(event.id)}`,
+      { method: "DELETE" }
+    );
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      setError(data?.error || "Unable to remove event.");
+      return;
     }
+    await load();
+    window.dispatchEvent(new Event("studentflow-data"));
 
     toast.success("Event removed");
   };

@@ -11,16 +11,30 @@ export default function StaffLoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  function handleLogin(event: FormEvent<HTMLFormElement>) {
+  async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     setError("");
     setLoading(true);
 
     try {
-      const staffList = getStaffDirectory();
+      const trimmedId = loginId.trim();
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: trimmedId, password: password.trim(), portal: "staff" }),
+      });
 
-      const enteredId = loginId.trim().toUpperCase();
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.user) {
+        loginStaff(String(data.user.staff_id || data.user.id));
+        window.location.assign("/staff/dashboard");
+        return;
+      }
+
+      // Local directory fallback only if same-browser local session
+      const staffList = getStaffDirectory();
+      const enteredId = trimmedId.toUpperCase();
       const enteredPassword = password.trim();
 
       const staff = staffList.find(
@@ -28,29 +42,22 @@ export default function StaffLoginPage() {
           String(item.loginId || "").trim().toUpperCase() === enteredId
       );
 
-      if (!staff) {
-        setError("Staff ID not found. Check your Login ID.");
-        setLoading(false);
+      if (staff && String(staff.loginPassword || "").trim() === enteredPassword) {
+        if (
+          String(staff.status || "Active").toLowerCase() !== "active" ||
+          staff.portalEnabled === false
+        ) {
+          setError("Your Staff Portal access is disabled.");
+          setLoading(false);
+          return;
+        }
+        loginStaff(String(staff.id));
+        window.location.assign("/staff/dashboard");
         return;
       }
 
-      if (String(staff.loginPassword || "").trim() !== enteredPassword) {
-        setError("Incorrect password. Please try again.");
-        setLoading(false);
-        return;
-      }
-
-      if (
-        String(staff.status || "Active").toLowerCase() !== "active" ||
-        staff.portalEnabled === false
-      ) {
-        setError("Your Staff Portal access is disabled.");
-        setLoading(false);
-        return;
-      }
-
-      loginStaff(String(staff.id));
-      window.location.assign("/staff/dashboard");
+      setError(data?.error || "Staff ID not found or incorrect password.");
+      setLoading(false);
     } catch (err) {
       console.error("Staff login error:", err);
       setError("Login failed. Please contact the administrator.");

@@ -47,6 +47,7 @@ import BulkImportCenter from "@/components/BulkImportCenter";
 import {
   readBrandSettings,
   fetchBrandSettings,
+  resolveBrandIdentity,
   BRAND_UPDATED_EVENT,
   type BrandSettings,
 } from "@/lib/brand-settings";
@@ -414,48 +415,17 @@ export default function AdminShell({
     };
   }, [pathname]);
 
-  // Existing Supabase Notification Count Logic (100% preserved)
   const refreshNotificationCount = useCallback(async () => {
-    const supabase = createClient();
     setRefreshingCount(true);
 
     try {
-      const { data: sessionData, error: authError } =
-        await supabase.auth.getSession();
-
-      if (authError) throw authError;
-
-      const currentUser = sessionData.session?.user;
-
-      if (!currentUser) {
+      const res = await fetch("/api/admin/notifications", { cache: "no-store" });
+      if (!res.ok) {
         setCount(0);
         return;
       }
-
-      const { data: profileData, error: profileError } = await supabase
-        .from("profiles")
-        .select("institute_id")
-        .eq("id", currentUser.id)
-        .single();
-
-      if (profileError) throw profileError;
-
-      if (!profileData?.institute_id) {
-        setCount(0);
-        return;
-      }
-
-      const { count: total, error: countError } = await supabase
-        .from("notifications")
-        .select("id", {
-          count: "exact",
-          head: true,
-        })
-        .eq("institute_id", profileData.institute_id);
-
-      if (countError) throw countError;
-
-      setCount(total ?? 0);
+      const data = await res.json().catch(() => null);
+      setCount(Number(data?.unreadCount ?? data?.totalCount ?? 0));
     } catch (error) {
       console.warn("Notification count is temporarily unavailable:", error);
       setCount(0);
@@ -464,92 +434,14 @@ export default function AdminShell({
     }
   }, []);
 
-  // Existing Realtime Notification Subscription Logic (100% preserved)
   useEffect(() => {
-    let cancelled = false;
-    let channel: ReturnType<ReturnType<typeof createClient>["channel"]> | null =
-      null;
-
-    async function initializeNotifications() {
-      const supabase = createClient();
-
-      try {
-        const { data: sessionData, error: authError } =
-          await supabase.auth.getSession();
-
-        if (authError) throw authError;
-
-        const currentUser = sessionData.session?.user;
-
-        if (!currentUser) {
-          if (!cancelled) setCount(0);
-          return;
-        }
-
-        const { data: profileData, error: profileError } = await supabase
-          .from("profiles")
-          .select("institute_id")
-          .eq("id", currentUser.id)
-          .single();
-
-        if (profileError) throw profileError;
-
-        if (!profileData?.institute_id) {
-          if (!cancelled) setCount(0);
-          return;
-        }
-
-        const instituteId = profileData.institute_id;
-
-        const updateCount = async () => {
-          const { count: total, error: countError } = await supabase
-            .from("notifications")
-            .select("id", {
-              count: "exact",
-              head: true,
-            })
-            .eq("institute_id", instituteId);
-
-          if (countError) {
-            console.error("Notification count query failed:", countError);
-            return;
-          }
-
-          if (!cancelled) {
-            setCount(total ?? 0);
-          }
-        };
-
-        await updateCount();
-        if (cancelled) return;
-
-        channel = supabase
-          .channel(`notifications-${instituteId}`)
-          .on(
-            "postgres_changes",
-            {
-              event: "*",
-              schema: "public",
-              table: "notifications",
-              filter: `institute_id=eq.${instituteId}`,
-            },
-            () => {
-              void updateCount();
-            }
-          )
-          .subscribe();
-      } catch (error) {
-        console.warn(
-          "Notification initialization is temporarily unavailable:",
-          error
-        );
-        if (!cancelled) setCount(0);
-      }
-    }
-
-    void initializeNotifications();
+    void refreshNotificationCount();
 
     const onFocus = () => {
+      void refreshNotificationCount();
+    };
+
+    const onDataChange = () => {
       void refreshNotificationCount();
     };
 
@@ -560,15 +452,13 @@ export default function AdminShell({
     };
 
     window.addEventListener("focus", onFocus);
+    window.addEventListener("studentflow-data", onDataChange);
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
-      cancelled = true;
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("studentflow-data", onDataChange);
       document.removeEventListener("visibilitychange", onVisibilityChange);
-      if (channel) {
-        void createClient().removeChannel(channel);
-      }
     };
   }, [refreshNotificationCount]);
 
@@ -651,8 +541,9 @@ export default function AdminShell({
     [pathname]
   );
 
-  const instituteName = brandSettings.instituteName || "Study Arena";
-  const principalName = brandSettings.principalName || "Administrator";
+  const { instituteName, logoUrl, principalName: resolvedPrincipal } =
+    resolveBrandIdentity(brandSettings);
+  const principalName = brandSettings.principalName || resolvedPrincipal || "Administrator";
   const instituteInitial = instituteName.slice(0, 1).toUpperCase() || "S";
 
   const mobileTabs = useMemo(
@@ -665,7 +556,7 @@ export default function AdminShell({
       },
       {
         label: "Academic",
-        href: "/admin/batches",
+        href: "/admin/academic-management",
         icon: GraduationCap,
         active: [
           "/admin/academic-management",
@@ -756,13 +647,19 @@ export default function AdminShell({
             className="flex min-w-0 items-center gap-2.5 no-underline"
             title={instituteName}
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--sa-accent)] text-[13px] font-bold text-white shadow-[var(--sa-shadow-sm)]">
-              {brandSettings.logoDataUrl ? (
+            <div
+              className={`flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg text-[13px] font-bold shadow-[var(--sa-shadow-sm)] ${
+                logoUrl
+                  ? "border border-[var(--sa-border)] bg-white"
+                  : "bg-[var(--sa-accent)] text-white"
+              }`}
+            >
+              {logoUrl ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
-                  src={brandSettings.logoDataUrl}
-                  alt="Institute logo"
-                  className="h-full w-full object-cover"
+                  src={logoUrl}
+                  alt={`${instituteName} logo`}
+                  className="h-full w-full object-contain"
                 />
               ) : (
                 <span>{instituteInitial}</span>
@@ -930,13 +827,19 @@ export default function AdminShell({
               {/* Drawer Brand Header */}
               <div className="flex h-[56px] shrink-0 items-center justify-between gap-2 border-b border-[var(--sa-border)] px-4">
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--sa-accent)] text-[13px] font-bold text-white">
-                    {brandSettings.logoDataUrl ? (
+                  <div
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg text-[13px] font-bold ${
+                      logoUrl
+                        ? "border border-[var(--sa-border)] bg-white"
+                        : "bg-[var(--sa-accent)] text-white"
+                    }`}
+                  >
+                    {logoUrl ? (
                       /* eslint-disable-next-line @next/next/no-img-element */
                       <img
-                        src={brandSettings.logoDataUrl}
-                        alt="Institute logo"
-                        className="h-full w-full object-cover"
+                        src={logoUrl}
+                        alt={`${instituteName} logo`}
+                        className="h-full w-full object-contain"
                       />
                     ) : (
                       <span>{instituteInitial}</span>

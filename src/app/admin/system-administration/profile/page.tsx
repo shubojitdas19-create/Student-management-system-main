@@ -16,12 +16,12 @@ import {
   ShieldCheck,
   UserRound,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { getValidSupabaseUser } from "@/lib/supabase/valid-user";
-import { readRecords } from "@/lib/store";
 import {
-  readBrandSettings,
   BRAND_UPDATED_EVENT,
+  DEFAULT_INSTITUTE_LOGO,
+  DEFAULT_INSTITUTE_NAME,
+  fetchBrandSettings,
+  readBrandSettings,
   type BrandSettings,
 } from "@/lib/brand-settings";
 import {
@@ -79,12 +79,29 @@ export default function SystemProfilePage() {
 
   const loadLocalData = useCallback(() => {
     try {
-      const academy = (readRecords("academy-profile")[0] || {}) as ProfileRecord;
-      const preferences = (readRecords("settings")[0] || {}) as ProfileRecord;
       const brandSettings = readBrandSettings();
-      setInstitute(academy);
-      setSettings(preferences);
       setBrand(brandSettings);
+      setInstitute({
+        name: brandSettings.instituteName || "",
+        director: brandSettings.principalName || "",
+        email: brandSettings.email || "",
+        mobile: brandSettings.phone || "",
+        address: brandSettings.address || "",
+        city: brandSettings.city || "",
+        state: brandSettings.state || "",
+        postalCode: brandSettings.pincode || "",
+        registrationNumber: brandSettings.registrationNumber || "",
+        website: brandSettings.website || "",
+        academicYear: brandSettings.academicYear || "",
+        logoDataUrl: brandSettings.logoDataUrl || "",
+      });
+      setSettings({
+        academicYear: brandSettings.academicYear || "",
+        timezone: brandSettings.timezone || "",
+        currency: brandSettings.currency || "",
+        attendanceMode: brandSettings.attendanceMode || "",
+        theme: brandSettings.theme || "",
+      });
     } catch {
       // Keep safe defaults
     }
@@ -93,34 +110,29 @@ export default function SystemProfilePage() {
   const loadUser = useCallback(async () => {
     setAuthLoading(true);
     try {
-      const supabase = createClient();
-      const authUser = await getValidSupabaseUser(supabase);
-      if (!authUser) {
-        setUser(null);
+      await fetchBrandSettings();
+      loadLocalData();
+
+      const res = await fetch("/api/auth/me", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.user) {
+          setUser(data.user as ProfileRecord);
+          return;
+        }
+      }
+      const rawSession = window.localStorage.getItem("studentflow:session");
+      if (rawSession) {
+        setUser(JSON.parse(rawSession) as ProfileRecord);
         return;
       }
-
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", authUser.id)
-        .maybeSingle();
-
-      if (error) {
-        setUser(authUser as unknown as ProfileRecord);
-        return;
-      }
-
-      setUser({
-        ...(authUser as unknown as ProfileRecord),
-        ...((data as ProfileRecord | null) || {}),
-      });
+      setUser(null);
     } catch {
       setUser(null);
     } finally {
       setAuthLoading(false);
     }
-  }, []);
+  }, [loadLocalData]);
 
   useEffect(() => {
     loadLocalData();
@@ -142,10 +154,11 @@ export default function SystemProfilePage() {
   }, [loadLocalData, loadUser]);
 
   const instituteName =
-    textOf(institute.name) || textOf(brand.instituteName) || "Your Institution";
+    textOf(institute.name) || textOf(brand.instituteName) || DEFAULT_INSTITUTE_NAME;
   const principalName =
     textOf(institute.director) || textOf(brand.principalName) || "Principal not added";
-  const instituteLogo = textOf(brand.logoDataUrl) || textOf(institute.logoDataUrl);
+  const instituteLogo =
+    textOf(brand.logoDataUrl) || textOf(institute.logoDataUrl) || DEFAULT_INSTITUTE_LOGO;
 
   const userMetadata =
     user?.user_metadata && typeof user.user_metadata === "object"
@@ -224,7 +237,11 @@ export default function SystemProfilePage() {
       {/* Flush Institute Identity Banner */}
       <section className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--sa-border)] bg-[var(--sa-surface)] px-4 py-4 md:px-5">
         <div className="flex min-w-0 items-center gap-4">
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] p-1.5">
+          <div
+            className={`flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--sa-border)] ${
+              instituteLogo ? "bg-white p-0.5" : "bg-[var(--sa-surface-subtle)] p-1.5"
+            }`}
+          >
             {instituteLogo ? (
               /* eslint-disable-next-line @next/next/no-img-element */
               <img

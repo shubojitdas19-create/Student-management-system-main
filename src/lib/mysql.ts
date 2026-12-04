@@ -1,16 +1,22 @@
-import mysql, { type Pool, type RowDataPacket, type ResultSetHeader } from "mysql2/promise";
+import mysql, {
+  type Pool,
+  type RowDataPacket,
+  type ResultSetHeader,
+} from "mysql2/promise";
 
-let pool: Pool | null = null;
+const globalForMysql = globalThis as typeof globalThis & {
+  __studentflowMysqlPool?: Pool;
+};
 
 export function getDbPool(): Pool {
-  if (!pool) {
+  if (!globalForMysql.__studentflowMysqlPool) {
     const host = process.env.DB_HOST || "66.116.227.244";
     const port = Number(process.env.DB_PORT || 3306);
     const user = process.env.DB_USER || "cfacijgr_dbuser";
     const password = process.env.DB_PASSWORD || "Jstar@890#";
     const database = process.env.DB_NAME || "cfacijgr_studentflow";
 
-    pool = mysql.createPool({
+    globalForMysql.__studentflowMysqlPool = mysql.createPool({
       host,
       port,
       user,
@@ -24,7 +30,7 @@ export function getDbPool(): Pool {
       keepAliveInitialDelay: 10000,
     });
   }
-  return pool;
+  return globalForMysql.__studentflowMysqlPool;
 }
 
 export async function dbQuery<T extends RowDataPacket[] | ResultSetHeader>(
@@ -32,6 +38,7 @@ export async function dbQuery<T extends RowDataPacket[] | ResultSetHeader>(
   params: unknown[] = []
 ): Promise<T> {
   const db = getDbPool();
-  const [results] = await db.query(sql, params);
+  const safeParams = params.map((value) => (value === undefined ? null : value));
+  const [results] = await db.query(sql, safeParams);
   return results as T;
 }

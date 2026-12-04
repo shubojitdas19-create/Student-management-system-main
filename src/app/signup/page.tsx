@@ -4,11 +4,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
 
 export default function Signup() {
   const router = useRouter();
-  const supabase = createClient();
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -30,44 +28,49 @@ export default function Signup() {
       return;
     }
 
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters.");
+    if (password.length < 4) {
+      setError("Password must be at least 4 characters.");
       return;
     }
 
     setLoading(true);
 
     try {
-      const { data, error: signupError } =
-        await supabase.auth.signUp({
+      const res = await fetch("/api/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
           email: normalizedEmail,
           password,
-          options: {
-            data: {
-              name: name.trim(),
-              institute_name: instituteName.trim(),
-            },
-          },
-        });
+          institute_name: instituteName.trim(),
+        }),
+      });
 
-      if (signupError) {
-        setError(signupError.message);
-        return;
-      }
+      const data = await res.json();
 
-      if (!data.user) {
-        setError("Account creation could not be verified. Please try again.");
+      if (!res.ok || data.error) {
+        setError(data.error || "Could not create your account.");
         return;
       }
 
       setDone(true);
 
-      // Preserve the existing email-confirmation policy:
-      // if Supabase requires email verification, the user may need
-      // to confirm their email before they can sign in.
+      if (typeof window !== "undefined" && data.user) {
+        localStorage.setItem(
+          "studentflow:session",
+          JSON.stringify({
+            email: data.user.email,
+            name: data.user.full_name,
+            role: data.user.role,
+            timestamp: Date.now(),
+          })
+        );
+      }
+
       window.setTimeout(() => {
-        router.push("/login");
-      }, 800);
+        router.push("/admin");
+      }, 700);
     } catch (err) {
       setError(
         err instanceof Error

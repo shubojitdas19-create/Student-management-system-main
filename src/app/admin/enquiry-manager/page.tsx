@@ -8,6 +8,7 @@ import {
   Clock3,
   Eye,
   GraduationCap,
+  Link2,
   Mail,
   MessageSquare,
   Phone,
@@ -20,10 +21,18 @@ import {
 
 import {
   convertEnquiryToStudent,
+  createAdmissionEnquiry,
   loadAdmissionBatches,
   loadAdmissionEnquiries,
   updateEnquiryStatus,
 } from "@/lib/admission-workflow";
+import { fetchBrandSettings, readBrandSettings } from "@/lib/brand-settings";
+import {
+  DEFAULT_REG_CONFIG,
+  extractRegConfigFromInstitute,
+  formatRegistrationNumber,
+  type RegistrationNumberConfig,
+} from "@/lib/registration-number";
 
 import {
   ActionButton,
@@ -130,6 +139,18 @@ export default function EnquiriesPage() {
   const [loadError, setLoadError] = useState("");
   const [formError, setFormError] = useState("");
   const [conversion, setConversion] = useState(initialConversion);
+  const [regConfig, setRegConfig] = useState<RegistrationNumberConfig>(DEFAULT_REG_CONFIG);
+  const [academicYear, setAcademicYear] = useState("2026-27");
+  const [autoRegNo, setAutoRegNo] = useState(true);
+  const [showAdd, setShowAdd] = useState(false);
+  const [addForm, setAddForm] = useState({
+    student_name: "",
+    phone: "",
+    email: "",
+    interested_course: "",
+    source: "Walk-in",
+    notes: "",
+  });
 
   const loadData = useCallback(async () => {
     setPageLoading(true);
@@ -275,18 +296,37 @@ export default function EnquiriesPage() {
   }
 
   function openConversion(item: Enquiry) {
+    const brand = readBrandSettings();
+    const cfg = extractRegConfigFromInstitute(brand, regConfig);
+    const year = String(brand.academicYear || academicYear || "2026-27");
+    setRegConfig(cfg);
+    setAcademicYear(year);
+    setAutoRegNo(true);
     setSelected(item);
-    setConversion(initialConversion());
+    setConversion({
+      ...initialConversion(),
+      admissionNumber: formatRegistrationNumber(cfg, cfg.nextNumber, year),
+    });
     setFormError("");
     setShowConvert(true);
+    void fetchBrandSettings().then((remote) => {
+      const nextCfg = extractRegConfigFromInstitute(remote, cfg);
+      const nextYear = String(remote.academicYear || year);
+      setRegConfig(nextCfg);
+      setAcademicYear(nextYear);
+      setConversion((curr) => ({
+        ...curr,
+        admissionNumber: formatRegistrationNumber(nextCfg, nextCfg.nextNumber, nextYear),
+      }));
+    });
   }
 
   async function handleConvert(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selected || loading) return;
 
-    if (!conversion.admissionNumber.trim()) {
-      setFormError("Please enter the admission number.");
+    if (!autoRegNo && !conversion.admissionNumber.trim()) {
+      setFormError("Please enter the Registration Number.");
       return;
     }
 
@@ -308,17 +348,22 @@ export default function EnquiriesPage() {
     setFormError("");
 
     try {
-      await convertEnquiryToStudent(selected.id, conversion);
+      const converted = await convertEnquiryToStudent(selected.id, {
+        ...conversion,
+        autoGenerateRegNo: autoRegNo,
+      });
 
       const studentName = getName(selected);
       setShowConvert(false);
       setSelected(null);
       toast.success(
         "Admission completed",
-        `Family and student records created for ${studentName}.`
+        converted.portalPassword
+          ? `${studentName} enrolled · ID: ${converted.loginId} · Password: ${converted.portalPassword}`
+          : `Family and student records created for ${studentName}.`
       );
 
-      await loadData();
+      await Promise.all([loadData(), fetchBrandSettings()]);
     } catch (error) {
       const errMsg =
         error instanceof Error
@@ -326,6 +371,43 @@ export default function EnquiriesPage() {
           : "Admission conversion failed.";
       setFormError(errMsg);
       toast.error("Admission conversion failed", errMsg);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function submitNewEnquiry(e: React.FormEvent) {
+    e.preventDefault();
+    if (!addForm.student_name.trim()) {
+      setFormError("Student name is required.");
+      return;
+    }
+    setLoading(true);
+    setFormError("");
+    try {
+      await createAdmissionEnquiry({
+        student_name: addForm.student_name.trim(),
+        phone: addForm.phone.trim(),
+        email: addForm.email.trim(),
+        interested_course: addForm.interested_course.trim(),
+        source: addForm.source,
+        notes: addForm.notes.trim(),
+      });
+      setShowAdd(false);
+      setAddForm({
+        student_name: "",
+        phone: "",
+        email: "",
+        interested_course: "",
+        source: "Walk-in",
+        notes: "",
+      });
+      toast.success("Enquiry added", "Saved to database.");
+      await loadData();
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : "Failed to save enquiry.";
+      setFormError(errMsg);
+      toast.error("Save failed", errMsg);
     } finally {
       setLoading(false);
     }
@@ -340,19 +422,51 @@ export default function EnquiriesPage() {
         title="Admission Enquiries"
         subtitle="Manage prospective students, follow up on leads, and complete admissions."
         actions={
-          <ActionButton
-            variant="secondary"
-            type="button"
-            onClick={() => void loadData()}
-            disabled={pageLoading}
-            icon={
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${pageLoading ? "animate-spin" : ""}`}
-              />
-            }
-          >
-            Refresh
-          </ActionButton>
+          <div className="flex items-center gap-2">
+            <ActionButton
+              variant="secondary"
+              type="button"
+              onClick={async () => {
+                const shareUrl =
+                  typeof window !== "undefined"
+                    ? `${window.location.origin}/admission`
+                    : "/admission";
+                try {
+                  await navigator.clipboard.writeText(shareUrl);
+                  toast.success("Admission link copied", shareUrl);
+                } catch {
+                  toast.info("Shareable admission URL", shareUrl);
+                }
+              }}
+              icon={<Link2 className="h-3.5 w-3.5" />}
+            >
+              Copy Admission Link
+            </ActionButton>
+            <ActionButton
+              variant="secondary"
+              type="button"
+              onClick={() => void loadData()}
+              disabled={pageLoading}
+              icon={
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${pageLoading ? "animate-spin" : ""}`}
+                />
+              }
+            >
+              Refresh
+            </ActionButton>
+            <ActionButton
+              variant="primary"
+              type="button"
+              onClick={() => {
+                setFormError("");
+                setShowAdd(true);
+              }}
+              icon={<UserPlus className="h-3.5 w-3.5" />}
+            >
+              Add Enquiry
+            </ActionButton>
+          </div>
         }
       />
 
@@ -911,12 +1025,35 @@ export default function EnquiriesPage() {
               </div>
 
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                <label className={LABEL_CLASS}>
-                  <span>
-                    Admission number <span className="text-[var(--sa-danger)]">*</span>
-                  </span>
+                <div className={LABEL_CLASS}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span>
+                      Registration No. (Student ID) <span className="text-[var(--sa-danger)]">*</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextAuto = !autoRegNo;
+                        setAutoRegNo(nextAuto);
+                        if (nextAuto) {
+                          setConversion((curr) => ({
+                            ...curr,
+                            admissionNumber: formatRegistrationNumber(
+                              regConfig,
+                              regConfig.nextNumber,
+                              academicYear
+                            ),
+                          }));
+                        }
+                      }}
+                      className="border-0 bg-transparent p-0 text-[11px] font-semibold text-[var(--sa-accent)] hover:underline"
+                    >
+                      {autoRegNo ? "Edit manually" : "Use auto-number"}
+                    </button>
+                  </div>
                   <input
-                    required
+                    required={!autoRegNo}
+                    readOnly={autoRegNo}
                     value={conversion.admissionNumber}
                     onChange={(e) =>
                       setConversion({
@@ -924,10 +1061,10 @@ export default function EnquiriesPage() {
                         admissionNumber: e.target.value,
                       })
                     }
-                    placeholder="e.g. SA-2026-001"
+                    placeholder="e.g. SIE-2026-0001"
                     className={`${INPUT_CLASS} sa-num`}
                   />
-                </label>
+                </div>
 
                 <label className={LABEL_CLASS}>
                   <span>
@@ -1086,12 +1223,111 @@ export default function EnquiriesPage() {
             <div className="flex items-start gap-2.5 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-3.5 py-3 text-[12.5px] leading-relaxed text-[var(--sa-text-secondary)]">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--sa-success)]" />
               <span>
-                Confirming creates the family and student records in Supabase
+                Confirming creates the family and student records in the database
                 and marks this enquiry as Converted.
               </span>
             </div>
           </form>
         )}
+      </AdaptiveSheet>
+
+      <AdaptiveSheet
+        open={showAdd}
+        onClose={() => setShowAdd(false)}
+        title="New Admission Enquiry"
+        subtitle="Record a walk-in, phone, or referral prospective student lead."
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <ActionButton
+              type="button"
+              variant="secondary"
+              onClick={() => setShowAdd(false)}
+            >
+              Cancel
+            </ActionButton>
+            <ActionButton
+              type="submit"
+              form="add-enquiry-form"
+              variant="primary"
+              loading={loading}
+            >
+              Save Enquiry
+            </ActionButton>
+          </div>
+        }
+      >
+        <form id="add-enquiry-form" onSubmit={(e) => void submitNewEnquiry(e)} className="space-y-4">
+          {formError && (
+            <div className="rounded-lg border border-[var(--sa-danger)]/30 bg-[var(--sa-danger-soft)] px-3 py-2 text-[12.5px] text-[var(--sa-danger)]">
+              {formError}
+            </div>
+          )}
+          <label className={LABEL_CLASS}>
+            <span>Student Name *</span>
+            <input
+              required
+              value={addForm.student_name}
+              onChange={(e) => setAddForm({ ...addForm, student_name: e.target.value })}
+              placeholder="Full name of prospect"
+              className={INPUT_CLASS}
+            />
+          </label>
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <label className={LABEL_CLASS}>
+              <span>Phone Number</span>
+              <input
+                value={addForm.phone}
+                onChange={(e) => setAddForm({ ...addForm, phone: e.target.value })}
+                placeholder="Mobile number"
+                className={INPUT_CLASS}
+              />
+            </label>
+            <label className={LABEL_CLASS}>
+              <span>Email</span>
+              <input
+                type="email"
+                value={addForm.email}
+                onChange={(e) => setAddForm({ ...addForm, email: e.target.value })}
+                placeholder="Email address"
+                className={INPUT_CLASS}
+              />
+            </label>
+          </div>
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <label className={LABEL_CLASS}>
+              <span>Interested Course / Batch</span>
+              <input
+                value={addForm.interested_course}
+                onChange={(e) => setAddForm({ ...addForm, interested_course: e.target.value })}
+                placeholder="e.g. Fine Arts, Class 10"
+                className={INPUT_CLASS}
+              />
+            </label>
+            <label className={LABEL_CLASS}>
+              <span>Lead Source</span>
+              <select
+                value={addForm.source}
+                onChange={(e) => setAddForm({ ...addForm, source: e.target.value })}
+                className={INPUT_CLASS}
+              >
+                <option value="Walk-in">Walk-in</option>
+                <option value="Phone">Phone</option>
+                <option value="Website">Website</option>
+                <option value="Referral">Referral</option>
+                <option value="Social Media">Social Media</option>
+              </select>
+            </label>
+          </div>
+          <label className={LABEL_CLASS}>
+            <span>Notes</span>
+            <input
+              value={addForm.notes}
+              onChange={(e) => setAddForm({ ...addForm, notes: e.target.value })}
+              placeholder="Follow-up notes or timing preference"
+              className={INPUT_CLASS}
+            />
+          </label>
+        </form>
       </AdaptiveSheet>
     </AdminWorkspace>
   );

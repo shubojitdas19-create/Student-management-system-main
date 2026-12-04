@@ -19,6 +19,13 @@ import {
 
 import { readRecords, upsertRecord } from "@/lib/store";
 import {
+  BRAND_UPDATED_EVENT,
+  fetchBrandSettings,
+  readBrandSettings,
+  resolveBrandIdentity,
+  type BrandSettings,
+} from "@/lib/brand-settings";
+import {
   getLoggedInStaff,
   getStaffSession,
   logoutStaff,
@@ -255,6 +262,25 @@ export default function StaffDashboardPage() {
 
   const [staff, setStaff] = useState<Staff | null>(null);
   const [ready, setReady] = useState(false);
+  const [brandSettings, setBrandSettings] = useState<BrandSettings>({});
+
+  useEffect(() => {
+    const syncBrand = () => setBrandSettings(readBrandSettings());
+    syncBrand();
+    void fetchBrandSettings().then((remote) => {
+      if (remote && (remote.instituteName || remote.logoDataUrl)) {
+        setBrandSettings(remote);
+      }
+    });
+    window.addEventListener(BRAND_UPDATED_EVENT, syncBrand);
+    window.addEventListener("storage", syncBrand);
+    return () => {
+      window.removeEventListener(BRAND_UPDATED_EVENT, syncBrand);
+      window.removeEventListener("storage", syncBrand);
+    };
+  }, []);
+
+  const brandIdentity = resolveBrandIdentity(brandSettings);
   const [tab, setTab] = useState<Tab>("dashboard");
   const [menuOpen, setMenuOpen] = useState(false);
   const [message, setMessage] = useState("");
@@ -678,10 +704,18 @@ export default function StaffDashboardPage() {
       <aside className={`${styles.sidebar} ${menuOpen ? styles.sidebarOpen : ""}`}>
         <div className={styles.brand}>
           <div className={styles.brandIcon}>
-            <GraduationCap size={25} />
+            {brandIdentity.logoUrl ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={brandIdentity.logoUrl}
+                alt={`${brandIdentity.instituteName} logo`}
+              />
+            ) : (
+              <GraduationCap size={25} />
+            )}
           </div>
           <div>
-            <strong>STUDY ARENA</strong>
+            <strong>{brandIdentity.instituteName}</strong>
             <small>STAFF PORTAL</small>
           </div>
           <button
@@ -749,7 +783,7 @@ export default function StaffDashboardPage() {
           </button>
 
           <div className={styles.topTitle}>
-            <small>STUDY ARENA / STAFF WORKSPACE</small>
+            <small>{brandIdentity.instituteName} / STAFF WORKSPACE</small>
             <h1>{pageTitles[tab]}</h1>
           </div>
 
@@ -963,7 +997,7 @@ export default function StaffDashboardPage() {
                   <input
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search student name or admission no."
+                    placeholder="Search student name or registration no."
                   />
                 </div>
                 <select value={selectedBatch} onChange={(e) => setSelectedBatch(e.target.value)}>
@@ -986,7 +1020,7 @@ export default function StaffDashboardPage() {
                       <span className={styles.studentIndex}>#{String(index + 1).padStart(2, "0")}</span>
                     </div>
                     <h3>{studentName(student)}</h3>
-                    <p>Admission No: {student.admissionNo || "Not available"}</p>
+                    <p>Registration No: {student.admissionNo || "Not available"}</p>
                     <div className={styles.infoRows}>
                       <div><span>Assigned Batch</span><strong>{studentBatchName(student, batches)}</strong></div>
                       <div><span>Phone Number</span><strong>{student.phone || student.mobile || "Not available"}</strong></div>
@@ -1038,7 +1072,7 @@ export default function StaffDashboardPage() {
                         </div>
                         <div className={styles.attendanceStudent}>
                           <h3>{studentName(student)}</h3>
-                          <span>{student.admissionNo || "No admission number"}</span>
+                          <span>{student.admissionNo || "No registration number"}</span>
                         </div>
                         <span className={
                           record?.status === "Present" ? styles.presentBadge :

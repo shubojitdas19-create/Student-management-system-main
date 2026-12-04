@@ -41,7 +41,7 @@ export function PageToolbar({
   actions?: React.ReactNode;
 }) {
   return (
-    <header className="flex w-full flex-wrap items-center justify-between gap-3 border-b border-[var(--sa-border)] bg-[var(--sa-surface)] px-4 py-3 md:px-5">
+    <header className="flex w-full flex-col gap-3 border-b border-[var(--sa-border)] bg-[var(--sa-surface)] px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between md:px-5">
       <div className="flex min-w-0 items-center gap-3">
         {leading}
         <div className="min-w-0">
@@ -49,14 +49,14 @@ export function PageToolbar({
             {title}
           </h1>
           {subtitle && (
-            <p className="mt-0.5 truncate text-[12.5px] text-[var(--sa-text-muted)]">
+            <p className="mt-0.5 line-clamp-2 text-[12.5px] text-[var(--sa-text-muted)] sm:truncate">
               {subtitle}
             </p>
           )}
         </div>
       </div>
       {actions && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
           {actions}
         </div>
       )}
@@ -114,7 +114,7 @@ export function KpiStrip({
             initial={{ opacity: 0, y: 5 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2, delay: idx * 0.035, ease: SA_EASE }}
-            className="group relative flex flex-col justify-between gap-1.5 overflow-hidden border-b border-r border-[var(--sa-border)] px-4 py-3.5 transition-colors duration-150 hover:bg-[var(--sa-surface-hover)] active:bg-[var(--sa-surface-hover)] md:border-b-0 md:px-5 last:border-r-0"
+            className="group relative flex flex-col justify-between gap-1.5 overflow-hidden border-b border-r border-[var(--sa-border)] px-4 py-3.5 transition-colors duration-150 even:border-r-0 hover:bg-[var(--sa-surface-hover)] active:bg-[var(--sa-surface-hover)] md:border-b-0 md:even:border-r md:px-5 md:last:border-r-0"
           >
             {/* Subtle top hairline accent reveal on hover */}
             <span
@@ -285,10 +285,10 @@ export function FilterBar({
   rightSlot?: React.ReactNode;
 }) {
   return (
-    <div className="flex w-full flex-wrap items-center justify-between gap-2.5 border-b border-[var(--sa-border)] bg-[var(--sa-surface)] px-4 py-2.5 md:px-5">
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+    <div className="flex w-full flex-col gap-2.5 border-b border-[var(--sa-border)] bg-[var(--sa-surface)] px-4 py-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between md:px-5">
+      <div className="flex w-full min-w-0 flex-1 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
         {typeof search === "string" && onSearchChange && (
-          <div className="relative min-w-[210px] flex-1 md:max-w-[340px]">
+          <div className="relative w-full sm:min-w-[210px] sm:flex-1 md:max-w-[340px]">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--sa-text-muted)]" />
             <input
               type="search"
@@ -299,10 +299,23 @@ export function FilterBar({
             />
           </div>
         )}
-        {filters}
+        {filters && (
+          <div className="flex w-full items-center justify-between gap-2 sm:w-auto">
+            <div className="min-w-0 flex-1 sm:flex-none">{filters}</div>
+            {rightSlot && (
+              <div className="flex shrink-0 items-center gap-2 text-[12.5px] text-[var(--sa-text-muted)] sm:hidden">
+                {rightSlot}
+              </div>
+            )}
+          </div>
+        )}
       </div>
       {rightSlot && (
-        <div className="flex shrink-0 items-center gap-2 text-[12.5px] text-[var(--sa-text-muted)]">
+        <div
+          className={`${
+            filters ? "hidden sm:flex" : "flex"
+          } shrink-0 items-center justify-end gap-2 text-[12.5px] text-[var(--sa-text-muted)]`}
+        >
           {rightSlot}
         </div>
       )}

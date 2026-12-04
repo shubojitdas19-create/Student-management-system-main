@@ -35,9 +35,10 @@ const mysql = require('mysql2/promise');
       console.log('✅ Truncated table: ' + t);
     }
 
-    // Clean dummy student users
+    // Clean dummy student users and normalize default admin
     await conn.query("DELETE FROM `users` WHERE `email` IN ('aarav@gmail.com', 'diya@gmail.com') OR `role` = 'student'");
-    console.log('✅ Removed test student accounts from users table');
+    await conn.query("UPDATE `users` SET `email` = 'admin@institute.com', `full_name` = 'Administrator' WHERE `id` = 1");
+    console.log('✅ Cleaned users table and set default administrator');
 
     // Reset default institute branding to clean state
     await conn.query(`UPDATE \`institutes\` SET 

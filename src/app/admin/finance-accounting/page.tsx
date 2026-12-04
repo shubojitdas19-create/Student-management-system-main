@@ -282,31 +282,74 @@ export default function FinanceAccountingPage() {
     reference: "",
   });
 
-  function loadAllStores() {
-    setFees(readStore<FeeRecord>(STORAGE.fees));
-    setTransactions(readStore<Transaction>(STORAGE.transactions));
-    setAccounts(readStore<AccountEntry>(STORAGE.accounts));
+  async function loadAllStores() {
+    try {
+      const res = await fetch("/api/admin/fees?all=1", { cache: "no-store" });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || "Failed to load finance data.");
+      }
+
+      const mappedFees: FeeRecord[] = (data.fees || []).map(
+        (f: Record<string, unknown>) => ({
+          id: String(f.id),
+          studentName: String(f.student_name || "Student"),
+          admissionNo: String(f.admission_no || ""),
+          batch: String(f.batch_name || ""),
+          feeTitle: String(f.title || "Tuition Fee"),
+          totalAmount: Number(f.amount || 0),
+          paidAmount: Number(f.paid_amount || 0),
+          dueDate: f.due_date ? String(f.due_date).slice(0, 10) : today(),
+          finePerDay: Number(f.fine_per_day || 0),
+          graceDays: Number(f.grace_days || 0),
+          createdAt: String(f.created_at || new Date().toISOString()),
+        })
+      );
+
+      const mappedTransactions: Transaction[] = (data.transactions || []).map(
+        (t: Record<string, unknown>) => ({
+          id: String(t.id),
+          type: t.type === "income" ? "income" : "expense",
+          category: String(t.category || "General"),
+          description: String(t.description || ""),
+          amount: Number(t.amount || 0),
+          date: t.tx_date ? String(t.tx_date).slice(0, 10) : today(),
+          method: String(t.method || "Cash"),
+          reference: String(t.reference || ""),
+          source: t.source === "fee" ? "fee" : "manual",
+          createdAt: String(t.created_at || new Date().toISOString()),
+        })
+      );
+
+      const mappedAccounts: AccountEntry[] = (data.accounts || []).map(
+        (a: Record<string, unknown>) => ({
+          id: String(a.id),
+          date: a.entry_date ? String(a.entry_date).slice(0, 10) : today(),
+          account: String(a.account_name || "Cash"),
+          description: String(a.description || ""),
+          type: a.entry_type === "credit" ? "credit" : "debit",
+          amount: Number(a.amount || 0),
+          reference: String(a.reference || ""),
+          createdAt: String(a.created_at || new Date().toISOString()),
+        })
+      );
+
+      setFees(mappedFees);
+      setTransactions(mappedTransactions);
+      setAccounts(mappedAccounts);
+      saveStore(STORAGE.fees, mappedFees);
+      saveStore(STORAGE.transactions, mappedTransactions);
+      saveStore(STORAGE.accounts, mappedAccounts);
+    } catch {
+      setFees(readStore<FeeRecord>(STORAGE.fees));
+      setTransactions(readStore<Transaction>(STORAGE.transactions));
+      setAccounts(readStore<AccountEntry>(STORAGE.accounts));
+    }
   }
 
   useEffect(() => {
-    loadAllStores();
-    setReady(true);
+    void loadAllStores().then(() => setReady(true));
   }, []);
-
-  function updateFees(next: FeeRecord[]) {
-    setFees(next);
-    saveStore(STORAGE.fees, next);
-  }
-
-  function updateTransactions(next: Transaction[]) {
-    setTransactions(next);
-    saveStore(STORAGE.transactions, next);
-  }
-
-  function updateAccounts(next: AccountEntry[]) {
-    setAccounts(next);
-    saveStore(STORAGE.accounts, next);
-  }
 
   const totalIncome = useMemo(
     () =>
@@ -554,7 +597,7 @@ export default function FinanceAccountingPage() {
     setAccountModal(true);
   }
 
-  function saveFee(e: React.FormEvent) {
+  async function saveFee(e: React.FormEvent) {
     e.preventDefault();
     setFormError("");
 
@@ -573,32 +616,42 @@ export default function FinanceAccountingPage() {
       return;
     }
 
-    const record: FeeRecord = {
-      id: editingFee?.id || makeId(),
-      studentName: feeForm.studentName.trim(),
-      admissionNo: feeForm.admissionNo.trim(),
-      batch: feeForm.batch.trim(),
-      feeTitle: feeForm.feeTitle.trim(),
-      totalAmount: amount,
-      paidAmount: editingFee?.paidAmount || 0,
-      dueDate: feeForm.dueDate,
-      finePerDay: fine,
-      graceDays: grace,
-      createdAt: editingFee?.createdAt || new Date().toISOString(),
-    };
+    try {
+      const payload = {
+        kind: "fee",
+        id: editingFee?.id,
+        studentName: feeForm.studentName.trim(),
+        admissionNo: feeForm.admissionNo.trim(),
+        batch: feeForm.batch.trim(),
+        feeTitle: feeForm.feeTitle.trim(),
+        totalAmount: amount,
+        dueDate: feeForm.dueDate,
+        finePerDay: fine,
+        graceDays: grace,
+      };
+      const res = await fetch("/api/admin/fees", {
+        method: editingFee ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || "Unable to save fee record.");
+      }
 
-    updateFees(
-      editingFee
-        ? fees.map((f) => (f.id === record.id ? record : f))
-        : [record, ...fees]
-    );
-
-    setFeeModal(false);
-    resetFeeForm();
-    toast.success(
-      editingFee ? "Fee record updated" : "Fee record created",
-      `${record.studentName} · ${money(record.totalAmount)}`
-    );
+      setFeeModal(false);
+      resetFeeForm();
+      toast.success(
+        editingFee ? "Fee record updated" : "Fee record created",
+        `${feeForm.studentName.trim()} · ${money(amount)}`
+      );
+      await loadAllStores();
+      window.dispatchEvent(new Event("studentflow-data"));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to save fee.";
+      setFormError(msg);
+      toast.error("Save failed", msg);
+    }
   }
 
   function editFee(fee: FeeRecord) {
@@ -617,7 +670,7 @@ export default function FinanceAccountingPage() {
     setFeeModal(true);
   }
 
-  function recordPayment(e: React.FormEvent) {
+  async function recordPayment(e: React.FormEvent) {
     e.preventDefault();
     setFormError("");
 
@@ -631,44 +684,49 @@ export default function FinanceAccountingPage() {
       return;
     }
 
-    const nextPaid = paymentModal.paidAmount + amount;
+    try {
+      const studentLabel = paymentModal.studentName;
+      const res = await fetch("/api/admin/fees", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "payment",
+          invoice_id: Number(paymentModal.id) || null,
+          admissionNo: paymentModal.admissionNo,
+          studentName: paymentModal.studentName,
+          feeTitle: paymentModal.feeTitle,
+          amount,
+          payment_date: paymentForm.date,
+          payment_method: paymentForm.method,
+          reference: paymentForm.reference,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || "Unable to record fee payment.");
+      }
 
-    updateFees(
-      fees.map((f) =>
-        f.id === paymentModal.id ? { ...f, paidAmount: nextPaid } : f
-      )
-    );
-
-    const income: Transaction = {
-      id: makeId(),
-      type: "income",
-      category: "Tuition Fees",
-      description: `Fee payment - ${paymentModal.studentName} - ${paymentModal.feeTitle}`,
-      amount,
-      date: paymentForm.date,
-      method: paymentForm.method,
-      reference: paymentForm.reference || `FEE-${Date.now()}`,
-      source: "fee",
-      createdAt: new Date().toISOString(),
-    };
-
-    updateTransactions([income, ...transactions]);
-
-    const studentLabel = paymentModal.studentName;
-    setPaymentModal(null);
-    setPaymentForm({
-      amount: "",
-      date: today(),
-      method: "Cash",
-      reference: "",
-    });
-    toast.success(
-      "Payment recorded",
-      `${money(amount)} received from ${studentLabel}`
-    );
+      setPaymentModal(null);
+      setPaymentForm({
+        amount: "",
+        date: today(),
+        method: "Cash",
+        reference: "",
+      });
+      toast.success(
+        "Payment recorded",
+        `${money(amount)} received from ${studentLabel} (${data?.receiptNo || "Saved"})`
+      );
+      await loadAllStores();
+      window.dispatchEvent(new Event("studentflow-data"));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Payment failed.";
+      setFormError(msg);
+      toast.error("Payment failed", msg);
+    }
   }
 
-  function saveTransaction(e: React.FormEvent) {
+  async function saveTransaction(e: React.FormEvent) {
     e.preventDefault();
     setFormError("");
 
@@ -679,34 +737,48 @@ export default function FinanceAccountingPage() {
       return;
     }
 
-    const record: Transaction = {
-      id: makeId(),
-      ...transactionForm,
-      amount,
-      description: transactionForm.description.trim(),
-      source: "manual",
-      createdAt: new Date().toISOString(),
-    };
+    try {
+      const res = await fetch("/api/admin/fees", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "transaction",
+          ...transactionForm,
+          description: transactionForm.description.trim(),
+          amount,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || "Unable to save transaction.");
+      }
 
-    updateTransactions([record, ...transactions]);
-    setTransactionModal(false);
-
-    setTransactionForm({
-      type: "expense",
-      category: "Office Expense",
-      description: "",
-      amount: "",
-      date: today(),
-      method: "Cash",
-      reference: "",
-    });
-    toast.success(
-      record.type === "income" ? "Income recorded" : "Expense recorded",
-      `${record.category} · ${money(record.amount)}`
-    );
+      const txType = transactionForm.type;
+      const txCategory = transactionForm.category;
+      setTransactionModal(false);
+      setTransactionForm({
+        type: "expense",
+        category: "Office Expense",
+        description: "",
+        amount: "",
+        date: today(),
+        method: "Cash",
+        reference: "",
+      });
+      toast.success(
+        txType === "income" ? "Income recorded" : "Expense recorded",
+        `${txCategory} · ${money(amount)}`
+      );
+      await loadAllStores();
+      window.dispatchEvent(new Event("studentflow-data"));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Transaction failed.";
+      setFormError(msg);
+      toast.error("Save failed", msg);
+    }
   }
 
-  function saveAccountEntry(e: React.FormEvent) {
+  async function saveAccountEntry(e: React.FormEvent) {
     e.preventDefault();
     setFormError("");
 
@@ -717,29 +789,43 @@ export default function FinanceAccountingPage() {
       return;
     }
 
-    const entry: AccountEntry = {
-      id: makeId(),
-      ...accountForm,
-      amount,
-      description: accountForm.description.trim(),
-      createdAt: new Date().toISOString(),
-    };
+    try {
+      const res = await fetch("/api/admin/fees", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "account",
+          ...accountForm,
+          description: accountForm.description.trim(),
+          amount,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || "Unable to add ledger entry.");
+      }
 
-    updateAccounts([entry, ...accounts]);
-    setAccountModal(false);
-
-    setAccountForm({
-      date: today(),
-      account: "Cash",
-      description: "",
-      type: "debit",
-      amount: "",
-      reference: "",
-    });
-    toast.success(
-      "Ledger entry added",
-      `${entry.account} (${entry.type === "debit" ? "Dr" : "Cr"}) · ${money(entry.amount)}`
-    );
+      const acctName = accountForm.account;
+      const acctType = accountForm.type;
+      setAccountModal(false);
+      setAccountForm({
+        date: today(),
+        account: "Cash",
+        description: "",
+        type: "debit",
+        amount: "",
+        reference: "",
+      });
+      toast.success(
+        "Ledger entry added",
+        `${acctName} (${acctType === "debit" ? "Dr" : "Cr"}) · ${money(amount)}`
+      );
+      await loadAllStores();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to add ledger entry.";
+      setFormError(msg);
+      toast.error("Save failed", msg);
+    }
   }
 
   async function deleteTransaction(transaction: Transaction) {
@@ -759,8 +845,18 @@ export default function FinanceAccountingPage() {
     });
     if (!ok) return;
 
-    updateTransactions(transactions.filter((t) => t.id !== transaction.id));
+    const res = await fetch(
+      `/api/admin/fees?kind=transaction&id=${encodeURIComponent(transaction.id)}`,
+      { method: "DELETE" }
+    );
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      toast.error("Delete failed", data?.error || "Unable to delete transaction.");
+      return;
+    }
     toast.success("Transaction deleted");
+    await loadAllStores();
+    window.dispatchEvent(new Event("studentflow-data"));
   }
 
   async function deleteFee(fee: FeeRecord) {
@@ -780,8 +876,18 @@ export default function FinanceAccountingPage() {
     });
     if (!ok) return;
 
-    updateFees(fees.filter((f) => f.id !== fee.id));
+    const res = await fetch(
+      `/api/admin/fees?kind=fee&id=${encodeURIComponent(fee.id)}`,
+      { method: "DELETE" }
+    );
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      toast.error("Delete failed", data?.error || "Unable to delete fee record.");
+      return;
+    }
     toast.success("Fee record deleted");
+    await loadAllStores();
+    window.dispatchEvent(new Event("studentflow-data"));
   }
 
   async function deleteAccount(entry: AccountEntry) {
@@ -793,8 +899,17 @@ export default function FinanceAccountingPage() {
     });
     if (!ok) return;
 
-    updateAccounts(accounts.filter((a) => a.id !== entry.id));
+    const res = await fetch(
+      `/api/admin/fees?kind=account&id=${encodeURIComponent(entry.id)}`,
+      { method: "DELETE" }
+    );
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      toast.error("Delete failed", data?.error || "Unable to delete entry.");
+      return;
+    }
     toast.success("Accounting entry deleted");
+    await loadAllStores();
   }
 
   function exportTransactions() {
@@ -828,7 +943,7 @@ export default function FinanceAccountingPage() {
     downloadCSV("study-arena-tuition-fees.csv", [
       [
         "Student",
-        "Admission No",
+        "Registration No",
         "Batch",
         "Fee",
         "Total",
@@ -1011,7 +1126,7 @@ export default function FinanceAccountingPage() {
         onSearchChange={setSearch}
         searchPlaceholder={
           tab === "fees" || tab === "late-fines"
-            ? "Search student, admission no., batch, or fee..."
+            ? "Search student, registration no., batch, or fee..."
             : tab === "accounting"
               ? "Search account, description, or reference..."
               : "Search description, category, method, or reference..."
@@ -1614,7 +1729,7 @@ export default function FinanceAccountingPage() {
                                 {f.studentName}
                               </div>
                               <div className="sa-num text-[11.5px] text-[var(--sa-text-muted)]">
-                                {f.admissionNo || "No admission no."}
+                                {f.admissionNo || "No registration no."}
                               </div>
                             </td>
                             <td className="px-4 py-3 text-[var(--sa-text-secondary)]">
@@ -1850,7 +1965,7 @@ export default function FinanceAccountingPage() {
                     <thead>
                       <tr className="border-b border-[var(--sa-border)] bg-[var(--sa-surface-subtle)]/70 text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[var(--sa-text-muted)]">
                         <th className="px-5 py-3">Student</th>
-                        <th className="px-4 py-3">Admission no.</th>
+                        <th className="px-4 py-3">Registration no.</th>
                         <th className="px-4 py-3">Batch</th>
                         <th className="px-4 py-3">Due date</th>
                         <th className="px-4 py-3">Late days</th>
@@ -2302,7 +2417,7 @@ export default function FinanceAccountingPage() {
               />
             </div>
             <div>
-              <label className={LABEL_CLASS}>Admission number</label>
+              <label className={LABEL_CLASS}>Registration number</label>
               <input
                 className={`${INPUT_CLASS} sa-num`}
                 value={feeForm.admissionNo}

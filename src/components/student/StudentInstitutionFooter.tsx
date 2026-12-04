@@ -7,8 +7,12 @@ import { GraduationCap } from "lucide-react";
 import { readRecords } from "@/lib/store";
 
 import {
-  readBrandSettings,
   BRAND_UPDATED_EVENT,
+  DEFAULT_INSTITUTE_LOGO,
+  DEFAULT_INSTITUTE_NAME,
+  fetchBrandSettings,
+  readBrandSettings,
+  resolveBrandIdentity,
   type BrandSettings,
 } from "@/lib/brand-settings";
 
@@ -56,6 +60,7 @@ export default function StudentInstitutionFooter() {
 
   useEffect(() => {
     loadBrand();
+    void fetchBrandSettings().then(() => loadBrand());
 
     window.addEventListener(
       "storage",
@@ -100,10 +105,12 @@ export default function StudentInstitutionFooter() {
     };
   }, [loadBrand]);
 
+  const resolved = resolveBrandIdentity(brand);
+
   const institutionName =
     institute.name ||
-    brand.instituteName ||
-    "Your Institution";
+    resolved.instituteName ||
+    DEFAULT_INSTITUTE_NAME;
 
   const principalName =
     institute.director ||
@@ -111,9 +118,9 @@ export default function StudentInstitutionFooter() {
     "Principal not added";
 
   const logo =
-    brand.logoDataUrl ||
+    resolved.logoUrl ||
     institute.logoDataUrl ||
-    "";
+    DEFAULT_INSTITUTE_LOGO;
 
   return (
     <footer className={styles.footer}>
@@ -158,7 +165,7 @@ export default function StudentInstitutionFooter() {
         </span>
 
         <span>
-          Powered by STUDY ARENA
+          Official Student Portal
         </span>
 
       </div>

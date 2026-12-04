@@ -1,11 +1,13 @@
-
 import { NextResponse } from "next/server";
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
-import { createClient } from "@/lib/supabase/server";
+import { dbQuery } from "@/lib/mysql";
+import { ensureMysqlSchema } from "@/lib/mysql-schema";
+import { getAuthenticatedMysqlUser } from "@/lib/mysql-session";
+import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 export const dynamic = "force-dynamic";
 
 const allowedRoles = [
+  "superadmin",
   "admin",
   "staff",
   "teacher",
@@ -15,33 +17,19 @@ const allowedRoles = [
 
 const allowedStatuses = ["active", "inactive"];
 
-function getAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (!url || !key) {
-    throw new Error(
-      "Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in .env.local"
-    );
-  }
-
-  return createSupabaseClient(url, key, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false,
-    },
-  });
+interface UserRow extends RowDataPacket {
+  id: number;
+  institute_id: number;
+  full_name: string;
+  email: string;
+  role: string;
+  status: string;
+  created_at: string;
 }
 
 async function authorizeAdmin() {
-  const sessionClient = await createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await sessionClient.auth.getUser();
-
-  if (authError || !user) {
+  const user = await getAuthenticatedMysqlUser();
+  if (!user) {
     return {
       response: NextResponse.json(
         { error: "Your session has expired. Please log in again." },
@@ -49,38 +37,7 @@ async function authorizeAdmin() {
       ),
     };
   }
-
-  const adminClient = getAdminClient();
-
-  const { data: profile, error } = await adminClient
-    .from("profiles")
-    .select("id, institute_id, full_name, email, role, status")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (error) {
-    return {
-      response: NextResponse.json(
-        { error: `Profile lookup failed: ${error.message}` },
-        { status: 500 }
-      ),
-    };
-  }
-
-  if (!profile) {
-    return {
-      response: NextResponse.json(
-        {
-          error:
-            `No profile matches the logged-in account (${user.email ?? user.id}). ` +
-            "Check that profiles.id matches auth.users.id.",
-        },
-        { status: 403 }
-      ),
-    };
-  }
-
-  if (profile.role !== "admin" || profile.status !== "active") {
+  if (!["admin", "superadmin"].includes(String(user.role).toLowerCase())) {
     return {
       response: NextResponse.json(
         { error: "Only active admins can manage users." },
@@ -88,44 +45,24 @@ async function authorizeAdmin() {
       ),
     };
   }
-
-  if (!profile.institute_id) {
-    return {
-      response: NextResponse.json(
-        {
-          error:
-            "Your admin profile has no institute_id. Link it to your institute before managing users.",
-        },
-        { status: 403 }
-      ),
-    };
-  }
-
-  return { user, profile, adminClient };
+  return { user };
 }
 
-// GET: List users for the current institute.
 export async function GET() {
   try {
+    await ensureMysqlSchema();
     const auth = await authorizeAdmin();
     if ("response" in auth) return auth.response;
 
-    const { data, error } = await auth.adminClient
-      .from("profiles")
-      .select(
-        "id, institute_id, full_name, email, role, status, created_at"
-      )
-      .eq("institute_id", auth.profile.institute_id)
-      .order("created_at", { ascending: false });
+    const users = await dbQuery<UserRow[]>(
+      `SELECT id, institute_id, full_name, email, role, status, created_at
+       FROM users
+       WHERE institute_id = ?
+       ORDER BY id DESC`,
+      [auth.user.institute_id || 1]
+    );
 
-    if (error) {
-      return NextResponse.json(
-        { error: `Could not load users: ${error.message}` },
-        { status: 400 }
-      );
-    }
-
-    return NextResponse.json({ users: data ?? [] });
+    return NextResponse.json({ users });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Server error." },
@@ -134,14 +71,13 @@ export async function GET() {
   }
 }
 
-// POST: Create a login account and link it to this institute.
 export async function POST(request: Request) {
   try {
+    await ensureMysqlSchema();
     const auth = await authorizeAdmin();
     if ("response" in auth) return auth.response;
 
     const body = await request.json();
-
     const fullName = String(body.full_name ?? "").trim();
     const email = String(body.email ?? "").trim().toLowerCase();
     const password = String(body.password ?? "");
@@ -154,9 +90,9 @@ export async function POST(request: Request) {
       );
     }
 
-    if (password.length < 8) {
+    if (password.length < 4) {
       return NextResponse.json(
-        { error: "Password must be at least 8 characters." },
+        { error: "Password must be at least 4 characters." },
         { status: 400 }
       );
     }
@@ -168,50 +104,25 @@ export async function POST(request: Request) {
       );
     }
 
-    const { data: created, error: createError } =
-      await auth.adminClient.auth.admin.createUser({
-        email,
-        password,
-        email_confirm: true,
-        user_metadata: { name: fullName },
-      });
-
-    if (createError || !created.user) {
+    const existing = await dbQuery<UserRow[]>(
+      "SELECT id FROM users WHERE LOWER(email) = ? LIMIT 1",
+      [email]
+    );
+    if (existing.length > 0) {
       return NextResponse.json(
-        { error: createError?.message ?? "Could not create account." },
-        { status: 400 }
+        { error: "An account with this email already exists." },
+        { status: 409 }
       );
     }
 
-    const newUser = created.user;
-
-    // The auth trigger may already have created this profile.
-    // Upsert ensures it is linked to the current institute.
-    const { error: profileError } = await auth.adminClient
-      .from("profiles")
-      .upsert(
-        {
-          id: newUser.id,
-          institute_id: auth.profile.institute_id,
-          full_name: fullName,
-          email,
-          role,
-          status: "active",
-        },
-        { onConflict: "id" }
-      );
-
-    if (profileError) {
-      await auth.adminClient.auth.admin.deleteUser(newUser.id);
-
-      return NextResponse.json(
-        { error: `Profile setup failed: ${profileError.message}` },
-        { status: 500 }
-      );
-    }
+    const res = await dbQuery<ResultSetHeader>(
+      `INSERT INTO users (institute_id, email, password_hash, full_name, role, status)
+       VALUES (?, ?, ?, ?, ?, 'active')`,
+      [auth.user.institute_id || 1, email, password, fullName, role]
+    );
 
     return NextResponse.json(
-      { message: "User created successfully.", userId: newUser.id },
+      { message: "User created successfully.", userId: res.insertId },
       { status: 201 }
     );
   } catch (error) {
@@ -222,14 +133,14 @@ export async function POST(request: Request) {
   }
 }
 
-// PATCH: Edit name, role or status for another user in this institute.
 export async function PATCH(request: Request) {
   try {
+    await ensureMysqlSchema();
     const auth = await authorizeAdmin();
     if ("response" in auth) return auth.response;
 
     const body = await request.json();
-    const userId = String(body.id ?? "");
+    const userId = Number(body.id);
 
     if (!userId) {
       return NextResponse.json(
@@ -245,79 +156,73 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const updates: Record<string, string> = {};
+    const sets: string[] = [];
+    const params: unknown[] = [];
 
     if (body.full_name !== undefined) {
       const name = String(body.full_name).trim();
-
       if (!name) {
         return NextResponse.json(
           { error: "Name cannot be empty." },
           { status: 400 }
         );
       }
-
-      updates.full_name = name;
+      sets.push("full_name = ?");
+      params.push(name);
     }
 
     if (body.role !== undefined) {
       const role = String(body.role);
-
       if (!allowedRoles.includes(role)) {
         return NextResponse.json(
           { error: "Invalid role selected." },
           { status: 400 }
         );
       }
-
-      updates.role = role;
+      sets.push("role = ?");
+      params.push(role);
     }
 
     if (body.status !== undefined) {
       const status = String(body.status);
-
       if (!allowedStatuses.includes(status)) {
         return NextResponse.json(
           { error: "Status must be active or inactive." },
           { status: 400 }
         );
       }
-
-      updates.status = status;
+      sets.push("status = ?");
+      params.push(status);
     }
 
-    if (Object.keys(updates).length === 0) {
+    if (sets.length === 0) {
       return NextResponse.json(
         { error: "No changes were provided." },
         { status: 400 }
       );
     }
 
-    const { data, error } = await auth.adminClient
-      .from("profiles")
-      .update(updates)
-      .eq("id", userId)
-      .eq("institute_id", auth.profile.institute_id)
-      .select("id, institute_id, full_name, email, role, status")
-      .maybeSingle();
+    params.push(userId, auth.user.institute_id || 1);
+    const updateRes = await dbQuery<ResultSetHeader>(
+      `UPDATE users SET ${sets.join(", ")} WHERE id = ? AND institute_id = ?`,
+      params
+    );
 
-    if (error) {
-      return NextResponse.json(
-        { error: `Could not update user: ${error.message}` },
-        { status: 400 }
-      );
-    }
-
-    if (!data) {
+    if (updateRes.affectedRows === 0) {
       return NextResponse.json(
         { error: "User not found in your institute." },
         { status: 404 }
       );
     }
 
+    const updated = await dbQuery<UserRow[]>(
+      "SELECT id, institute_id, full_name, email, role, status FROM users WHERE id = ? LIMIT 1",
+      [userId]
+    );
+
     return NextResponse.json({
       message: "User updated successfully.",
-      user: data,
+      user: updated[0] || null,
     });
   } catch (error) {
     return NextResponse.json(

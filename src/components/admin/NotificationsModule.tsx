@@ -48,17 +48,29 @@ export function NotificationsListView({ embedded = false }: { embedded?: boolean
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<NotificationFilter>("All");
 
-  const reload = useCallback(() => {
+  const reload = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/notifications", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (Array.isArray(data?.notifications)) {
+          writeRecords("notifications", data.notifications as DataRecord[]);
+          setRows(data.notifications as DataRecord[]);
+          return;
+        }
+      }
+    } catch {
+      // Fallback to local snapshot if network temporarily fails
+    }
     setRows(readRecords("notifications"));
   }, []);
 
   useEffect(() => {
-    reload();
-    window.addEventListener("studentflow-data", reload);
-    window.addEventListener("focus", reload);
+    void reload();
+    const onRefresh = () => void reload();
+    window.addEventListener("focus", onRefresh);
     return () => {
-      window.removeEventListener("studentflow-data", reload);
-      window.removeEventListener("focus", reload);
+      window.removeEventListener("focus", onRefresh);
     };
   }, [reload]);
 
@@ -86,25 +98,34 @@ export function NotificationsListView({ embedded = false }: { embedded?: boolean
     });
   }, [rows, search, filter]);
 
-  const markAllRead = () => {
+  const markAllRead = async () => {
     if (unreadCount === 0) return;
-    writeRecords(
-      "notifications",
-      rows.map((r) => ({ ...r, status: "Read" }))
-    );
-    reload();
-    toast.success(
-      "All notifications marked as read",
-      `${unreadCount} ${unreadCount === 1 ? "alert" : "alerts"} updated.`
-    );
+    try {
+      const res = await fetch("/api/admin/notifications", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "mark_all_read" }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      await reload();
+      window.dispatchEvent(new Event("studentflow-data"));
+      toast.success(
+        "All notifications marked as read",
+        `${unreadCount} ${unreadCount === 1 ? "alert" : "alerts"} updated.`
+      );
+    } catch {
+      toast.error("Update failed", "Unable to update notifications.");
+    }
   };
 
-  const markSingleRead = (id: string) => {
-    writeRecords(
-      "notifications",
-      rows.map((r) => (r.id === id ? { ...r, status: "Read" } : r))
-    );
-    reload();
+  const markSingleRead = async (id: string) => {
+    await fetch("/api/admin/notifications", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: Number(id), status: "Read" }),
+    }).catch(console.error);
+    await reload();
+    window.dispatchEvent(new Event("studentflow-data"));
   };
 
   const deleteNotification = async (row: DataRecord) => {
@@ -115,11 +136,11 @@ export function NotificationsListView({ embedded = false }: { embedded?: boolean
       tone: "danger",
     });
     if (!ok) return;
-    writeRecords(
-      "notifications",
-      rows.filter((r) => r.id !== row.id)
-    );
-    reload();
+    await fetch(`/api/admin/notifications?id=${encodeURIComponent(row.id)}`, {
+      method: "DELETE",
+    }).catch(console.error);
+    await reload();
+    window.dispatchEvent(new Event("studentflow-data"));
     toast.success("Notification removed");
   };
 
@@ -134,7 +155,7 @@ export function NotificationsListView({ embedded = false }: { embedded?: boolean
               <ActionButton
                 variant="primary"
                 icon={<CheckCheck className="h-4 w-4" />}
-                onClick={markAllRead}
+                onClick={() => void markAllRead()}
                 disabled={unreadCount === 0}
               >
                 Mark all read
@@ -194,7 +215,7 @@ export function NotificationsListView({ embedded = false }: { embedded?: boolean
               <ActionButton
                 variant="secondary"
                 icon={<CheckCheck className="h-3.5 w-3.5" />}
-                onClick={markAllRead}
+                onClick={() => void markAllRead()}
               >
                 Mark all read
               </ActionButton>

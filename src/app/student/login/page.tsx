@@ -14,19 +14,39 @@ export default function StudentLoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const fillDemoStudent = () => {
-    setLoginId("STU-2026-001");
-    setPassword("student123");
-    setError("");
-  };
-
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
     setLoading(true);
 
     try {
-      // 1. Try local store match
+      const trimmedId = loginId.trim();
+
+      // 1. Authenticate against live MySQL database first
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: trimmedId, password, portal: "student" }),
+      });
+
+      const data = await res.json().catch(() => null);
+
+      if (res.ok && data?.user) {
+        localStorage.setItem(
+          STUDENT_SESSION_KEY,
+          JSON.stringify({
+            studentId: `STU-${data.user.id}`,
+            dbId: data.user.id,
+            admissionNo: data.user.admission_no || trimmedId,
+            name: data.user.full_name,
+            loggedInAt: new Date().toISOString(),
+          })
+        );
+        router.replace("/student/dashboard");
+        return;
+      }
+
+      // 2. Fallback to locally synced record only if password matches configured loginPassword
       const students = readRecords("students") as StudentRecord[];
       const student = students.find((item) =>
         [
@@ -36,10 +56,10 @@ export default function StudentLoginPage() {
           String(item.email || ""),
         ]
           .map((v) => v.trim().toLowerCase())
-          .includes(loginId.trim().toLowerCase())
+          .includes(trimmedId.toLowerCase())
       );
 
-      if (student && (student.loginPassword === password || password === "student123")) {
+      if (student && student.loginPassword && String(student.loginPassword) === password) {
         localStorage.setItem(
           STUDENT_SESSION_KEY,
           JSON.stringify({
@@ -53,30 +73,10 @@ export default function StudentLoginPage() {
         return;
       }
 
-      // 2. Try remote authentication API
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: loginId.trim(), password }),
-      });
-
-      const data = await res.json();
-
-      if (res.ok && data.user) {
-        localStorage.setItem(
-          STUDENT_SESSION_KEY,
-          JSON.stringify({
-            studentId: String(student?.id || "STU-1"),
-            admissionNo: loginId,
-            name: data.user.full_name,
-            loggedInAt: new Date().toISOString(),
-          })
-        );
-        router.replace("/student/dashboard");
-        return;
-      }
-
-      setError("Invalid Student ID or password. Use demo: STU-2026-001 / student123");
+      setError(
+        data?.error ||
+          "Invalid Student ID or password. Please contact your institute administration."
+      );
     } catch {
       setError("Unable to sign in. Please try again.");
     } finally {
@@ -87,9 +87,9 @@ export default function StudentLoginPage() {
   return (
     <PremiumAuthShell
       portal="student"
-      identifierLabel="Student ID / Admission No"
+      identifierLabel="Registration No. / Student ID"
       identifierType="text"
-      identifierPlaceholder="e.g. STU-2026-001"
+      identifierPlaceholder="e.g. SIE-2026-0001"
       identifierAutoComplete="username"
       identifierValue={loginId}
       onIdentifierChange={setLoginId}
@@ -101,12 +101,6 @@ export default function StudentLoginPage() {
       submitLabel="Sign In to Student Portal"
       loadingLabel="Signing in..."
       onSubmit={submit}
-      demo={{
-        label: "Demo Student Access",
-        identifier: "STU-2026-001",
-        password: "student123",
-        onFill: fillDemoStudent,
-      }}
       footer={
         <>
           Institute administrator?{" "}

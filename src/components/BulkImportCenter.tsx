@@ -18,7 +18,7 @@ import {
   UploadCloud,
   X,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { syncFromDatabase } from "@/lib/store";
 import { ActionButton, AdaptiveSheet } from "@/components/admin/ui/AdminPrimitives";
 import { useAdminToast } from "@/components/admin/ui/AdminFeedback";
 
@@ -52,7 +52,7 @@ const CONFIGS: Record<string, ImportConfig> = {
     table: "students",
     unique: ["admission_number"],
     columns: [
-      C("admission_number", ["admission no", "admission number", "student id", "roll no"], true),
+      C("admission_number", ["registration no", "registration number", "reg no", "admission no", "admission number", "student id", "roll no"], false),
       C("first_name", ["first name", "firstname", "student name", "name"], true),
       C("middle_name", ["middle name"]),
       C("last_name", ["last name", "surname"]),
@@ -130,7 +130,7 @@ const CONFIGS: Record<string, ImportConfig> = {
     unique: ["student_id", "attendance_date"],
     createdBy: true,
     columns: [
-      C("student_id", ["student id", "admission number", "student", "student name"], true),
+      C("student_id", ["student id", "registration number", "registration no", "reg no", "admission number", "student", "student name"], true),
       C("batch_id", ["batch id", "batch name", "batch", "class", "class name"]),
       C("attendance_date", ["date", "attendance date"], true, "date"),
       C("status", ["attendance status"], true),
@@ -142,7 +142,7 @@ const CONFIGS: Record<string, ImportConfig> = {
     label: "Tuition Fees & Payments",
     table: "tuition_fees",
     columns: [
-      C("student_id", ["student id", "admission number", "student", "student name"], true),
+      C("student_id", ["student id", "registration number", "registration no", "reg no", "admission number", "student", "student name"], true),
       C("fee_name", ["fee", "fee name", "description"]),
       C("batch_id", ["batch id", "batch name", "batch", "class", "class name"]),
       C("amount", ["fee amount", "total amount"], true, "number"),
@@ -376,7 +376,7 @@ const CONFIGS: Record<string, ImportConfig> = {
     label: "Student Performance",
     table: "student_performance",
     columns: [
-      C("student_id", ["student id", "admission number"], true),
+      C("student_id", ["student id", "registration number", "registration no", "reg no", "admission number"], true),
       C("marks", ["score", "obtained marks"], true, "number"),
       C("total_marks", ["maximum marks", "max marks", "total marks"], true, "number"),
     ],
@@ -386,7 +386,7 @@ const CONFIGS: Record<string, ImportConfig> = {
     label: "ID Cards",
     table: "id_cards",
     columns: [
-      C("student_id", ["student id", "admission number"], true),
+      C("student_id", ["student id", "registration number", "registration no", "reg no", "admission number"], true),
       C("card_number", ["id number", "card no"]),
       C("issue_date", ["issue date"], false, "date"),
       C("valid_until", ["validity", "valid until", "expiry date"], false, "date"),
@@ -460,7 +460,21 @@ export default function BulkImportCenter() {
   const [dragging, setDragging] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const config = useMemo(() => CONFIGS[pathname] || null, [pathname]);
+  const ROUTE_ALIASES: Record<string, string> = {
+    "/admin/academic-management": "/admin/students",
+    "/admin/batches-classrooms": "/admin/batches",
+    "/admin/staff-hr": "/admin/staff",
+    "/admin/finance-accounting": "/admin/tuition-fees",
+    "/admin/examination-results": "/admin/exams",
+    "/admin/enquiry-manager": "/admin/enquiries",
+    "/admin/courses-learning": "/admin/homework",
+    "/admin/communication": "/admin/notice-board",
+  };
+
+  const config = useMemo(
+    () => CONFIGS[pathname] || CONFIGS[ROUTE_ALIASES[pathname] || ""] || null,
+    [pathname]
+  );
 
   const sampleHeaders =
     config?.columns.map((column) => column.key).join(",") || "";
@@ -578,25 +592,6 @@ export default function BulkImportCenter() {
     setMessage("");
 
     try {
-      const supabase = createClient();
-
-      const { data: auth, error: authError } =
-        await supabase.auth.getUser();
-
-      if (authError || !auth.user) {
-        throw new Error("Please sign in again before importing.");
-      }
-
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("institute_id")
-        .eq("id", auth.user.id)
-        .single();
-
-      if (profileError || !profile?.institute_id) {
-        throw new Error("Could not identify the institute for this account.");
-      }
-
       const headers = Object.keys(rows[0] || {});
       const columnLookup = new Map<string, string>();
 
@@ -643,101 +638,51 @@ export default function BulkImportCenter() {
       const staffIdsByEmployee = new Map<string, string>();
 
       if (relationKeys.has("batch_id")) {
-        const { data, error } = await supabase
-          .from("batches")
-          .select("id,name")
-          .eq("institute_id", profile.institute_id);
-
-        if (error) {
-          throw new Error(`Unable to match batch names: ${error.message}`);
-        }
-
-        for (const item of data || []) {
-          const record = item as unknown as ImportRow;
-          batchIdsByName.set(norm(record.name), String(record.id));
+        const res = await fetch("/api/admin/batches");
+        const data = await res.json().catch(() => null);
+        if (res.ok && Array.isArray(data?.batches)) {
+          for (const item of data.batches) {
+            batchIdsByName.set(norm(item.name), String(item.id));
+          }
         }
       }
 
       if (relationKeys.has("student_id")) {
-        const { data, error } = await supabase
-          .from("students")
-          .select("id,admission_number,first_name,middle_name,last_name")
-          .eq("institute_id", profile.institute_id);
-
-        if (error) {
-          throw new Error(`Unable to match student records: ${error.message}`);
-        }
-
-        for (const item of data || []) {
-          const record = item as unknown as ImportRow;
-          const id = String(record.id);
-
-          if (record.admission_number) {
-            studentIdsByAdmission.set(norm(record.admission_number), id);
+        const res = await fetch("/api/admin/students");
+        const data = await res.json().catch(() => null);
+        if (res.ok && Array.isArray(data?.students)) {
+          for (const item of data.students) {
+            const id = String(item.id);
+            if (item.admission_no) {
+              studentIdsByAdmission.set(norm(item.admission_no), id);
+            }
+            if (item.full_name) {
+              studentIdsByName.set(norm(item.full_name), id);
+            }
           }
-
-          studentIdsByName.set(
-            norm(
-              [
-                record.first_name,
-                record.middle_name,
-                record.last_name,
-              ]
-                .filter(Boolean)
-                .join(" ")
-            ),
-            id
-          );
         }
       }
 
       if (relationKeys.has("staff_id") || relationKeys.has("teacher_id")) {
-        const { data, error } = await supabase
-          .from("staff")
-          .select("id,employee_id,first_name,last_name")
-          .eq("institute_id", profile.institute_id);
-
-        if (error) {
-          throw new Error(`Unable to match staff records: ${error.message}`);
-        }
-
-        for (const item of data || []) {
-          const record = item as unknown as ImportRow;
-          const id = String(record.id);
-
-          if (record.employee_id) {
-            staffIdsByEmployee.set(norm(record.employee_id), id);
+        const res = await fetch("/api/admin/staff");
+        const data = await res.json().catch(() => null);
+        if (res.ok && Array.isArray(data?.staff)) {
+          for (const item of data.staff) {
+            const id = String(item.id);
+            if (item.employee_no) {
+              staffIdsByEmployee.set(norm(item.employee_no), id);
+            }
+            if (item.name) {
+              staffIdsByName.set(norm(item.name), id);
+            }
           }
-
-          staffIdsByName.set(
-            norm([record.first_name, record.last_name].filter(Boolean).join(" ")),
-            id
-          );
         }
       }
 
       rows.forEach((row, index) => {
         const payload: ImportRow = {
-          institute_id: profile.institute_id,
+          institute_id: 1,
         };
-
-        if (config.createdBy) {
-          payload.marked_by = auth.user.id;
-        }
-
-        if (
-          [
-            "study_material",
-            "homework",
-            "communications",
-            "id_cards",
-            "calendar_events",
-            "income",
-            "expenses",
-          ].includes(config.table)
-        ) {
-          payload.created_by = auth.user.id;
-        }
 
         for (const [header, key] of headerMap.entries()) {
           const column = config.columns.find((item) => item.key === key);
@@ -966,83 +911,6 @@ export default function BulkImportCenter() {
         throw new Error("No valid data rows were found.");
       }
 
-      if (config.unique?.length) {
-        const keyColumns = config.unique;
-
-        const hasKeys = prepared.some((row) =>
-          keyColumns.every(
-            (key) =>
-              row[key] !== undefined &&
-              row[key] !== null &&
-              row[key] !== ""
-          )
-        );
-
-        if (hasKeys) {
-          const { data: existing, error: duplicateCheckError } =
-            await supabase
-              .from(config.table)
-              .select(keyColumns.join(","))
-              .eq("institute_id", profile.institute_id);
-
-          if (duplicateCheckError) {
-            throw new Error(
-              `Could not safely check duplicates: ${duplicateCheckError.message}`
-            );
-          }
-
-          const compositeKey = (row: ImportRow) =>
-            keyColumns
-              .map((key) => String(row[key] ?? "").trim().toLowerCase())
-              .join("::");
-
-          const existingRows = (existing ?? []) as unknown as ImportRow[];
-
-          const existingSet = new Set(
-            existingRows.map((row) => compositeKey(row))
-          );
-
-          const fileSet = new Set<string>();
-          const duplicateRows: string[] = [];
-
-          prepared.forEach((row, index) => {
-            if (
-              !keyColumns.every(
-                (key) =>
-                  row[key] !== undefined &&
-                  row[key] !== null &&
-                  row[key] !== ""
-              )
-            ) {
-              return;
-            }
-
-            const key = compositeKey(row);
-
-            if (existingSet.has(key) || fileSet.has(key)) {
-              duplicateRows.push(
-                `Row ${index + 2}: duplicate ${keyColumns.join(" + ")} ` +
-                  `(${keyColumns.map((key) => String(row[key])).join(" / ")}).`
-              );
-            }
-
-            fileSet.add(key);
-          });
-
-          if (duplicateRows.length) {
-            throw new Error(
-              `Duplicates detected. Nothing was imported.\n${duplicateRows
-                .slice(0, 15)
-                .join("\n")}${
-                duplicateRows.length > 15
-                  ? "\nMore duplicate rows exist."
-                  : ""
-              }`
-            );
-          }
-        }
-      }
-
       const grouped = new Map<string, ImportRow[]>();
 
       for (const row of prepared) {
@@ -1097,6 +965,8 @@ export default function BulkImportCenter() {
       setMessage(`Successfully imported ${inserted} record(s) into ${target}.`);
       setRows([]);
       setFile(null);
+      await syncFromDatabase();
+      window.dispatchEvent(new Event("studentflow-data"));
     } catch (error) {
       setErrors(
         (error instanceof Error ? error.message : "Import failed.").split("\n")

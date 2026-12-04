@@ -24,7 +24,6 @@ import {
   X,
 } from "lucide-react";
 
-import { readRecords, removeRecord, upsertRecord } from "@/lib/store";
 import type { DataRecord } from "@/lib/store";
 
 import {
@@ -81,8 +80,7 @@ type LearningRecord = DataRecord & {
 
 type FormState = Record<string, string>;
 
-const DB_NAME = "study-arena-learning-files";
-const STORE_NAME = "files";
+const MAX_LEARNING_FILE_BYTES = 15 * 1024 * 1024;
 
 const SECTION_CONFIG: Record<
   Section,
@@ -249,103 +247,21 @@ function formatFieldLabel(key: string): string {
 }
 
 /* =====================================================
-   INDEXED DB FILE STORAGE
+   FILE ENCODING HELPER
 ===================================================== */
 
-function openFileDB(): Promise<IDBDatabase> {
+function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
-    if (typeof indexedDB === "undefined") {
-      reject(new Error("Browser file storage is not supported."));
-      return;
-    }
-
-    const request = indexedDB.open(DB_NAME, 1);
-
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: "id" });
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result);
+      } else {
+        reject(new Error("Failed to read file."));
       }
     };
-
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
-async function saveFile(file: File): Promise<string> {
-  const db = await openFileDB();
-  const id = `FILE-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, "readwrite");
-    transaction.objectStore(STORE_NAME).put({
-      id,
-      name: file.name,
-      type: file.type,
-      size: file.size,
-      blob: file,
-      savedAt: new Date().toISOString(),
-    });
-
-    transaction.oncomplete = () => {
-      db.close();
-      resolve(id);
-    };
-
-    transaction.onerror = () => {
-      db.close();
-      reject(transaction.error);
-    };
-  });
-}
-
-async function getFile(
-  id: string
-): Promise<{ name: string; blob: Blob } | null> {
-  const db = await openFileDB();
-
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, "readonly");
-    const request = transaction.objectStore(STORE_NAME).get(id);
-
-    request.onsuccess = () => {
-      db.close();
-      const result = request.result;
-      if (!result) {
-        resolve(null);
-        return;
-      }
-      resolve({
-        name: String(result.name || "download"),
-        blob: result.blob as Blob,
-      });
-    };
-
-    request.onerror = () => {
-      db.close();
-      reject(request.error);
-    };
-  });
-}
-
-async function deleteFile(id?: string): Promise<void> {
-  if (!id) return;
-  const db = await openFileDB();
-
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, "readwrite");
-    transaction.objectStore(STORE_NAME).delete(id);
-
-    transaction.oncomplete = () => {
-      db.close();
-      resolve();
-    };
-
-    transaction.onerror = () => {
-      db.close();
-      reject(transaction.error);
-    };
+    reader.onerror = () => reject(reader.error || new Error("Failed to read file."));
+    reader.readAsDataURL(file);
   });
 }
 
@@ -387,31 +303,51 @@ export default function CoursesLearningPage() {
   const current = SECTION_CONFIG[section];
 
   /* =====================================================
-     LOAD LOCAL RECORDS
+     LOAD DATABASE RECORDS
   ===================================================== */
 
-  const loadRecords = useCallback(() => {
-    const courseRows = readRecords("courses") as LearningRecord[];
-    const materialRows = readRecords("study-material") as LearningRecord[];
-    const homeworkRows = readRecords("homework") as LearningRecord[];
-    const libraryRows = readRecords("library") as LearningRecord[];
+  const loadRecords = useCallback(async () => {
+    try {
+      const response = await fetch("/api/admin/learning", {
+        cache: "no-store",
+      });
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Failed to load learning records.");
+      }
 
-    const dataMap: Record<Section, LearningRecord[]> = {
-      courses: courseRows,
-      materials: materialRows,
-      homework: homeworkRows,
-      library: libraryRows,
-    };
+      const allRows = (json.records || []) as (LearningRecord & {
+        section?: string;
+      })[];
 
-    setRecords(dataMap[section]);
-    setCourses(courseRows);
-    setCounts({
-      courses: courseRows.length,
-      materials: materialRows.length,
-      homework: homeworkRows.length,
-      library: libraryRows.length,
-    });
-  }, [section]);
+      const courseRows = allRows.filter((r) => r.section === "courses");
+      const materialRows = allRows.filter(
+        (r) => r.section === "study-material" || r.section === "materials"
+      );
+      const homeworkRows = allRows.filter((r) => r.section === "homework");
+      const libraryRows = allRows.filter((r) => r.section === "library");
+
+      const dataMap: Record<Section, LearningRecord[]> = {
+        courses: courseRows,
+        materials: materialRows,
+        homework: homeworkRows,
+        library: libraryRows,
+      };
+
+      setRecords(dataMap[section]);
+      setCourses(courseRows);
+      setCounts({
+        courses: courseRows.length,
+        materials: materialRows.length,
+        homework: homeworkRows.length,
+        library: libraryRows.length,
+      });
+    } catch (error) {
+      const msg =
+        error instanceof Error ? error.message : "Unable to load records.";
+      toast.error("Load failed", msg);
+    }
+  }, [section, toast]);
 
   useEffect(() => {
     loadRecords();
@@ -576,9 +512,9 @@ export default function CoursesLearningPage() {
     const allowedExtension =
       /\.(pdf|doc|docx|ppt|pptx|xls|xlsx|jpg|jpeg|png|webp|txt)$/i;
 
-    if (selected.size > 50 * 1024 * 1024) {
+    if (selected.size > MAX_LEARNING_FILE_BYTES) {
       setFile(null);
-      setFileError("Maximum file size is 50 MB.");
+      setFileError("Maximum file size is 15 MB.");
       return;
     }
 
@@ -623,17 +559,13 @@ export default function CoursesLearningPage() {
     setFormError("");
 
     try {
-      let fileId = editing?.fileId || "";
+      let fileData: string | undefined;
       let fileName = editing?.fileName || "";
       let fileType = editing?.fileType || "";
       let fileSize = editing?.fileSize || 0;
 
       if (file) {
-        const newFileId = await saveFile(file);
-        if (editing?.fileId) {
-          await deleteFile(editing.fileId);
-        }
-        fileId = newFileId;
+        fileData = await readFileAsDataUrl(file);
         fileName = file.name;
         fileType = file.type;
         fileSize = file.size;
@@ -641,15 +573,29 @@ export default function CoursesLearningPage() {
 
       const payload: Record<string, unknown> = {
         ...form,
+        section: current.key,
         title: form.title.trim(),
         status: form.status || "Published",
-        fileId,
         fileName,
         fileType,
         fileSize,
       };
+      if (fileData !== undefined) {
+        payload.fileData = fileData;
+      }
+      if (editing?.id) {
+        payload.id = editing.id;
+      }
 
-      upsertRecord(current.key, payload, editing?.id);
+      const response = await fetch("/api/admin/learning", {
+        method: editing ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Unable to save record.");
+      }
 
       setModal(false);
       setEditing(null);
@@ -658,7 +604,7 @@ export default function CoursesLearningPage() {
         editing ? `${current.singular} updated` : `${current.singular} saved`,
         `"${form.title.trim()}" has been saved to ${current.title.toLowerCase()}.`
       );
-      loadRecords();
+      await loadRecords();
     } catch (error) {
       const errMsg =
         error instanceof Error ? error.message : "Unable to save record.";
@@ -672,7 +618,7 @@ export default function CoursesLearningPage() {
   async function handleDelete(record: LearningRecord) {
     const confirmed = await confirm({
       title: `Delete ${current.singular.toLowerCase()}?`,
-      description: `"${titleOf(record)}" and any attached browser file will be permanently removed.`,
+      description: `"${titleOf(record)}" and any attached file will be permanently removed from the database.`,
       confirmLabel: "Delete",
       cancelLabel: "Cancel",
       tone: "danger",
@@ -681,16 +627,24 @@ export default function CoursesLearningPage() {
     if (!confirmed) return;
 
     try {
-      await deleteFile(record.fileId);
-      removeRecord(current.key, record.id);
+      const response = await fetch(
+        `/api/admin/learning?id=${encodeURIComponent(record.id)}`,
+        { method: "DELETE" }
+      );
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Unable to delete record.");
+      }
       if (preview?.id === record.id) setPreview(null);
       toast.success(
         `${current.singular} deleted`,
         `"${titleOf(record)}" was removed.`
       );
-      loadRecords();
-    } catch {
-      toast.error("Delete failed", "Unable to delete record.");
+      await loadRecords();
+    } catch (error) {
+      const errMsg =
+        error instanceof Error ? error.message : "Unable to delete record.";
+      toast.error("Delete failed", errMsg);
     }
   }
 
@@ -701,23 +655,25 @@ export default function CoursesLearningPage() {
     }
 
     try {
-      const stored = await getFile(record.fileId);
-      if (!stored) {
+      const response = await fetch(
+        `/api/admin/learning?fileId=${encodeURIComponent(record.fileId)}`,
+        { cache: "no-store" }
+      );
+      const json = await response.json();
+      if (!response.ok || !json.fileData) {
         toast.warning(
           "Attachment unavailable",
-          "File not found in this browser. It may have been cleared."
+          json?.error || "File not found in database."
         );
         return;
       }
 
-      const url = URL.createObjectURL(stored.blob);
       const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = stored.name || record.fileName || "download";
+      anchor.href = String(json.fileData);
+      anchor.download = String(json.fileName || record.fileName || "download");
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      URL.revokeObjectURL(url);
     } catch {
       toast.error("Download failed", "Unable to download file.");
     }
@@ -1689,7 +1645,7 @@ export default function CoursesLearningPage() {
                   "Drop a file here or click to browse"}
               </div>
               <div className="text-[11.5px] text-[var(--sa-text-muted)]">
-                PDF, DOC, DOCX, PPT, XLS, JPG, PNG, TXT · Maximum 50 MB
+                PDF, DOC, DOCX, PPT, XLS, JPG, PNG, TXT · Maximum 15 MB
               </div>
               <input
                 type="file"

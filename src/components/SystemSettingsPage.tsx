@@ -13,7 +13,13 @@ import {
   Settings2,
 } from "lucide-react";
 import { readRecords, upsertRecord } from "@/lib/store";
-import { readBrandSettings, saveBrandSettings } from "@/lib/brand-settings";
+import { fetchBrandSettings, readBrandSettings, saveBrandSettings } from "@/lib/brand-settings";
+import {
+  DEFAULT_REG_CONFIG,
+  extractRegConfigFromInstitute,
+  type RegistrationNumberConfig,
+} from "@/lib/registration-number";
+import { RegistrationNumberConfigFields } from "@/components/admin/RegistrationNumberConfigFields";
 import {
   ActionButton,
   ActionLink,
@@ -115,6 +121,7 @@ export default function SystemSettingsPage() {
   const toast = useAdminToast();
 
   const [form, setForm] = useState<FormState>(defaults);
+  const [regConfig, setRegConfig] = useState<RegistrationNumberConfig>(DEFAULT_REG_CONFIG);
   const [logo, setLogo] = useState("");
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
@@ -123,35 +130,40 @@ export default function SystemSettingsPage() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    try {
+    const applyLoadedBrand = (brand: ReturnType<typeof readBrandSettings>) => {
       const academy = readRecords("academy-profile")[0] || {};
       const settings = readRecords("settings")[0] || {};
-      const brand = readBrandSettings();
 
       setForm({
-        name: String(academy.name || brand.instituteName || ""),
-        director: String(academy.director || brand.principalName || ""),
+        name: String(brand.instituteName || academy.name || ""),
+        director: String(brand.principalName || academy.director || ""),
         registrationNumber: String(
-          academy.registrationNumber || academy.registrationNo || ""
+          brand.registrationNumber || academy.registrationNumber || academy.registrationNo || ""
         ),
-        email: String(academy.email || ""),
-        mobile: String(academy.mobile || academy.phone || ""),
-        website: String(academy.website || ""),
-        address: String(academy.address || ""),
-        city: String(academy.city || ""),
-        state: String(academy.state || ""),
-        postalCode: String(academy.postalCode || academy.pincode || ""),
-        country: String(academy.country || "India"),
+        email: String(brand.email || academy.email || ""),
+        mobile: String(brand.phone || academy.mobile || academy.phone || ""),
+        website: String(brand.website || academy.website || ""),
+        address: String(brand.address || academy.address || ""),
+        city: String(brand.city || academy.city || ""),
+        state: String(brand.state || academy.state || ""),
+        postalCode: String(brand.pincode || academy.postalCode || academy.pincode || ""),
+        country: String(brand.country || academy.country || "India"),
         academicYear: String(
-          settings.academicYear || academy.academicYear || "2026-27"
+          brand.academicYear || settings.academicYear || academy.academicYear || "2026-27"
         ),
-        timezone: String(settings.timezone || "Asia/Kolkata"),
-        currency: String(settings.currency || "INR"),
-        attendanceMode: String(settings.attendanceMode || "Daily"),
-        theme: String(settings.theme || "Light"),
+        timezone: String(brand.timezone || settings.timezone || "Asia/Kolkata"),
+        currency: String(brand.currency || settings.currency || "INR"),
+        attendanceMode: String(brand.attendanceMode || settings.attendanceMode || "Daily"),
+        theme: String(brand.theme || settings.theme || "Light"),
       });
 
       setLogo(brand.logoDataUrl || String(academy.logoDataUrl || ""));
+      setRegConfig(extractRegConfigFromInstitute(brand));
+    };
+
+    try {
+      applyLoadedBrand(readBrandSettings());
+      void fetchBrandSettings().then((remote) => applyLoadedBrand(remote));
     } catch {
       setError("Unable to load existing settings.");
     }
@@ -186,7 +198,7 @@ export default function SystemSettingsPage() {
     setSaved(false);
   };
 
-  const save = () => {
+  const save = async () => {
     if (saving) return;
 
     setError("");
@@ -205,13 +217,38 @@ export default function SystemSettingsPage() {
     setSaving(true);
 
     try {
+      const existingBrand = readBrandSettings();
+      const synced = await saveBrandSettings({
+        ...existingBrand,
+        instituteName: form.name.trim(),
+        principalName: form.director.trim(),
+        logoDataUrl: logo,
+        email: form.email.trim(),
+        phone: form.mobile.trim(),
+        address: form.address.trim(),
+        city: form.city.trim(),
+        state: form.state.trim(),
+        pincode: form.postalCode.trim(),
+        registrationNumber: form.registrationNumber.trim(),
+        website: form.website.trim(),
+        country: form.country.trim(),
+        academicYear: form.academicYear.trim(),
+        timezone: form.timezone.trim(),
+        currency: form.currency,
+        attendanceMode: form.attendanceMode,
+        theme: form.theme,
+        regPrefix: regConfig.prefix,
+        regSuffix: regConfig.suffix,
+        regSeparator: regConfig.separator,
+        regYearFormat: regConfig.yearFormat,
+        regDigits: regConfig.digits,
+        regNextNumber: regConfig.nextNumber,
+      });
+
       const academyRecords = readRecords("academy-profile");
       const settingsRecords = readRecords("settings");
 
-      const existingAcademy = academyRecords[0];
-      const existingSettings = settingsRecords[0];
-
-      const academyResult = upsertRecord(
+      upsertRecord(
         "academy-profile",
         {
           name: form.name.trim(),
@@ -228,14 +265,10 @@ export default function SystemSettingsPage() {
           academicYear: form.academicYear,
           logoDataUrl: logo,
         },
-        existingAcademy?.id
+        academyRecords[0]?.id
       );
 
-      if (!academyResult?.id) {
-        throw new Error("Institute information could not be saved.");
-      }
-
-      const settingsResult = upsertRecord(
+      upsertRecord(
         "settings",
         {
           theme: form.theme,
@@ -244,42 +277,11 @@ export default function SystemSettingsPage() {
           currency: form.currency,
           attendanceMode: form.attendanceMode,
         },
-        existingSettings?.id
+        settingsRecords[0]?.id
       );
 
-      if (!settingsResult?.id) {
-        throw new Error("Application preferences could not be saved.");
-      }
-
-      void saveBrandSettings({
-        instituteName: form.name.trim(),
-        principalName: form.director.trim(),
-        logoDataUrl: logo,
-      });
-
-      const verifyAcademy = readRecords("academy-profile")[0];
-      const verifySettings = readRecords("settings")[0];
-      const verifyBrand = readBrandSettings();
-
-      if (
-        verifyAcademy?.name !== form.name.trim() ||
-        verifyAcademy?.director !== form.director.trim()
-      ) {
-        throw new Error("Institute information verification failed.");
-      }
-
-      if (
-        verifySettings?.theme !== form.theme ||
-        verifySettings?.currency !== form.currency
-      ) {
-        throw new Error("Application settings verification failed.");
-      }
-
-      if (
-        verifyBrand.instituteName !== form.name.trim() ||
-        verifyBrand.principalName !== form.director.trim()
-      ) {
-        throw new Error("Institute branding verification failed.");
+      if (synced.instituteName !== form.name.trim()) {
+        throw new Error("Institute branding database verification failed.");
       }
 
       const nextTheme = form.theme === "Dark" ? "dark" : "light";
@@ -293,15 +295,16 @@ export default function SystemSettingsPage() {
 
       setSaved(true);
       toast.success(
-        "Settings saved",
-        "Institute branding and application preferences have been updated."
+        "Settings saved to database",
+        "Institute identity, contact details, logo, and workspace defaults updated."
       );
     } catch (err) {
-      setError(
+      const msg =
         err instanceof Error
           ? err.message
-          : "Unable to save settings. Please try again."
-      );
+          : "Unable to save settings. Please try again.";
+      setError(msg);
+      toast.error("Save failed", msg);
     } finally {
       setSaving(false);
     }
@@ -660,6 +663,31 @@ export default function SystemSettingsPage() {
                 <option value="Dark">Dark</option>
               </select>
             </div>
+          </div>
+        </section>
+
+        {/* Section 4: Registration Number Format */}
+        <section className="grid grid-cols-1 gap-6 px-4 py-6 md:px-5 lg:grid-cols-[300px_1fr]">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-[14.5px] font-semibold text-[var(--sa-text)]">
+              <Settings2 className="h-4 w-4 text-[var(--sa-accent)]" />
+              <h2>Registration Number Setup</h2>
+            </div>
+            <p className="text-[12.5px] leading-relaxed text-[var(--sa-text-muted)]">
+              Configure prefix, suffix, year segment, padding, and next sequence number. The allotted Registration Number also becomes each student&apos;s login ID.
+            </p>
+          </div>
+
+          <div>
+            <RegistrationNumberConfigFields
+              value={regConfig}
+              onChange={(next) => {
+                setRegConfig(next);
+                setSaved(false);
+              }}
+              academicYear={form.academicYear}
+              idPrefix="settings-reg"
+            />
           </div>
         </section>
       </div>

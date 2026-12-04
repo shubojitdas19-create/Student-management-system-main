@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DEFAULT_INSTITUTE_NAME } from "@/lib/brand-settings";
 import styles from "./admin-section-landing.module.css";
 
 type ModuleLink = {
@@ -173,7 +174,7 @@ export default function AdminSectionLanding({ section }: { section: SectionKey }
   const data = sections[section];
   return (
     <main className={styles.page}>
-      <div className={styles.breadcrumb}>STUDY ARENA <span>/</span> ADMIN <span>/</span> {data.title.toUpperCase()}</div>
+      <div className={styles.breadcrumb}>{DEFAULT_INSTITUTE_NAME.toUpperCase()} <span>/</span> ADMIN <span>/</span> {data.title.toUpperCase()}</div>
       <header className={styles.header}>
         <div>
           <div className={styles.eyebrow}>{data.eyebrow} <span>SECTION {data.number}</span></div>

@@ -7,6 +7,7 @@
 import {useEffect,useMemo,useState} from "react";
 import type { ReactNode, Dispatch, SetStateAction } from "react";
 import Link from "next/link";
+import { DEFAULT_INSTITUTE_NAME } from "@/lib/brand-settings";
 import {
   Activity,
   AlertCircle,
@@ -60,10 +61,7 @@ import {
 import { AdminTabPanel } from "@/components/admin/ui/AdminMotion";
 import { useAdminConfirm, useAdminToast } from "@/components/admin/ui/AdminFeedback";
 
-import {createClient} from "@/lib/supabase/client";
-import { getValidSupabaseUser } from "@/lib/supabase/valid-user";
-
-import {exportCsv,money,readRecords,removeRecord,upsertRecord,writeRecords} from "../lib/store";
+import {exportCsv,money} from "../lib/store";
 import type { DataRecord } from "../lib/store";
 
 function inferStatusTone(statusValue: string): "success" | "warning" | "danger" | "info" | "neutral" {
@@ -116,37 +114,7 @@ const ADMIN_WORKSPACES: Record<string, { title: string; description: string; ite
 
 
 function seed(key:string){
-
-
-
- const now=new Date().toISOString();
-
-
-
- const samples:Record<string,DataRecord[]>={
-
-
-
-  students:[],
-
-
-
-  batches:[{id:'BAT-001',createdAt:now,updatedAt:now,name:'10th Class Morning',teacher:'Animesh Debnath',schedule:'Mon-Fri 5:00 PM',room:'Room 1',capacity:30,status:'Active'}],
-
-
-
-  staff:[{id:'STF-001',createdAt:now,updatedAt:now,employeeNo:'STF-001',name:'Animesh Debnath',role:'Admin',phone:'+91 79865 79501',email:'admin@studentflow.local',joiningDate:today(),salary:25000,status:'Active'}]
-
-
-
- };
-
-
-
- return samples[key]||[];
-
-
-
+  return [];
 }
 
 
@@ -233,61 +201,56 @@ function Dashboard() {
     const loadDashboard = async () => {
       setLoading(true);
       const results = await Promise.allSettled([
-        loadSupabaseModule("students"),
-        loadSupabaseModule("batches"),
-        loadSupabaseModule("families"),
-        loadSupabaseModule("attendance"),
-        loadSupabaseFinance(),
+        loadMysqlModule("students"),
+        loadMysqlModule("batches"),
+        loadMysqlModule("families"),
+        loadMysqlModule("attendance"),
+        loadMysqlFinance(),
+        fetch("/api/admin/enquiries", { cache: "no-store" }).then((r) => r.json()),
+        fetch("/api/admin/staff", { cache: "no-store" }).then((r) => r.json()),
       ]);
 
       if (cancelled) return;
 
       if (results[0].status === "fulfilled") setStudents(results[0].value);
-      else console.error("Dashboard students load failed:", results[0].reason);
-
       if (results[1].status === "fulfilled") setBatches(results[1].value);
-      else console.error("Dashboard batches load failed:", results[1].reason);
-
       if (results[2].status === "fulfilled") setFamilies(results[2].value);
-      else console.error("Dashboard families load failed:", results[2].reason);
-
       if (results[3].status === "fulfilled") setAttendance(results[3].value);
-      else console.error("Dashboard attendance load failed:", results[3].reason);
 
       if (results[4].status === "fulfilled") {
         setFees(results[4].value.fees);
         setFeePayments(results[4].value.payments);
+        setTx(results[4].value.transactions);
       } else {
         setFees([]);
         setFeePayments([]);
-        console.error("Dashboard fee collection load failed:", results[4].reason);
+        setTx([]);
       }
 
-      setEnquiries(readRecords("enquiries"));
-      setStaff(readRecords("staff"));
-      setTx(readRecords("income-expense"));
+      if (results[5].status === "fulfilled") {
+        setEnquiries((results[5].value?.enquiries || []) as DataRecord[]);
+      }
+      if (results[6].status === "fulfilled") {
+        setStaff((results[6].value?.staff || []) as DataRecord[]);
+      }
+
       setTick((v) => v + 1);
       setLoading(false);
     };
 
     void loadDashboard();
 
-    const onLocalChange = () => {
-      setEnquiries(readRecords("enquiries"));
-      setStaff(readRecords("staff"));
-      setTx(readRecords("income-expense"));
+    const onDataChange = () => {
       void loadDashboard();
     };
 
-    const onFocus = () => void loadDashboard();
-
-    window.addEventListener("studentflow-data", onLocalChange);
-    window.addEventListener("focus", onFocus);
+    window.addEventListener("studentflow-data", onDataChange);
+    window.addEventListener("focus", onDataChange);
 
     return () => {
       cancelled = true;
-      window.removeEventListener("studentflow-data", onLocalChange);
-      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("studentflow-data", onDataChange);
+      window.removeEventListener("focus", onDataChange);
     };
   }, []);
 
@@ -296,19 +259,17 @@ function Dashboard() {
 
     const loadAccountName = async () => {
       try {
-        const supabase = createClient();
-        const user = await getValidSupabaseUser(supabase);
+        const res = await fetch("/api/auth/me", { cache: "no-store" });
+        if (!res.ok) return;
+        const json = await res.json();
         if (cancelled) return;
-        const metadataName = String(
-          user?.user_metadata?.name || user?.user_metadata?.full_name || ""
-        ).trim();
-        const fallbackName = String(user?.email || "")
+        const name = String(json?.user?.name || "").trim();
+        const emailPrefix = String(json?.user?.email || "")
           .split("@")[0]
           .replace(/[._-]+/g, " ")
           .trim();
-        setAccountName(metadataName || fallbackName || "Administrator");
-      } catch (error) {
-        console.error("Dashboard account profile load failed:", error);
+        setAccountName(name || emailPrefix || "Administrator");
+      } catch {
         if (!cancelled) setAccountName("Administrator");
       }
     };
@@ -344,10 +305,10 @@ function Dashboard() {
     0
   );
   const totalIncome = tx
-    .filter((r) => String(r.type || "").toLowerCase() === "income")
+    .filter((r) => String(r.tx_type || r.type || "").toLowerCase() === "income")
     .reduce((sum, r) => sum + Number(r.amount || 0), 0);
   const totalExpense = tx
-    .filter((r) => String(r.type || "").toLowerCase() === "expense")
+    .filter((r) => String(r.tx_type || r.type || "").toLowerCase() === "expense")
     .reduce((sum, r) => sum + Number(r.amount || 0), 0);
 
   const activeStaff = staff.filter(
@@ -428,773 +389,361 @@ function Empty({text,action,href}:{text:string;action:string;href:string}){retur
 
 
 
-async function loadSupabaseFinance(): Promise<{ fees: DataRecord[]; payments: DataRecord[] }> {
+async function loadMysqlFinance(): Promise<{
+  fees: DataRecord[];
+  payments: DataRecord[];
+  transactions: DataRecord[];
+}> {
   try {
-    const { supabase, instituteId } = await getSupabaseContext();
-
-    const { data, error } = await supabase
-      .from("tuition_fees")
-      .select("id,amount,paid_amount,discount")
-      .eq("institute_id", instituteId);
-
-    if (error) throw new Error(`Tuition fees: ${error.message}`);
-
-    const fees: DataRecord[] = (data || []).map((row: any) => ({
+    const res = await fetch("/api/admin/fees?all=1", { cache: "no-store" });
+    if (!res.ok) return { fees: [], payments: [], transactions: [] };
+    const json = await res.json();
+    const fees: DataRecord[] = ((json.fees || []) as any[]).map((row) => ({
       id: String(row.id),
-      createdAt: "",
-      updatedAt: "",
+      createdAt: String(row.created_at || ""),
+      updatedAt: String(row.updated_at || row.created_at || ""),
       amount: Number(row.amount || 0),
       paid_amount: Number(row.paid_amount || 0),
-      discount: Number(row.discount || 0),
+      discount: 0,
+      student: String(row.student_name || ""),
+      admissionNo: String(row.admission_no || ""),
+      title: String(row.title || "Tuition Fee"),
+      status: String(row.status || "Pending"),
     }));
-
-    return { fees, payments: [] };
+    const payments: DataRecord[] = ((json.payments || []) as any[]).map((p) => ({
+      id: String(p.id),
+      createdAt: String(p.payment_date || p.created_at || ""),
+      updatedAt: String(p.payment_date || p.created_at || ""),
+      receiptNo: String(p.receipt_no || ""),
+      amount: Number(p.amount || 0),
+      student: String(p.student_name || ""),
+      method: String(p.payment_method || ""),
+    }));
+    const transactions: DataRecord[] = ((json.transactions || []) as any[]).map((t) => ({
+      id: String(t.id),
+      createdAt: String(t.tx_date || t.created_at || ""),
+      updatedAt: String(t.created_at || ""),
+      type: String(t.tx_type || t.type || "income"),
+      tx_type: String(t.tx_type || t.type || "income"),
+      category: String(t.category || ""),
+      amount: Number(t.amount || 0),
+      date: String(t.tx_date || ""),
+      notes: String(t.notes || ""),
+    }));
+    return { fees, payments, transactions };
   } catch {
-    const localFees = readRecords("tuition-fees");
-    return { fees: localFees, payments: localFees };
+    return { fees: [], payments: [], transactions: [] };
   }
 }
 
-
-async function loadSupabaseStudents(): Promise<DataRecord[]> {
-
-  const supabase = createClient();
-
-
-
-  const user = await getValidSupabaseUser(supabase);
-  if (!user) {
-    throw new Error("Your login session has expired. Please sign in again.");
-  }
-
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("institute_id")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (profileError) {
-    console.error("Student profile query failed:", {
-      code: profileError.code,
-      message: profileError.message,
-      details: profileError.details,
-    });
-    throw new Error(`Unable to load institute profile: ${profileError.message}`);
-  }
-
-  if (!profile?.institute_id) {
-    throw new Error("Your account is not linked to an institute.");
-  }
-
-
-
-  const { data, error } = await supabase
-
-    .from("students")
-
-    .select(`
-
-      id,
-
-      admission_number,
-
-      first_name,
-
-      middle_name,
-
-      last_name,
-
-      phone,
-
-      status,
-
-      created_at,
-
-      updated_at,
-
-      families (
-
-        family_name,
-
-        father_name,
-
-        mother_name,
-
-        guardian_name,
-
-        phone,
-
-        email
-
-      ),
-
-      batches (
-
-        name
-
-      )
-
-    `)
-
-    .eq("institute_id", profile.institute_id)
-
-    .order("created_at", { ascending: false });
-
-
-
-  if (error) throw new Error(error.message);
-
-
-
-  return (data || []).map((student: any) => {
-
-    const family = Array.isArray(student.families)
-
-      ? student.families[0]
-
-      : student.families;
-
-
-
-    const batch = Array.isArray(student.batches)
-
-      ? student.batches[0]
-
-      : student.batches;
-
-
-
-    const name = [
-
-      student.first_name,
-
-      student.middle_name,
-
-      student.last_name,
-
-    ].filter(Boolean).join(" ");
-
-
-
-    return {
-
-      id: student.id,
-
-      createdAt: student.created_at,
-
-      updatedAt: student.updated_at || student.created_at,
-
-      admissionNo: student.admission_number,
-
-      name,
-
-      guardian:
-
-        family?.guardian_name ||
-
-        family?.father_name ||
-
-        family?.mother_name ||
-
-        "",
-
-      mobile: student.phone || family?.phone || "",
-
-      email: family?.email || "",
-
-      classBatch: batch?.name || "",
-
-      pendingFees: 0,
-
-      status:
-
-        String(student.status || "active").charAt(0).toUpperCase() +
-
-        String(student.status || "active").slice(1),
-
-    };
-
-  });
-
+async function loadMysqlStudents(): Promise<DataRecord[]> {
+  const res = await fetch("/api/admin/students", { cache: "no-store" });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json?.error || "Failed to load students.");
+  return ((json.students || []) as any[]).map((s) => ({
+    id: String(s.id),
+    dbId: s.id,
+    createdAt: String(s.created_at || ""),
+    updatedAt: String(s.updated_at || s.created_at || ""),
+    admissionNo: String(s.admission_no || ""),
+    name:
+      String(s.full_name || "").trim() ||
+      [s.first_name, s.middle_name, s.last_name].filter(Boolean).join(" "),
+    guardian: String(s.effective_guardian_name || s.guardian_name || s.effective_father_name || ""),
+    fatherName: String(s.effective_father_name || s.father_name || ""),
+    motherName: String(s.effective_mother_name || s.mother_name || ""),
+    mobile: String(s.phone || s.effective_guardian_phone || ""),
+    email: String(s.email || s.effective_guardian_email || ""),
+    classBatch: String(s.batch_name || ""),
+    photoUrl: String(s.photo_url || ""),
+    pendingFees: Number(s.pending_fees || 0),
+    status: String(s.status || "Active"),
+  }));
 }
 
-
-
-
-async function getSupabaseContext() {
-  const supabase = createClient();
-  const user = await getValidSupabaseUser(supabase);
-
-  if (!user) {
-    throw new Error("Your login session has expired. Please sign in again.");
-  }
-
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("institute_id")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (profileError) {
-    console.error("Institute profile loading failed:", {
-      code: profileError.code,
-      message: profileError.message,
-      details: profileError.details,
-    });
-    throw new Error(`Unable to load institute profile: ${profileError.message}`);
-  }
-
-  if (!profile?.institute_id) {
-    throw new Error("Your account is not linked to an institute. Please contact your administrator.");
-  }
-
-  return { supabase, instituteId: profile.institute_id as string };
-}
-
-async function loadSupabaseModule(key: string): Promise<DataRecord[]> {
+async function loadMysqlModule(key: string): Promise<DataRecord[]> {
   try {
-    const { supabase, instituteId } = await getSupabaseContext();
+    if (key === "students") {
+      return await loadMysqlStudents();
+    }
 
-  if (key === "students") {
-    return loadSupabaseStudents();
-  }
+    if (key === "batches") {
+      const res = await fetch("/api/admin/batches", { cache: "no-store" });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || "Failed to load batches.");
+      return ((json.batches || []) as any[]).map((row) => ({
+        id: String(row.id),
+        createdAt: String(row.created_at || ""),
+        updatedAt: String(row.updated_at || row.created_at || ""),
+        name: String(row.name || ""),
+        teacher: String(row.teacher_name || ""),
+        schedule: String(row.schedule_timing || ""),
+        room: String(row.room || ""),
+        capacity: Number(row.capacity || 0),
+        status: String(row.status || "Active"),
+      }));
+    }
 
-  if (key === "batches") {
-    // Use the real database columns instead of requesting UI-only fields
-    // such as teacher, room or capacity that may not exist in this schema.
-    const { data, error } = await supabase
-      .from("batches")
-      .select("*")
-      .eq("institute_id", instituteId)
-      .order("created_at", { ascending: false });
-
-    if (error) throw new Error(error.message);
-
-    return (data || []).map((row: any) => {
-      const startTime = String(row.start_time || "").slice(0, 5);
-      const endTime = String(row.end_time || "").slice(0, 5);
-      const schedule = row.schedule || [startTime, endTime].filter(Boolean).join(" - ");
-
-      return {
-        id: row.id,
-        createdAt: row.created_at || "",
-        updatedAt: row.updated_at || row.created_at || "",
-        name: row.name || "",
-        teacher: row.teacher || row.teacher_name || "",
-        schedule,
-        room: row.room || row.room_name || "",
-        capacity: row.capacity ?? row.max_students ?? 0,
-        status: row.status || "Active",
-      };
-    });
-  }
-
-  if (key === "families") {
-    const [{ data: families, error: familyError }, { data: students, error: studentError }] =
-      await Promise.all([
-        supabase
-          .from("families")
-          .select(
-            "id,family_name,father_name,mother_name,guardian_name,phone,alternate_phone,email,address,city,state,pincode,created_at,updated_at"
-          )
-          .eq("institute_id", instituteId)
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("students")
-          .select("id,family_id")
-          .eq("institute_id", instituteId),
+    if (key === "families") {
+      const [famRes, stuRes] = await Promise.all([
+        fetch("/api/admin/families", { cache: "no-store" }),
+        fetch("/api/admin/students", { cache: "no-store" }),
       ]);
+      const famJson = await famRes.json();
+      if (!famRes.ok) throw new Error(famJson?.error || "Failed to load families.");
+      const stuJson = stuRes.ok ? await stuRes.json() : { students: [] };
 
-    if (familyError) throw new Error(familyError.message);
-    if (studentError) throw new Error(studentError.message);
-
-    const studentCount = new Map<string, number>();
-    (students || []).forEach((student: any) => {
-      if (!student.family_id) return;
-      studentCount.set(
-        student.family_id,
-        (studentCount.get(student.family_id) || 0) + 1
-      );
-    });
-
-    return (families || []).map((row: any) => ({
-      id: row.id,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at || row.created_at,
-      name:
-        row.family_name ||
-        row.guardian_name ||
-        row.father_name ||
-        row.mother_name ||
-        "Family",
-      familyName: row.family_name || "",
-      fatherName: row.father_name || "",
-      motherName: row.mother_name || "",
-      guardianName: row.guardian_name || "",
-      mobile: row.phone || "",
-      alternatePhone: row.alternate_phone || "",
-      email: row.email || "",
-      address: row.address || "",
-      city: row.city || "",
-      state: row.state || "",
-      pincode: row.pincode || "",
-      students: String(studentCount.get(row.id) || 0),
-    }));
-  }
-
-  if (key === "attendance") {
-    const [
-      { data: attendance, error: attendanceError },
-      { data: students, error: studentError },
-      { data: batches, error: batchError },
-    ] = await Promise.all([
-      supabase
-        .from("attendance")
-        .select("id,student_id,batch_id,attendance_date,status,remarks,marked_by,created_at")
-        .eq("institute_id", instituteId)
-        .order("attendance_date", { ascending: false }),
-      supabase
-        .from("students")
-        .select("id,first_name,middle_name,last_name,admission_number")
-        .eq("institute_id", instituteId),
-      supabase
-        .from("batches")
-        .select("id,name")
-        .eq("institute_id", instituteId),
-    ]);
-
-    if (attendanceError) throw new Error(attendanceError.message);
-    if (studentError) throw new Error(studentError.message);
-    if (batchError) throw new Error(batchError.message);
-
-    const studentMap = new Map<string, any>();
-    (students || []).forEach((student: any) => {
-      const name = [
-        student.first_name,
-        student.middle_name,
-        student.last_name,
-      ]
-        .filter(Boolean)
-        .join(" ");
-
-      studentMap.set(student.id, {
-        name,
-        admissionNumber: student.admission_number || "",
+      const studentCount = new Map<string, number>();
+      ((stuJson.students || []) as any[]).forEach((student) => {
+        if (!student.family_id) return;
+        const fid = String(student.family_id);
+        studentCount.set(fid, (studentCount.get(fid) || 0) + 1);
       });
-    });
 
-    const batchMap = new Map<string, string>();
-    (batches || []).forEach((batch: any) => {
-      batchMap.set(batch.id, batch.name || "");
-    });
+      return ((famJson.families || []) as any[]).map((row) => ({
+        id: String(row.id),
+        createdAt: String(row.created_at || ""),
+        updatedAt: String(row.updated_at || row.created_at || ""),
+        name:
+          row.family_name ||
+          row.guardian_name ||
+          row.father_name ||
+          row.mother_name ||
+          "Family",
+        familyName: row.family_name || "",
+        fatherName: row.father_name || "",
+        motherName: row.mother_name || "",
+        guardianName: row.guardian_name || "",
+        mobile: row.phone || "",
+        alternatePhone: row.alternate_phone || "",
+        email: row.email || "",
+        address: row.address || "",
+        city: row.city || "",
+        state: row.state || "",
+        pincode: row.pincode || "",
+        students: String(studentCount.get(String(row.id)) || 0),
+      }));
+    }
 
-    return (attendance || []).map((row: any) => {
-      const student = studentMap.get(row.student_id);
+    if (key === "attendance") {
+      const res = await fetch("/api/admin/attendance?all=1", { cache: "no-store" });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || "Failed to load attendance.");
+      return ((json.records || []) as any[]).map((row) => ({
+        id: String(row.id),
+        createdAt: String(row.date || ""),
+        updatedAt: String(row.date || ""),
+        student: String(row.student_name || ""),
+        admissionNo: String(row.admission_no || ""),
+        batch: String(row.batch_name || ""),
+        date: String(row.date || ""),
+        status: String(row.status || "Present"),
+        remarks: String(row.remarks || ""),
+      }));
+    }
 
-      return {
-        id: row.id,
-        createdAt: row.created_at,
-        updatedAt: row.created_at,
-        student: student?.name || row.student_id || "",
-        admissionNo: student?.admissionNumber || "",
-        batch: batchMap.get(row.batch_id) || "",
-        date: row.attendance_date || "",
-        status: row.status || "Present",
-        remarks: row.remarks || "",
-      };
-    });
-  }
-
-    return readRecords(key);
+    const res = await fetch(
+      `/api/admin/module-records?module=${encodeURIComponent(key)}`,
+      { cache: "no-store" }
+    );
+    const json = await res.json();
+    if (!res.ok) return [];
+    return (json.records || []) as DataRecord[];
   } catch {
-    return readRecords(key);
+    return [];
   }
 }
 
-async function saveSupabaseModule(
+async function saveMysqlModule(
   key: string,
   form: Record<string, any>,
   editingId?: string
-) {
-  const { supabase, instituteId } = await getSupabaseContext();
-
-  if (key === "batches") {
-    const scheduleText = String(form.schedule || "").trim();
-    const timeMatches = scheduleText.match(/\b([01]?\d|2[0-3]):[0-5]\d\b/g) || [];
-    const startTime = String(form.start_time || timeMatches[0] || "09:00").slice(0, 5);
-    const endTime = String(form.end_time || timeMatches[1] || "10:00").slice(0, 5);
-    const batchName = String(form.name || "").trim();
-
-    if (!batchName) {
-      return { error: { message: "Batch name is required." } };
-    }
-
-    // These are the confirmed core batch columns. Do not send UI-only fields
-    // (teacher/room/capacity/status) as database columns unless schema confirms them.
-    const payload = {
-      institute_id: instituteId,
-      name: batchName,
-      start_time: startTime,
-      end_time: endTime,
-    };
-
-    return editingId
-      ? supabase.from("batches").update(payload).eq("id", editingId).eq("institute_id", instituteId)
-      : supabase.from("batches").insert(payload);
-  }
-
-  if (key === "families") {
-    const payload = {
-      institute_id: instituteId,
-      family_name:
-        String(
-          form.familyName || form.name || ""
-        ).trim() || "Family",
-      father_name: String(
-        form.fatherName || ""
-      ).trim() || null,
-      mother_name: String(
-        form.motherName || ""
-      ).trim() || null,
-      guardian_name: String(
-        form.guardianName || form.name || ""
-      ).trim() || null,
-      phone: String(
-        form.mobile || ""
-      ).trim() || null,
-      alternate_phone: String(
-        form.alternatePhone || ""
-      ).trim() || null,
-      email: String(
-        form.email || ""
-      ).trim() || null,
-      address: String(
-        form.address || ""
-      ).trim() || null,
-      city: String(
-        form.city || ""
-      ).trim() || null,
-      state: String(
-        form.state || ""
-      ).trim() || null,
-      pincode: String(
-        form.pincode || ""
-      ).trim() || null,
-    };
-
-    return editingId
-      ? supabase
-          .from("families")
-          .update(payload)
-          .eq("id", editingId)
-          .eq("institute_id", instituteId)
-      : supabase
-          .from("families")
-          .insert(payload);
-  }
-
-  if (key === "attendance") {
-    const studentValue = String(form.student || "").trim();
-    const batchValue = String(form.batch || "").trim();
-
-    if (!studentValue) {
-      return { error: { message: "Student is required." } };
-    }
-
-    const { data: students, error: studentError } = await supabase
-      .from("students")
-      .select("id,first_name,middle_name,last_name,admission_number")
-      .eq("institute_id", instituteId);
-
-    if (studentError) return { error: studentError };
-
-    const student = (students || []).find((item: any) => {
-      const name = [
-        item.first_name,
-        item.middle_name,
-        item.last_name,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-
-      return (
-        name === studentValue.toLowerCase() ||
-        String(item.admission_number || "").toLowerCase() ===
-          studentValue.toLowerCase()
-      );
-    });
-
-    if (!student) {
-      return {
-        error: {
-          message:
-            "Student not found. Enter the student's full name or admission number.",
-        },
-      };
-    }
-
-    let batchId: string | null = null;
-
-    if (batchValue) {
-      const { data: batches, error: batchError } = await supabase
-        .from("batches")
-        .select("id,name")
-        .eq("institute_id", instituteId);
-
-      if (batchError) return { error: batchError };
-
-      const batch = (batches || []).find(
-        (item: any) =>
-          String(item.name || "").toLowerCase() === batchValue.toLowerCase()
-      );
-
-      if (!batch) {
-        return {
-          error: {
-            message: "Batch not found. Enter the exact batch name.",
-          },
-        };
-      }
-
-      batchId = batch.id;
-    }
-
-    const payload = {
-      institute_id: instituteId,
-      student_id: student.id,
-      batch_id: batchId,
-      attendance_date: String(form.date || today()),
-      status: String(form.status || "Present").toLowerCase(),
-      remarks: String(form.remarks || "").trim() || null,
-      marked_by: (await supabase.auth.getUser()).data.user?.id || null,
-    };
-
-    return editingId
-      ? supabase
-          .from("attendance")
-          .update(payload)
-          .eq("id", editingId)
-          .eq("institute_id", instituteId)
-      : supabase
-          .from("attendance")
-          .insert(payload);
-  }
-
-  if (key === "students") {
-    const fullName = String(form.name || "").trim();
-    const admissionNumber = String(form.admissionNo || "").trim();
-    const phone = String(form.mobile || "").trim() || null;
-    const status = String(form.status || "Active").trim().toLowerCase();
-    const guardianName = String(form.guardian || "").trim();
-    const fatherName = String(form.fatherName || "").trim();
-    const motherName = String(form.motherName || "").trim();
-    const familyEmail = String(form.email || "").trim() || null;
-    const batchName = String(form.classBatch || "").trim();
-
-    if (!fullName) {
-      return {
-        error: {
-          message: "Student name is required.",
-        },
-      };
-    }
-
-    if (!admissionNumber) {
-      return {
-        error: {
-          message: "Admission number is required.",
-        },
-      };
-    }
-
-    const parts = fullName.split(/\s+/).filter(Boolean);
-
-    let batchId: string | null = null;
-
-    if (batchName) {
-      const { data: batches, error: batchError } = await supabase
-        .from("batches")
-        .select("id,name,course_name,subject,description")
-        .eq("institute_id", instituteId);
-
-      if (batchError) {
-        return { error: batchError };
-      }
-
-      const normalizedBatchName = batchName
-        .trim()
-        .toLowerCase();
-
-      const batch = (batches || []).find((item: any) => {
-        const values = [
-          item.name,
-          item.course_name,
-          item.subject,
-          item.description,
-        ]
-          .filter(Boolean)
-          .map((value: any) =>
-            String(value).trim().toLowerCase()
-          );
-
-        return values.some((value: string) => {
-          return (
-            value === normalizedBatchName ||
-            value.includes(normalizedBatchName) ||
-            normalizedBatchName.includes(value)
-          );
-        });
+): Promise<{ error?: { message: string } }> {
+  try {
+    if (key === "batches") {
+      const batchName = String(form.name || "").trim();
+      if (!batchName) return { error: { message: "Batch name is required." } };
+      const res = await fetch("/api/admin/batches", {
+        method: editingId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editingId,
+          name: batchName,
+          teacher_name: String(form.teacher || "").trim(),
+          schedule_timing: String(form.schedule || "").trim(),
+          room: String(form.room || "").trim(),
+          capacity: Number(form.capacity || 40),
+          status: String(form.status || "Active"),
+        }),
       });
+      const json = await res.json();
+      if (!res.ok) return { error: { message: json?.error || "Failed to save batch." } };
+      return {};
+    }
 
-      if (!batch) {
+    if (key === "families") {
+      const res = await fetch("/api/admin/families", {
+        method: editingId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editingId,
+          family_name: String(form.familyName || form.name || "").trim() || "Family",
+          father_name: String(form.fatherName || "").trim() || null,
+          mother_name: String(form.motherName || "").trim() || null,
+          guardian_name: String(form.guardianName || form.name || "").trim() || null,
+          phone: String(form.mobile || "").trim() || null,
+          alternate_phone: String(form.alternatePhone || "").trim() || null,
+          email: String(form.email || "").trim() || null,
+          address: String(form.address || "").trim() || null,
+          city: String(form.city || "").trim() || null,
+          state: String(form.state || "").trim() || null,
+          pincode: String(form.pincode || "").trim() || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) return { error: { message: json?.error || "Failed to save family." } };
+      return {};
+    }
+
+    if (key === "attendance") {
+      const studentValue = String(form.student || "").trim();
+      const batchValue = String(form.batch || "").trim();
+      if (!studentValue) return { error: { message: "Student is required." } };
+
+      const [stuRes, batRes] = await Promise.all([
+        fetch("/api/admin/students", { cache: "no-store" }),
+        fetch("/api/admin/batches", { cache: "no-store" }),
+      ]);
+      const stuJson = await stuRes.json();
+      const batJson = await batRes.json();
+
+      const student = ((stuJson.students || []) as any[]).find((s) => {
+        const fullName = String(s.full_name || "").trim().toLowerCase();
+        const adm = String(s.admission_no || "").trim().toLowerCase();
+        return fullName === studentValue.toLowerCase() || adm === studentValue.toLowerCase();
+      });
+      if (!student) {
         return {
           error: {
-            message:
-              `Batch/Class "${batchName}" was not found. ` +
-              `Use the actual batch name (for example "morning") ` +
-              `or leave Class / Batch empty.`,
+            message: "Student not found. Enter the student's full name or admission number.",
           },
         };
       }
 
-      batchId = batch.id;
+      const batch = batchValue
+        ? ((batJson.batches || []) as any[]).find(
+            (b) => String(b.name || "").trim().toLowerCase() === batchValue.toLowerCase()
+          )
+        : null;
+
+      const res = await fetch("/api/admin/attendance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          date: String(form.date || today()),
+          batch_id: batch?.id ?? student.batch_id ?? null,
+          entries: [
+            {
+              student_id: student.id,
+              batch_id: batch?.id ?? student.batch_id ?? null,
+              status: String(form.status || "Present"),
+              remarks: String(form.remarks || "").trim() || null,
+            },
+          ],
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) return { error: { message: json?.error || "Failed to save attendance." } };
+      return {};
     }
 
-    let familyId: string | null = null;
-
-    /*
-      Guardian, mobile and email belong to the families table.
-      We keep the student UI unchanged but save those details
-      to the correct family record.
-    */
-    if (editingId) {
-      const { data: currentStudent, error: currentStudentError } =
-        await supabase
-          .from("students")
-          .select("family_id")
-          .eq("id", editingId)
-          .eq("institute_id", instituteId)
-          .maybeSingle();
-
-      if (currentStudentError) {
-        return { error: currentStudentError };
+    if (key === "students") {
+      const fullName = String(form.name || "").trim();
+      const admissionNumber = String(form.admissionNo || "").trim();
+      if (!fullName || !admissionNumber) {
+        return { error: { message: "Student name and admission number are required." } };
       }
 
-      familyId = currentStudent?.family_id || null;
+      const batchName = String(form.classBatch || "").trim();
+      let batchId: number | null = null;
+      if (batchName) {
+        const batRes = await fetch("/api/admin/batches", { cache: "no-store" });
+        const batJson = await batRes.json();
+        const matched = ((batJson.batches || []) as any[]).find(
+          (b) => String(b.name || "").trim().toLowerCase() === batchName.toLowerCase()
+        );
+        if (matched) batchId = matched.id;
+      }
+
+      const parts = fullName.split(/\s+/).filter(Boolean);
+      const res = await fetch("/api/admin/students", {
+        method: editingId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editingId,
+          admission_no: admissionNumber,
+          full_name: fullName,
+          first_name: parts[0] || "",
+          middle_name: parts.length > 2 ? parts.slice(1, -1).join(" ") : null,
+          last_name: parts.length > 1 ? parts[parts.length - 1] : null,
+          phone: String(form.mobile || "").trim() || null,
+          email: String(form.email || "").trim() || null,
+          guardian_name: String(form.guardian || "").trim() || null,
+          father_name: String(form.fatherName || "").trim() || null,
+          mother_name: String(form.motherName || "").trim() || null,
+          batch_id: batchId,
+          batch_name: batchName || null,
+          status: String(form.status || "Active"),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) return { error: { message: json?.error || "Failed to save student." } };
+      return {};
     }
 
-    if (guardianName || fatherName || motherName || phone || familyEmail) {
-      if (!familyId) {
-        let familyQuery = supabase
-          .from("families")
-          .select("id")
-          .eq("institute_id", instituteId);
-
-        if (guardianName) {
-          familyQuery = familyQuery.ilike("guardian_name", guardianName);
-        } else if (fatherName) {
-          familyQuery = familyQuery.ilike("father_name", fatherName);
-        } else if (motherName) {
-          familyQuery = familyQuery.ilike("mother_name", motherName);
-        } else if (familyEmail) {
-          familyQuery = familyQuery.ilike(
-            "email",
-            familyEmail
-          );
-        } else if (phone) {
-          familyQuery = familyQuery.eq(
-            "phone",
-            phone
-          );
-        }
-
-        const { data: existingFamilies, error: familyLookupError } =
-          await familyQuery.limit(1);
-
-        if (familyLookupError) {
-          return { error: familyLookupError };
-        }
-
-        familyId = existingFamilies?.[0]?.id || null;
-      }
-
-      const familyPayload = {
-        institute_id: instituteId,
-        family_name:
-          String(form.familyName || "").trim() ||
-          guardianName ||
-          `${fullName} Family`,
-        guardian_name: guardianName || null,
-        father_name: fatherName || null,
-        mother_name: motherName || null,
-        phone,
-        email: familyEmail,
-      };
-
-      if (familyId) {
-        const { error: familyUpdateError } = await supabase
-          .from("families")
-          .update(familyPayload)
-          .eq("id", familyId)
-          .eq("institute_id", instituteId);
-
-        if (familyUpdateError) {
-          return { error: familyUpdateError };
-        }
-      } else {
-        const { data: newFamily, error: familyInsertError } = await supabase
-          .from("families")
-          .insert(familyPayload)
-          .select("id")
-          .single();
-
-        if (familyInsertError) {
-          return { error: familyInsertError };
-        }
-
-        familyId = newFamily?.id || null;
-      }
-    }
-
-    const payload: Record<string, any> = {
-      institute_id: instituteId,
-      admission_number: admissionNumber,
-      first_name: parts[0] || "",
-      middle_name:
-        parts.length > 2 ? parts.slice(1, -1).join(" ") : null,
-      last_name: parts.length > 1 ? parts[parts.length - 1] : null,
-      phone,
-      status,
+    const res = await fetch("/api/admin/module-records", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        module_key: key,
+        record_id: editingId || "",
+        title: String(form.name || form.title || form.receiptNo || form.assetCode || key),
+        status: String(form.status || "Active"),
+        payload: { ...form, id: editingId || undefined },
+      }),
+    });
+    const json = await res.json();
+    if (!res.ok) return { error: { message: json?.error || "Failed to save record." } };
+    return {};
+  } catch (error) {
+    return {
+      error: {
+        message: error instanceof Error ? error.message : "Database request failed.",
+      },
     };
-
-    if (batchName) {
-      payload.batch_id = batchId;
-    }
-
-    if (guardianName || fatherName || motherName || phone || familyEmail) {
-      payload.family_id = familyId;
-    }
-
-    if (!editingId) {
-      return supabase
-        .from("students")
-        .insert(payload);
-    }
-
-    return supabase
-      .from("students")
-      .update(payload)
-      .eq("id", editingId)
-      .eq("institute_id", instituteId);
   }
-
-  return { error: { message: `Unsupported Supabase module: ${key}` } };
 }
 
-async function deleteSupabaseModule(key: string, id: string) {
-  const { supabase, instituteId } = await getSupabaseContext();
-  return supabase.from(key).delete().eq("id", id).eq("institute_id", instituteId);
+async function deleteMysqlModule(
+  key: string,
+  id: string
+): Promise<{ error?: { message: string } }> {
+  try {
+    const endpoint =
+      key === "students" || key === "batches" || key === "families" || key === "attendance"
+        ? `/api/admin/${key}?id=${encodeURIComponent(id)}`
+        : `/api/admin/module-records?module=${encodeURIComponent(key)}&recordId=${encodeURIComponent(id)}`;
+    const res = await fetch(endpoint, { method: "DELETE" });
+    const json = await res.json();
+    if (!res.ok) return { error: { message: json?.error || "Failed to delete record." } };
+    return {};
+  } catch (error) {
+    return {
+      error: {
+        message: error instanceof Error ? error.message : "Delete failed.",
+      },
+    };
+  }
 }
 
 function AdminGroupWorkspace({ routeKey, initialTab, initialAction }: { routeKey: string; initialTab?: string; initialAction?: "add" }) {
@@ -1255,7 +804,7 @@ type AdminModuleDefinition = {
 };
 
 function CrudModule({def,initialSearch,initialAction}:{def:AdminModuleDefinition;initialSearch:string;initialAction?:"add"}){
-  const supabaseKeys = ["students","batches","families","attendance"];
+  const coreSqlKeys = ["students","batches","families","attendance"];
   const toast = useAdminToast();
   const confirm = useAdminConfirm();
 
@@ -1274,30 +823,13 @@ function CrudModule({def,initialSearch,initialAction}:{def:AdminModuleDefinition
 
   const load=async()=>{
     setLoadError("");
-
-    if(supabaseKeys.includes(def.key)){
-      try{
-        const r=await loadSupabaseModule(def.key);
-        if (r && r.length > 0) {
-          setRows(r);
-          return;
-        }
-      }catch(error){
-        console.warn(`${def.key} module error:`,error);
-      }
+    try{
+      const r=await loadMysqlModule(def.key);
+      setRows(r);
+    }catch(error){
+      setLoadError(error instanceof Error ? error.message : `Unable to load ${def.title}`);
+      setRows([]);
     }
-
-    let r=readRecords(def.key);
-
-    if(!r.length){
-      const s=seed(def.key);
-      if(s.length){
-        writeRecords(def.key,s);
-        r=s;
-      }
-    }
-
-    setRows(r);
   };
 
   useEffect(()=>{
@@ -1369,63 +901,41 @@ function CrudModule({def,initialSearch,initialAction}:{def:AdminModuleDefinition
       }
     }
 
-    if(supabaseKeys.includes(def.key)){
-      try{
-        const result=await saveSupabaseModule(
-          def.key,
-          form,
-          editing?.id
-        );
-
-        if(!result.error){
-          setModal(false);
-          setEditing(null);
-          await load();
-          toast.success(editing ? "Record updated" : "Record saved", `${def.title} updated.`);
-          return;
-        }
-      }catch(error){
-        console.warn(`Supabase save fallback to local store:`, error);
-      }
+    const result = await saveMysqlModule(def.key, form, editing?.id);
+    if (result.error) {
+      toast.error("Save failed", result.error.message);
+      return;
     }
 
-    upsertRecord(def.key,form,editing?.id);
     setModal(false);
     setEditing(null);
     await load();
+    window.dispatchEvent(new Event("studentflow-data"));
     toast.success(editing ? "Record updated" : "Record saved", `${def.title} updated.`);
   };
 
   const deleteRow=async(id:string)=>{
     const ok = await confirm({
       title: `Delete ${def.title} record?`,
-      description: "This action removes the selected record and cannot be undone.",
+      description: "This action removes the selected record from MySQL and cannot be undone.",
       confirmLabel: "Delete record",
       tone: "danger",
     });
     if(!ok) return;
 
-    if(supabaseKeys.includes(def.key)){
-      try{
-        const result=await deleteSupabaseModule(def.key,id);
-
-        if(!result.error){
-          await load();
-          toast.success("Record deleted");
-          return;
-        }
-      }catch(error){
-        console.warn(`Supabase delete fallback to local store:`, error);
-      }
+    const result = await deleteMysqlModule(def.key, id);
+    if (result.error) {
+      toast.error("Delete failed", result.error.message);
+      return;
     }
 
-    removeRecord(def.key,id);
     await load();
+    window.dispatchEvent(new Event("studentflow-data"));
     toast.success("Record deleted");
   };
 
-  const duplicate=(r:DataRecord)=>{
-    if(supabaseKeys.includes(def.key)){
+  const duplicate=async(r:DataRecord)=>{
+    if(coreSqlKeys.includes(def.key)){
       const {
         id:_id,
         createdAt:_createdAt,
@@ -1459,14 +969,19 @@ function CrudModule({def,initialSearch,initialAction}:{def:AdminModuleDefinition
       ["name", "title", "familyName", "receiptNo", "assetCode"].includes(field.key)
     ) ?? def.fields[0];
     const duplicateValue = duplicateField ? x[duplicateField.key] : "";
-    upsertRecord(def.key, {
+    const result = await saveMysqlModule(def.key, {
       ...x,
       ...(duplicateField ? {
         [duplicateField.key]: duplicateValue ? `${String(duplicateValue)} Copy` : "Copy",
       } : {}),
     });
 
-    void load();
+    if (result.error) {
+      toast.error("Duplicate failed", result.error.message);
+      return;
+    }
+
+    await load();
     toast.success("Record duplicated");
   };
 
@@ -1581,7 +1096,7 @@ function CrudModule({def,initialSearch,initialAction}:{def:AdminModuleDefinition
             value: latestUpdatedAt
               ? new Date(latestUpdatedAt).toLocaleDateString("en-IN")
               : "—",
-            hint: supabaseKeys.includes(def.key) ? "Synced workspace" : "Local records",
+            hint: "Synced with MySQL",
             icon: <Clock className="h-4 w-4" />,
             tone: "default",
           },
@@ -2148,23 +1663,29 @@ function Reports() {
   const refresh = async () => {
     setLoading(true);
     setError("");
-    const [studentResult, attendanceResult, financeResult] = await Promise.allSettled([
-      loadSupabaseModule("students"),
-      loadSupabaseModule("attendance"),
-      loadSupabaseFinance(),
-    ]);
+    const [studentResult, attendanceResult, financeResult, staffResult, examResult] =
+      await Promise.allSettled([
+        loadMysqlModule("students"),
+        loadMysqlModule("attendance"),
+        loadMysqlFinance(),
+        fetch("/api/admin/staff", { cache: "no-store" }).then((r) => r.json()),
+        fetch("/api/admin/exams", { cache: "no-store" }).then((r) => r.json()),
+      ]);
 
     const failures: string[] = [];
     if (studentResult.status === "fulfilled") setStudents(studentResult.value);
     else failures.push("Students: " + (studentResult.reason instanceof Error ? studentResult.reason.message : "Unable to load"));
     if (attendanceResult.status === "fulfilled") setAttendance(attendanceResult.value);
     else failures.push("Attendance: " + (attendanceResult.reason instanceof Error ? attendanceResult.reason.message : "Unable to load"));
-    if (financeResult.status === "fulfilled") setFees(financeResult.value.fees);
-    else failures.push("Fees: " + (financeResult.reason instanceof Error ? financeResult.reason.message : "Unable to load"));
+    if (financeResult.status === "fulfilled") {
+      setFees(financeResult.value.fees);
+      setTransactions(financeResult.value.transactions);
+    } else {
+      failures.push("Fees: " + (financeResult.reason instanceof Error ? financeResult.reason.message : "Unable to load"));
+    }
+    if (staffResult.status === "fulfilled") setStaff((staffResult.value?.staff || []) as DataRecord[]);
+    if (examResult.status === "fulfilled") setExams((examResult.value?.exams || []) as DataRecord[]);
 
-    setTransactions(readRecords("income-expense"));
-    setStaff(readRecords("staff"));
-    setExams(readRecords("exams"));
     setError(failures.join(" · "));
     setLoading(false);
   };
@@ -2172,9 +1693,7 @@ function Reports() {
   useEffect(() => {
     void refresh();
     const onData = () => {
-      setTransactions(readRecords("income-expense"));
-      setStaff(readRecords("staff"));
-      setExams(readRecords("exams"));
+      void refresh();
     };
     window.addEventListener("studentflow-data", onData);
     return () => window.removeEventListener("studentflow-data", onData);
@@ -2289,17 +1808,51 @@ function Reports() {
 function AcademyProfile(){
   const toast = useAdminToast();
   const [saved,setSaved]=useState(false);
-  const [form,setForm]=useState<Record<string,string>>(()=> {
-    const savedRecord = readRecords("academy-profile")[0];
-    const base: Record<string,string> = {name:"Your Institution",director:"Animesh Debnath",email:"",mobile:"",address:"",academicYear:"2026-27"};
-    if (savedRecord) Object.entries(savedRecord).forEach(([key,value]) => { if (typeof value === "string") base[key] = value; });
-    return base;
+  const [form,setForm]=useState<Record<string,string>>({
+    name:DEFAULT_INSTITUTE_NAME,director:"",email:"",mobile:"",address:"",academicYear:"2026-27",
   });
-  const save=()=>{
-    upsertRecord("academy-profile",form,typeof form.id === "string" ? form.id : undefined);
-    setSaved(true);
-    toast.success("Academy profile saved");
-    setTimeout(()=>setSaved(false),1800);
+
+  useEffect(()=>{
+    fetch("/api/institute",{cache:"no-store"})
+      .then((r)=>r.json())
+      .then((json)=>{
+        const inst=json?.institute;
+        if(!inst) return;
+        setForm({
+          name:String(inst.name || DEFAULT_INSTITUTE_NAME),
+          director:String(inst.principal_name || ""),
+          email:String(inst.email || ""),
+          mobile:String(inst.phone || ""),
+          address:String(inst.address || ""),
+          academicYear:String(inst.academic_year || "2026-27"),
+        });
+      })
+      .catch(()=>undefined);
+  },[]);
+
+  const save=async()=>{
+    try{
+      const res=await fetch("/api/institute",{
+        method:"PUT",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({
+          name:form.name,
+          principal_name:form.director,
+          email:form.email,
+          phone:form.mobile,
+          address:form.address,
+          academic_year:form.academicYear,
+        }),
+      });
+      const json=await res.json();
+      if(!res.ok) throw new Error(json?.error || "Failed to save academy profile.");
+      setSaved(true);
+      window.dispatchEvent(new Event("studentflow-data"));
+      toast.success("Academy profile saved");
+      setTimeout(()=>setSaved(false),1800);
+    }catch(error){
+      toast.error("Save failed", error instanceof Error ? error.message : "Failed to save academy profile.");
+    }
   };
   const inputCls = "h-[40px] w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-3 text-[13.5px] text-[var(--sa-text)] outline-none transition-all focus:border-[var(--sa-accent)] focus:bg-[var(--sa-surface)] focus:ring-2 focus:ring-[var(--sa-accent-ring)]";
 
@@ -2318,7 +1871,7 @@ function AcademyProfile(){
             type="button"
             variant="primary"
             icon={saved ? <Check className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
-            onClick={save}
+            onClick={() => void save()}
           >
             {saved ? "Saved" : "Save Changes"}
           </ActionButton>
@@ -2330,7 +1883,7 @@ function AcademyProfile(){
         items={[
           { id: "workspace", label: "Workspace", value: "Ready", tone: "success" },
           { id: "year", label: "Academic Year", value: form.academicYear || "2026-27", tone: "accent" },
-          { id: "storage", label: "Data Storage", value: "Local", tone: "default" },
+          { id: "storage", label: "Data Storage", value: "MySQL", tone: "default" },
         ]}
       />
 
@@ -2367,15 +1920,47 @@ function AcademyProfile(){
 
 function Settings(){
   const toast = useAdminToast();
-  const [form,setForm]=useState<Record<string,string>>(()=> {
-    const saved = readRecords("settings")[0];
-    const base: Record<string,string> = {theme:"Dark",timezone:"Asia/Kolkata",academicYear:"2026-27",currency:"INR",attendanceMode:"Daily"};
-    if (saved) Object.entries(saved).forEach(([key,value]) => { if (typeof value === "string") base[key] = value; });
-    return base;
+  const [form,setForm]=useState<Record<string,string>>({
+    theme:"Dark",timezone:"Asia/Kolkata",academicYear:"2026-27",currency:"INR",attendanceMode:"Daily",
   });
-  const save=()=>{
-    upsertRecord("settings",form,typeof form.id === "string" ? form.id : undefined);
-    toast.success("Settings saved");
+
+  useEffect(()=>{
+    fetch("/api/institute",{cache:"no-store"})
+      .then((r)=>r.json())
+      .then((json)=>{
+        const inst=json?.institute;
+        if(!inst) return;
+        setForm({
+          theme:String(inst.theme || "Dark"),
+          timezone:String(inst.timezone || "Asia/Kolkata"),
+          academicYear:String(inst.academic_year || "2026-27"),
+          currency:String(inst.currency || "INR"),
+          attendanceMode:String(inst.attendance_mode || "Daily"),
+        });
+      })
+      .catch(()=>undefined);
+  },[]);
+
+  const save=async()=>{
+    try{
+      const res=await fetch("/api/institute",{
+        method:"PUT",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({
+          theme:form.theme,
+          timezone:form.timezone,
+          academic_year:form.academicYear,
+          currency:form.currency,
+          attendance_mode:form.attendanceMode,
+        }),
+      });
+      const json=await res.json();
+      if(!res.ok) throw new Error(json?.error || "Failed to save settings.");
+      window.dispatchEvent(new Event("studentflow-data"));
+      toast.success("Settings saved");
+    }catch(error){
+      toast.error("Save failed", error instanceof Error ? error.message : "Failed to save settings.");
+    }
   };
   const inputCls = "h-[40px] w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-3 text-[13.5px] text-[var(--sa-text)] outline-none transition-all focus:border-[var(--sa-accent)] focus:bg-[var(--sa-surface)] focus:ring-2 focus:ring-[var(--sa-accent-ring)]";
 
@@ -2394,7 +1979,7 @@ function Settings(){
             type="button"
             variant="primary"
             icon={<Save className="h-3.5 w-3.5" />}
-            onClick={save}
+            onClick={() => void save()}
           >
             Save Settings
           </ActionButton>
@@ -2462,5 +2047,3 @@ function NotFound(){
     </AdminWorkspace>
   );
 }
-
-

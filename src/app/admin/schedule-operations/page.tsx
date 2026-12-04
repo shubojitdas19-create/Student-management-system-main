@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   ArrowRight,
   Building2,
@@ -88,20 +88,12 @@ type RegisteredBatch = {
   course?: string;
 };
 
-const KEYS = {
-  schedule: "study-arena-ops-schedules",
-  tasks: "study-arena-ops-tasks",
-  resources: "study-arena-ops-resources",
-};
-
 const dateToday = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
     d.getDate()
   ).padStart(2, "0")}`;
 };
-
-const makeUid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 const dateLabel = (v: string) =>
   v
@@ -111,99 +103,6 @@ const dateLabel = (v: string) =>
         year: "numeric",
       })
     : "—";
-
-const initialSchedules: Schedule[] = [
-  {
-    id: "sample1",
-    title: "Primary III – Drawing Class",
-    category: "Class",
-    date: dateToday(),
-    start: "09:00",
-    end: "10:00",
-    room: "Art Studio",
-    assigned: "Drawing Faculty",
-    status: "Scheduled",
-    notes: "Regular practical session",
-  },
-  {
-    id: "sample2",
-    title: "Faculty Coordination Meeting",
-    category: "Meeting",
-    date: dateToday(),
-    start: "11:30",
-    end: "12:15",
-    room: "Conference Room",
-    assigned: "Academic Coordinator",
-    status: "In Progress",
-    notes: "Weekly planning review",
-  },
-];
-
-const initialTasks: Task[] = [
-  {
-    id: "task1",
-    title: "Prepare weekly class timetable",
-    department: "Academic",
-    due: dateToday(),
-    priority: "High",
-    assigned: "Academic Office",
-    status: "In Progress",
-  },
-  {
-    id: "task2",
-    title: "Check art studio supplies",
-    department: "Facilities",
-    due: dateToday(),
-    priority: "Medium",
-    assigned: "Operations Team",
-    status: "Pending",
-  },
-];
-
-const initialResources: Resource[] = [
-  {
-    id: "room1",
-    name: "Room 01",
-    type: "Classroom",
-    capacity: 30,
-    location: "Ground Floor",
-    status: "Available",
-    className: "",
-    batchId: "",
-    batchName: "",
-  },
-  {
-    id: "room2",
-    name: "Art Studio",
-    type: "Studio",
-    capacity: 24,
-    location: "First Floor",
-    status: "In Use",
-    className: "",
-    batchId: "",
-    batchName: "",
-  },
-  {
-    id: "room3",
-    name: "Conference Room",
-    type: "Meeting Room",
-    capacity: 16,
-    location: "Admin Block",
-    status: "Available",
-    className: "",
-    batchId: "",
-    batchName: "",
-  },
-];
-
-function load<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
 
 function scheduleTone(
   status: ScheduleStatus
@@ -300,25 +199,45 @@ export default function ScheduleOperationsPage() {
     batchName: "",
   });
 
-  useEffect(() => {
-    setSchedules(load(KEYS.schedule, initialSchedules));
-    setTasks(load(KEYS.tasks, initialTasks));
-    setResources(load(KEYS.resources, initialResources));
-    setRegisteredBatches(load("studentflow:batches", []));
-    setLoaded(true);
-  }, []);
+  const loadOperations = useCallback(async () => {
+    try {
+      const [opsRes, batchesRes] = await Promise.all([
+        fetch("/api/admin/operations", { cache: "no-store" }),
+        fetch("/api/admin/batches", { cache: "no-store" }),
+      ]);
+      const opsJson = await opsRes.json();
+      if (!opsRes.ok) {
+        throw new Error(opsJson?.error || "Failed to load operations.");
+      }
+      setSchedules((opsJson.schedules || []) as Schedule[]);
+      setTasks((opsJson.tasks || []) as Task[]);
+      setResources((opsJson.resources || []) as Resource[]);
+
+      if (batchesRes.ok) {
+        const batchesJson = await batchesRes.json();
+        const mapped = ((batchesJson.batches || []) as Record<string, unknown>[]).map((b) => ({
+          id: String(b.id).startsWith("BAT-") ? String(b.id) : `BAT-${b.id}`,
+          batchId: String(b.id).startsWith("BAT-") ? String(b.id) : `BAT-${b.id}`,
+          batchName: String(b.name || b.batchName || ""),
+          name: String(b.name || b.batchName || ""),
+          className: String(b.class_name || b.className || ""),
+          course: String(b.course || ""),
+        }));
+        setRegisteredBatches(mapped);
+      }
+    } catch (error) {
+      toast.error(
+        "Load failed",
+        error instanceof Error ? error.message : "Unable to load schedule & operations."
+      );
+    } finally {
+      setLoaded(true);
+    }
+  }, [toast]);
 
   useEffect(() => {
-    if (loaded) localStorage.setItem(KEYS.schedule, JSON.stringify(schedules));
-  }, [loaded, schedules]);
-
-  useEffect(() => {
-    if (loaded) localStorage.setItem(KEYS.tasks, JSON.stringify(tasks));
-  }, [loaded, tasks]);
-
-  useEffect(() => {
-    if (loaded) localStorage.setItem(KEYS.resources, JSON.stringify(resources));
-  }, [loaded, resources]);
+    void loadOperations();
+  }, [loadOperations]);
 
   const todayIso = dateToday();
 
@@ -495,47 +414,163 @@ export default function ScheduleOperationsPage() {
   };
 
   // Save handlers
-  const saveSchedule = (e: FormEvent) => {
+  const saveSchedule = async (e: FormEvent) => {
     e.preventDefault();
     if (s.end <= s.start) {
       toast.error("Invalid time range", "End time must be later than start time.");
       return;
     }
-    const item: Schedule = { ...s, id: editId ?? makeUid() };
-    setSchedules((old) =>
-      editId ? old.map((x) => (x.id === editId ? item : x)) : [item, ...old]
-    );
-    setSelected(item.date);
-    const chosen = new Date(`${item.date}T00:00:00`);
-    setMonth(new Date(chosen.getFullYear(), chosen.getMonth(), 1));
-    setModal(null);
-    toast.success(
-      editId ? "Schedule updated" : "Schedule created",
-      `${item.title} · ${dateLabel(item.date)} (${item.start}–${item.end})`
-    );
-    setEditId(null);
+    try {
+      const response = await fetch("/api/admin/operations", {
+        method: editId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...s,
+          id: editId ?? undefined,
+          kind: "schedule",
+        }),
+      });
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Failed to save schedule.");
+      }
+
+      await loadOperations();
+      setSelected(s.date);
+      const chosen = new Date(`${s.date}T00:00:00`);
+      setMonth(new Date(chosen.getFullYear(), chosen.getMonth(), 1));
+      setModal(null);
+      toast.success(
+        editId ? "Schedule updated" : "Schedule created",
+        `${s.title} · ${dateLabel(s.date)} (${s.start}–${s.end})`
+      );
+      setEditId(null);
+    } catch (error) {
+      toast.error(
+        "Save failed",
+        error instanceof Error ? error.message : "Failed to save schedule."
+      );
+    }
   };
 
-  const saveTask = (e: FormEvent) => {
+  const saveTask = async (e: FormEvent) => {
     e.preventDefault();
-    const item: Task = { ...t, id: editId ?? makeUid() };
-    setTasks((old) =>
-      editId ? old.map((x) => (x.id === editId ? item : x)) : [item, ...old]
-    );
-    setModal(null);
-    toast.success(editId ? "Task updated" : "Task created", item.title);
-    setEditId(null);
+    try {
+      const response = await fetch("/api/admin/operations", {
+        method: editId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...t,
+          id: editId ?? undefined,
+          kind: "task",
+        }),
+      });
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Failed to save task.");
+      }
+
+      await loadOperations();
+      setModal(null);
+      toast.success(editId ? "Task updated" : "Task created", t.title);
+      setEditId(null);
+    } catch (error) {
+      toast.error(
+        "Save failed",
+        error instanceof Error ? error.message : "Failed to save task."
+      );
+    }
   };
 
-  const saveResource = (e: FormEvent) => {
+  const saveResource = async (e: FormEvent) => {
     e.preventDefault();
-    const item: Resource = { ...r, id: editId ?? makeUid() };
-    setResources((old) =>
-      editId ? old.map((x) => (x.id === editId ? item : x)) : [item, ...old]
-    );
-    setModal(null);
-    toast.success(editId ? "Resource updated" : "Resource added", item.name);
-    setEditId(null);
+    try {
+      const response = await fetch("/api/admin/operations", {
+        method: editId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...r,
+          id: editId ?? undefined,
+          kind: "resource",
+        }),
+      });
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Failed to save resource.");
+      }
+
+      await loadOperations();
+      setModal(null);
+      toast.success(editId ? "Resource updated" : "Resource added", r.name);
+      setEditId(null);
+    } catch (error) {
+      toast.error(
+        "Save failed",
+        error instanceof Error ? error.message : "Failed to save resource."
+      );
+    }
+  };
+
+  const updateTaskStatus = async (task: Task, nextStatus: TaskStatus) => {
+    try {
+      const response = await fetch("/api/admin/operations", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...task,
+          status: nextStatus,
+          kind: "task",
+        }),
+      });
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Failed to update task.");
+      }
+      setTasks((old) =>
+        old.map((y) => (y.id === task.id ? { ...y, status: nextStatus } : y))
+      );
+      toast.success(
+        nextStatus === "Completed" ? "Task completed" : "Task stage updated",
+        nextStatus === "Completed" ? task.title : `${task.title} → ${nextStatus}`
+      );
+    } catch (error) {
+      toast.error(
+        "Update failed",
+        error instanceof Error ? error.message : "Failed to update task."
+      );
+    }
+  };
+
+  const updateScheduleStatus = async (
+    schedule: Schedule,
+    nextStatus: ScheduleStatus
+  ) => {
+    try {
+      const response = await fetch("/api/admin/operations", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...schedule,
+          status: nextStatus,
+          kind: "schedule",
+        }),
+      });
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Failed to update schedule.");
+      }
+      setSchedules((old) =>
+        old.map((y) =>
+          y.id === schedule.id ? { ...y, status: nextStatus } : y
+        )
+      );
+      toast.success("Schedule status updated", `${schedule.title} → ${nextStatus}`);
+    } catch (error) {
+      toast.error(
+        "Update failed",
+        error instanceof Error ? error.message : "Failed to update schedule."
+      );
+    }
   };
 
   const remove = async (
@@ -553,10 +588,23 @@ export default function ScheduleOperationsPage() {
     });
     if (!ok) return;
 
-    if (kind === "schedule") setSchedules((v) => v.filter((x) => x.id !== key));
-    if (kind === "task") setTasks((v) => v.filter((x) => x.id !== key));
-    if (kind === "resource") setResources((v) => v.filter((x) => x.id !== key));
-    toast.success(`${label.charAt(0).toUpperCase() + label.slice(1)} deleted`);
+    try {
+      const response = await fetch(
+        `/api/admin/operations?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(key)}`,
+        { method: "DELETE" }
+      );
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json?.error || "Failed to delete item.");
+      }
+      await loadOperations();
+      toast.success(`${label.charAt(0).toUpperCase() + label.slice(1)} deleted`);
+    } catch (error) {
+      toast.error(
+        "Delete failed",
+        error instanceof Error ? error.message : "Failed to delete item."
+      );
+    }
   };
 
   const primaryAction =
@@ -652,10 +700,7 @@ export default function ScheduleOperationsPage() {
           value={x.status}
           onChange={(e) => {
             const nextStatus = e.target.value as TaskStatus;
-            setTasks((old) =>
-              old.map((y) => (y.id === x.id ? { ...y, status: nextStatus } : y))
-            );
-            toast.success("Task stage updated", `${x.title} → ${nextStatus}`);
+            void updateTaskStatus(x, nextStatus);
           }}
           className="h-9 rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-2.5 text-[12px] font-medium text-[var(--sa-text)] outline-none focus:border-[var(--sa-accent)] md:h-8"
         >
@@ -954,12 +999,7 @@ export default function ScheduleOperationsPage() {
                               title="Mark task completed"
                               aria-label={`Mark ${x.title} completed`}
                               onClick={() => {
-                                setTasks((old) =>
-                                  old.map((y) =>
-                                    y.id === x.id ? { ...y, status: "Completed" } : y
-                                  )
-                                );
-                                toast.success("Task completed", x.title);
+                                void updateTaskStatus(x, "Completed");
                               }}
                               className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-text-secondary)] transition-colors hover:border-[var(--sa-success)]/40 hover:bg-[var(--sa-success-soft)] hover:text-[var(--sa-success)] md:h-9 md:w-9"
                             >
@@ -1239,12 +1279,7 @@ export default function ScheduleOperationsPage() {
                               value={x.status}
                               onChange={(e) => {
                                 const next = e.target.value as ScheduleStatus;
-                                setSchedules((old) =>
-                                  old.map((y) =>
-                                    y.id === x.id ? { ...y, status: next } : y
-                                  )
-                                );
-                                toast.success("Schedule status updated", `${x.title} → ${next}`);
+                                void updateScheduleStatus(x, next);
                               }}
                               className="h-9 rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-2.5 text-[12px] font-medium text-[var(--sa-text)] outline-none focus:border-[var(--sa-accent)] md:h-8"
                             >

@@ -324,7 +324,7 @@ export function ExecutiveDashboardView({
                         </span>
                         <span>·</span>
                         <span className="sa-num">
-                          {displayValue(student.admissionNo, "No admission no.")}
+                          {displayValue(student.admissionNo, "No registration no.")}
                         </span>
                       </div>
                     </div>

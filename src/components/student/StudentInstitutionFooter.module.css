@@ -24,16 +24,17 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border-radius: 15px;
-  background: linear-gradient(145deg, #edf2ff, #dce6ff);
-  color: #4169e9;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #1e293b;
 }
 
 .logo img {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  padding: 5px;
+  padding: 0;
 }
 
 .details {

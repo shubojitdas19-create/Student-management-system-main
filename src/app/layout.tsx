@@ -1,33 +1,29 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
+import {
+  DEFAULT_INSTITUTE_LOGO,
+  DEFAULT_INSTITUTE_NAME,
+} from "@/lib/brand-settings";
 import "./globals.css";
 
-const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-jakarta",
-  display: "swap",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-jetbrains",
-  display: "swap",
-});
-
 export const metadata: Metadata = {
-  title: "STUDY ARENA — Institute Management",
-  description: "Student, attendance, fees and institute management system.",
+  title: `${DEFAULT_INSTITUTE_NAME} — Institute Management Portal`,
+  description: `Student, admissions, attendance, fees and institute management portal for ${DEFAULT_INSTITUTE_NAME}.`,
+  icons: {
+    icon: DEFAULT_INSTITUTE_LOGO,
+    apple: DEFAULT_INSTITUTE_LOGO,
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html
-      lang="en"
-      className={`${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
-      suppressHydrationWarning
-    >
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+        />
+      </head>
       <body>{children}</body>
     </html>
   );

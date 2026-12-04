@@ -204,65 +204,25 @@ CREATE TABLE IF NOT EXISTS `staff` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ========================================================
--- SEED DATA: STARTER INSTITUTE & DEMO ACCOUNTS
+-- PRODUCTION INITIALIZATION (CLEAN TENANT BASE)
 -- ========================================================
 
--- Insert Sample Institute
+-- Insert Base Clean Institute
 INSERT INTO `institutes` (
   `id`, `code`, `name`, `tagline`, `primary_color`, `secondary_color`, `accent_color`,
   `phone`, `email`, `address`, `city`, `state`, `pincode`, `principal_name`, `status`
 ) VALUES (
-  1, 'APEX01', 'Apex Coaching Academy', 'Empowering Minds, Shaping Futures',
-  '#4f46e5', '#06b6d4', '#10b981', '+91 98765 43210', 'admin@apexacademy.edu',
-  'Plot 42, Knowledge Park, Central Avenue', 'New Delhi', 'Delhi', '110001',
-  'Dr. Rajesh Sharma', 'active'
-) ON DUPLICATE KEY UPDATE `name`=VALUES(`name`);
+  1, 'INST01', 'Your Educational Institute', 'Excellence in Education',
+  '#4f46e5', '#06b6d4', '#10b981', '', '',
+  '', '', '', '',
+  '', 'active'
+) ON DUPLICATE KEY UPDATE `id`=VALUES(`id`);
 
--- Insert Admin User (Password: admin123)
+-- Insert Default Administrator Account (Change password after first login)
 INSERT INTO `users` (
   `id`, `institute_id`, `email`, `password_hash`, `full_name`, `role`, `phone`, `status`
 ) VALUES (
-  1, 1, 'admin@apexacademy.edu', 'admin123', 'Director Rajesh Sharma', 'admin', '+91 98765 43210', 'active'
-) ON DUPLICATE KEY UPDATE `email`=VALUES(`email`);
-
--- Insert Sample Batches
-INSERT INTO `batches` (`id`, `institute_id`, `name`, `code`, `teacher_name`, `room`, `capacity`, `schedule_timing`, `status`) VALUES
-(1, 1, 'Class 10 - Mathematics (Target 2026)', 'MTH-10A', 'Prof. Verma', 'Room 101', 40, 'Mon, Wed, Fri (04:00 PM - 05:30 PM)', 'Active'),
-(2, 1, 'Class 12 - Physics (NEET / JEE)', 'PHY-12A', 'Dr. Mehra', 'Room 204', 35, 'Tue, Thu, Sat (05:30 PM - 07:00 PM)', 'Active'),
-(3, 1, 'Foundation Science (Class 9)', 'FND-09', 'Ms. Anjali Sen', 'Room 102', 30, 'Daily (03:00 PM - 04:00 PM)', 'Active')
-ON DUPLICATE KEY UPDATE `name`=VALUES(`name`);
-
--- Insert Sample Students
-INSERT INTO `students` (
-  `id`, `institute_id`, `admission_no`, `full_name`, `roll_no`, `gender`, `dob`,
-  `batch_id`, `batch_name`, `phone`, `email`, `guardian_name`, `guardian_phone`, `pending_fees`, `status`
-) VALUES
-(1, 1, 'STU-2026-001', 'Aarav Sharma', '101', 'Male', '2008-05-14', 1, 'Class 10 - Mathematics (Target 2026)', '+91 98111 22334', 'aarav@gmail.com', 'Vikram Sharma', '+91 98111 22330', 2500.00, 'Active'),
-(2, 1, 'STU-2026-002', 'Diya Patel', '102', 'Female', '2008-08-22', 1, 'Class 10 - Mathematics (Target 2026)', '+91 98222 33445', 'diya@gmail.com', 'Nilesh Patel', '+91 98222 33440', 0.00, 'Active'),
-(3, 1, 'STU-2026-003', 'Rohan Sengupta', '201', 'Male', '2006-11-03', 2, 'Class 12 - Physics (NEET / JEE)', '+91 98333 44556', 'rohan@gmail.com', 'Subir Sengupta', '+91 98333 44550', 5000.00, 'Active')
-ON DUPLICATE KEY UPDATE `full_name`=VALUES(`full_name`);
-
--- Insert Student Logins (Login with Admission No & Password)
-INSERT INTO `users` (`id`, `institute_id`, `email`, `password_hash`, `full_name`, `role`, `status`) VALUES
-(2, 1, 'aarav@gmail.com', 'student123', 'Aarav Sharma', 'student', 'active'),
-(3, 1, 'diya@gmail.com', 'student123', 'Diya Patel', 'student', 'active')
-ON DUPLICATE KEY UPDATE `full_name`=VALUES(`full_name`);
-
--- Insert Sample Fee Invoices & Payments
-INSERT INTO `fee_invoices` (`id`, `institute_id`, `student_id`, `invoice_no`, `title`, `amount`, `paid_amount`, `due_date`, `status`) VALUES
-(1, 1, 1, 'INV-2026-001', 'Term 1 Tuition Fee', 7500.00, 5000.00, '2026-11-30', 'Partial'),
-(2, 1, 2, 'INV-2026-002', 'Term 1 Tuition Fee', 7500.00, 7500.00, '2026-11-15', 'Paid')
-ON DUPLICATE KEY UPDATE `invoice_no`=VALUES(`invoice_no`);
-
-INSERT INTO `fee_payments` (`id`, `institute_id`, `invoice_id`, `student_id`, `receipt_no`, `amount`, `payment_method`, `payment_date`, `collected_by`, `notes`) VALUES
-(1, 1, 1, 1, 'RCPT-2026-001', 5000.00, 'UPI', '2026-11-10', 'Accounts Office', 'Paid via PhonePe'),
-(2, 1, 2, 2, 'RCPT-2026-002', 7500.00, 'Cash', '2026-11-12', 'Accounts Office', 'Full term fee payment')
-ON DUPLICATE KEY UPDATE `receipt_no`=VALUES(`receipt_no`);
-
--- Insert Sample Notices
-INSERT INTO `notices` (`id`, `institute_id`, `title`, `content`, `target_audience`, `priority`, `publish_date`) VALUES
-(1, 1, 'Upcoming Mock Test Schedule', 'The Term 1 mock exams will commence from 5th December. Students are advised to collect admit cards.', 'All', 'Urgent', '2026-11-25'),
-(2, 1, 'Winter Timetable Revision', 'Starting next week, evening batches will begin 15 minutes earlier due to winter schedule adjustments.', 'Students', 'Normal', '2026-11-26')
-ON DUPLICATE KEY UPDATE `title`=VALUES(`title`);
+  1, 1, 'admin@institute.com', 'admin123', 'Administrator', 'admin', '', 'active'
+) ON DUPLICATE KEY UPDATE `id`=VALUES(`id`);
 
 SET FOREIGN_KEY_CHECKS = 1;

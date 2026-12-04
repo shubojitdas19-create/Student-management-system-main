@@ -263,110 +263,37 @@ export default function StaffHRManagementPage() {
     note: "",
   });
 
-  useEffect(() => {
-    const legacyStaff = readStore<Staff[]>(KEYS.staff, []);
-    const sharedStaff = readRecords("staff") as unknown as Staff[];
-    const now = new Date().toISOString();
-
-    const baseStaff = sharedStaff.length ? sharedStaff : legacyStaff;
-    const merged = new Map<string, Staff>();
-    baseStaff.forEach((item) =>
-      merged.set(String(item.id), {
-        ...item,
-        loginId: item.loginId || makeStaffLoginId(item.name, item.id),
-        loginPassword: item.loginPassword || generateStaffPassword(),
-        portalEnabled: item.portalEnabled !== false,
-        createdAt: item.createdAt || now,
-        updatedAt: item.updatedAt || now,
-        batches: Array.isArray(item.batches) ? item.batches : [],
-      })
-    );
-
-    const batches = readRecords("batches");
-    batches.forEach((batch) => {
-      const teacherId = String(batch.teacherId || "").trim();
-      const teacherName = String(batch.teacherName || "").trim();
-      if (!teacherName) return;
-      const existing = teacherId
-        ? merged.get(teacherId)
-        : Array.from(merged.values()).find(
-            (item) => item.name.toLowerCase() === teacherName.toLowerCase()
-          );
-      if (existing) {
-        const batchName = String(batch.batchName || batch.name || "").trim();
-        if (
-          batchName &&
-          !(existing.batches || []).some(
-            (item) => item.batchName.toLowerCase() === batchName.toLowerCase()
-          )
-        ) {
-          existing.batches = [
-            ...(existing.batches || []),
-            { batchName, monthlyAmount: 0 },
-          ];
-        }
+  async function loadStaffFromDatabase() {
+    try {
+      const res = await fetch("/api/admin/staff", { cache: "no-store" });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
+        const list = (data.staff || []) as Staff[];
+        const now = new Date().toISOString();
+        setStaff(list);
+        setAttendance((data.attendance || []) as Attendance[]);
+        setLeaves((data.leaves || []) as Leave[]);
+        setPayroll((data.payroll || []) as Payroll[]);
+        saveStore(KEYS.staff, list);
+        writeRecords(
+          "staff",
+          list.map((item) => toStaffRecord(item, now))
+        );
         return;
       }
-      const id = teacherId || uid();
-      merged.set(id, {
-        id,
-        name: teacherName,
-        role: "Teacher",
-        phone: "",
-        email: "",
-        address: "",
-        joiningDate: today(),
-        qualification: "",
-        status: "Active",
-        batches: [
-          {
-            batchName: String(batch.batchName || batch.name || "Assigned batch"),
-            monthlyAmount: 0,
-          },
-        ],
-        loginId: makeStaffLoginId(teacherName, id),
-        loginPassword: generateStaffPassword(),
-        portalEnabled: true,
-        createdAt: now,
-        updatedAt: now,
-      });
-    });
-
-    const sourceStaff = Array.from(merged.values());
-    setStaff(sourceStaff);
-    if (sourceStaff.length) {
-      writeRecords(
-        "staff",
-        sourceStaff.map((item) => toStaffRecord(item, now))
-      );
-      saveStore(KEYS.staff, sourceStaff);
+    } catch {
+      // Fallback to local snapshot if unavailable
     }
+    const localStaff = readStore<Staff[]>(KEYS.staff, []);
+    setStaff(localStaff);
     setAttendance(readStore(KEYS.attendance, []));
     setLeaves(readStore(KEYS.leaves, []));
     setPayroll(readStore(KEYS.payroll, []));
-    setReady(true);
-  }, []);
+  }
 
   useEffect(() => {
-    if (!ready) return;
-    const now = new Date().toISOString();
-    const shared: Staff[] = staff.map((item) => ({
-      ...item,
-      loginId: item.loginId || makeStaffLoginId(item.name, item.id),
-      loginPassword: item.loginPassword || "",
-      portalEnabled: item.portalEnabled !== false,
-      createdAt: item.createdAt || now,
-      updatedAt: now,
-    }));
-    saveStore(KEYS.staff, shared);
-    writeRecords(
-      "staff",
-      shared.map((item) => toStaffRecord(item, now))
-    );
-    saveStore(KEYS.attendance, attendance);
-    saveStore(KEYS.leaves, leaves);
-    saveStore(KEYS.payroll, payroll);
-  }, [ready, staff, attendance, leaves, payroll]);
+    void loadStaffFromDatabase().then(() => setReady(true));
+  }, []);
 
   const activeStaff = useMemo(
     () => staff.filter((s) => s.status === "Active"),
@@ -463,14 +390,27 @@ export default function StaffHRManagementPage() {
     [detail, staff]
   );
 
-  function setAttendanceStatus(staffId: string, status: "Present" | "Absent") {
-    setAttendance((prev) => {
-      const existing = prev.find((a) => a.staffId === staffId && a.date === date);
-      if (existing) {
-        return prev.map((a) => (a.id === existing.id ? { ...a, status } : a));
-      }
-      return [...prev, { id: uid(), staffId, date, status }];
-    });
+  async function setAttendanceStatus(staffId: string, status: "Present" | "Absent") {
+    try {
+      const res = await fetch("/api/admin/staff", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "attendance", staffId, date, status }),
+      });
+      if (!res.ok) throw new Error("Failed to mark staff attendance.");
+      setAttendance((prev) => {
+        const existing = prev.find((a) => a.staffId === staffId && a.date === date);
+        if (existing) {
+          return prev.map((a) => (a.id === existing.id ? { ...a, status } : a));
+        }
+        return [...prev, { id: uid(), staffId, date, status }];
+      });
+    } catch (err) {
+      toast.error(
+        "Attendance failed",
+        err instanceof Error ? err.message : "Unable to update attendance."
+      );
+    }
   }
 
   function openAddStaff() {
@@ -508,7 +448,7 @@ export default function StaffHRManagementPage() {
     setStaffModal(true);
   }
 
-  function submitStaff(e: FormEvent) {
+  async function submitStaff(e: FormEvent) {
     e.preventDefault();
     setFormError("");
 
@@ -543,45 +483,36 @@ export default function StaffHRManagementPage() {
       return;
     }
 
-    if (editing) {
-      setStaff((prev) =>
-        prev.map((s) =>
-          s.id === editing.id
-            ? {
-                ...s,
-                ...staffForm,
-                name: staffForm.name.trim(),
-                loginId: finalLoginId,
-                portalEnabled: staffForm.portalEnabled,
-                batches: cleanBatches,
-                updatedAt: new Date().toISOString(),
-              }
-            : s
-        )
-      );
-      toast.success(
-        "Staff profile updated",
-        `${staffForm.name.trim()} · ${finalLoginId}`
-      );
-    } else {
-      const id = uid();
-      const now = new Date().toISOString();
-      setStaff((prev) => [
-        ...prev,
-        {
-          id,
+    try {
+      const res = await fetch("/api/admin/staff", {
+        method: editing ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "staff",
+          ...(editing ? { id: editing.id } : {}),
           ...staffForm,
           name: staffForm.name.trim(),
           loginId: finalLoginId,
           portalEnabled: staffForm.portalEnabled,
           batches: cleanBatches,
-          createdAt: now,
-          updatedAt: now,
-        },
-      ]);
-      toast.success("Staff member added", `Login ID: ${finalLoginId}`);
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || "Unable to save staff member.");
+      }
+
+      toast.success(
+        editing ? "Staff profile updated" : "Staff member added",
+        editing ? `${staffForm.name.trim()} · ${finalLoginId}` : `Login ID: ${finalLoginId}`
+      );
+      setStaffModal(false);
+      await loadStaffFromDatabase();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Unable to save staff.";
+      setFormError(msg);
+      toast.error("Save failed", msg);
     }
-    setStaffModal(false);
   }
 
   async function deleteStaff(s: Staff) {
@@ -594,12 +525,17 @@ export default function StaffHRManagementPage() {
     });
     if (!ok) return;
 
-    setStaff((prev) => prev.filter((x) => x.id !== s.id));
-    setAttendance((prev) => prev.filter((x) => x.staffId !== s.id));
-    setLeaves((prev) => prev.filter((x) => x.staffId !== s.id));
-    setPayroll((prev) => prev.filter((x) => x.staffId !== s.id));
+    const res = await fetch(
+      `/api/admin/staff?kind=staff&id=${encodeURIComponent(s.id)}`,
+      { method: "DELETE" }
+    );
+    if (!res.ok) {
+      toast.error("Delete failed", "Unable to delete staff member.");
+      return;
+    }
     if (detail?.id === s.id) setDetail(null);
     toast.success("Staff member deleted", s.name);
+    await loadStaffFromDatabase();
   }
 
   function openLeaveSheet() {
@@ -614,7 +550,7 @@ export default function StaffHRManagementPage() {
     setLeaveModal(true);
   }
 
-  function submitLeave(e: FormEvent) {
+  async function submitLeave(e: FormEvent) {
     e.preventDefault();
     setFormError("");
 
@@ -629,27 +565,49 @@ export default function StaffHRManagementPage() {
       return;
     }
 
-    setLeaves((prev) => [
-      ...prev,
-      { id: uid(), ...leaveForm, days, status: "Pending" },
-    ]);
-    setLeaveModal(false);
-    setLeaveForm({
-      staffId: "",
-      from: today(),
-      to: today(),
-      batchName: "",
-      reason: "",
-    });
-    toast.success(
-      "Leave request submitted",
-      `${selected.name} · ${days} day(s)`
-    );
+    try {
+      const res = await fetch("/api/admin/staff", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "leave",
+          ...leaveForm,
+          days,
+          status: "Pending",
+        }),
+      });
+      if (!res.ok) throw new Error("Unable to submit leave request.");
+
+      setLeaveModal(false);
+      setLeaveForm({
+        staffId: "",
+        from: today(),
+        to: today(),
+        batchName: "",
+        reason: "",
+      });
+      toast.success(
+        "Leave request submitted",
+        `${selected.name} · ${days} day(s)`
+      );
+      await loadStaffFromDatabase();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Failed to submit leave.");
+    }
   }
 
-  function updateLeaveStatus(id: string, status: Leave["status"]) {
-    setLeaves((prev) => prev.map((l) => (l.id === id ? { ...l, status } : l)));
+  async function updateLeaveStatus(id: string, status: Leave["status"]) {
+    const res = await fetch("/api/admin/staff", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "leave", id, status }),
+    });
+    if (!res.ok) {
+      toast.error("Update failed", "Unable to update leave status.");
+      return;
+    }
     toast.success(`Leave ${status.toLowerCase()}`);
+    await loadStaffFromDatabase();
   }
 
   function openPayroll(p?: Payroll) {
@@ -679,7 +637,7 @@ export default function StaffHRManagementPage() {
     setPayModal(true);
   }
 
-  function submitPayroll(e: FormEvent) {
+  async function submitPayroll(e: FormEvent) {
     e.preventDefault();
     setFormError("");
 
@@ -690,24 +648,31 @@ export default function StaffHRManagementPage() {
 
     const payable = Math.max(0, Number(payForm.payable) || 0);
     const paid = Math.min(Math.max(0, Number(payForm.paid) || 0), payable);
-    const item: Payroll = {
-      id: editingPayroll?.id || uid(),
-      ...payForm,
-      batchName: payForm.batchName.trim(),
-      payable,
-      paid,
-    };
 
-    setPayroll((prev) =>
-      editingPayroll
-        ? prev.map((p) => (p.id === item.id ? item : p))
-        : [...prev, item]
-    );
-    setPayModal(false);
-    toast.success(
-      editingPayroll ? "Payroll record updated" : "Payroll record added",
-      `${staffName(item.staffId)} · ${money(item.paid)} / ${money(item.payable)}`
-    );
+    try {
+      const res = await fetch("/api/admin/staff", {
+        method: editingPayroll ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "payroll",
+          ...(editingPayroll ? { id: editingPayroll.id } : {}),
+          ...payForm,
+          batchName: payForm.batchName.trim(),
+          payable,
+          paid,
+        }),
+      });
+      if (!res.ok) throw new Error("Unable to save payroll record.");
+
+      setPayModal(false);
+      toast.success(
+        editingPayroll ? "Payroll record updated" : "Payroll record added",
+        `${staffName(payForm.staffId)} · ${money(paid)} / ${money(payable)}`
+      );
+      await loadStaffFromDatabase();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Failed to save payroll.");
+    }
   }
 
   function addPayrollFromBatch(s: Staff, batch: BatchRate) {
@@ -779,10 +744,7 @@ export default function StaffHRManagementPage() {
   }
 
   function handleRefresh() {
-    setStaff(readStore(KEYS.staff, []));
-    setAttendance(readStore(KEYS.attendance, []));
-    setLeaves(readStore(KEYS.leaves, []));
-    setPayroll(readStore(KEYS.payroll, []));
+    void loadStaffFromDatabase();
     toast.info("Staff & HR data refreshed");
   }
 

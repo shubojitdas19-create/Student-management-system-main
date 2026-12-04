@@ -10,7 +10,12 @@ import {
   UserRound,
 } from "lucide-react";
 import { readRecords } from "@/lib/store";
-import { readBrandSettings, BRAND_UPDATED_EVENT } from "@/lib/brand-settings";
+import {
+  BRAND_UPDATED_EVENT,
+  DEFAULT_INSTITUTE_NAME,
+  fetchBrandSettings,
+  readBrandSettings,
+} from "@/lib/brand-settings";
 import {
   AdminWorkspace,
   KpiStrip,
@@ -18,7 +23,7 @@ import {
 } from "@/components/admin/ui";
 
 export default function SystemAdministrationHubPage() {
-  const [instituteName, setInstituteName] = useState("Your Institution");
+  const [instituteName, setInstituteName] = useState(DEFAULT_INSTITUTE_NAME);
   const [academicYear, setAcademicYear] = useState("2026-27");
   const [currency, setCurrency] = useState("INR");
   const [themeLabel, setThemeLabel] = useState("Light");
@@ -30,18 +35,19 @@ export default function SystemAdministrationHubPage() {
         const prefs = readRecords("settings")[0] || {};
         const brand = readBrandSettings();
         setInstituteName(
-          String(academy.name || brand.instituteName || "Your Institution")
+          String(brand.instituteName || academy.name || DEFAULT_INSTITUTE_NAME)
         );
         setAcademicYear(
-          String(prefs.academicYear || academy.academicYear || "2026-27")
+          String(brand.academicYear || prefs.academicYear || academy.academicYear || "2026-27")
         );
-        setCurrency(String(prefs.currency || "INR"));
-        setThemeLabel(String(prefs.theme || "Light"));
+        setCurrency(String(brand.currency || prefs.currency || "INR"));
+        setThemeLabel(String(brand.theme || prefs.theme || "Light"));
       } catch {
         // Keep safe defaults
       }
     };
     sync();
+    void fetchBrandSettings().then(sync);
     window.addEventListener(BRAND_UPDATED_EVENT, sync);
     window.addEventListener("studentflow-data", sync);
     return () => {

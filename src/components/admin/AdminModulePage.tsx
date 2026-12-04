@@ -60,24 +60,8 @@ function keyForTitle(title: string) {
   return hit?.key ?? title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 }
 
-function seedRows(key: string, rows: ModuleRow[]) {
-  const existing = readRecords(key);
-  if (existing.length || !rows.length) return existing;
-
-  const now = new Date().toISOString();
-  const seeded = rows.map((row) => ({
-    id: row.id || makeId(key),
-    createdAt: now,
-    updatedAt: now,
-    name: row.title,
-    title: row.title,
-    subtitle: row.subtitle ?? "",
-    status: row.status ?? "Active",
-    meta: row.meta ?? "",
-  }));
-
-  writeRecords(key, seeded);
-  return seeded;
+function seedRows(key: string, _rows: ModuleRow[]) {
+  return readRecords(key);
 }
 
 function fieldValue(record: DataRecord, field: Field): string {

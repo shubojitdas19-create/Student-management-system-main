@@ -1,9 +1,8 @@
 "use client";
 
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
 import {
   ArrowLeft,
   ArrowRight,
@@ -15,6 +14,10 @@ import {
   Sparkles,
   UserRound,
 } from "lucide-react";
+import {
+  DEFAULT_INSTITUTE_LOGO,
+  DEFAULT_INSTITUTE_NAME,
+} from "@/lib/brand-settings";
 
 type EnquiryForm = {
   student_name: string;
@@ -22,6 +25,13 @@ type EnquiryForm = {
   email: string;
   interested_course: string;
   message: string;
+};
+
+type PublicBatchOption = {
+  id: string;
+  name: string;
+  course: string;
+  status: string;
 };
 
 const INITIAL_FORM: EnquiryForm = {
@@ -32,23 +42,127 @@ const INITIAL_FORM: EnquiryForm = {
   message: "",
 };
 
-const COURSES = [
-  "Visual Arts",
-  "Drawing & Painting",
-  "Craft & Creative Art",
-  "Calligraphy",
-  "Dance",
-  "Vocal Music",
-  "Other",
+const FALLBACK_COURSE_GROUPS: { category: string; items: string[] }[] = [
+  {
+    category: "School Academic Batches",
+    items: [
+      "Class 1 - English Medium",
+      "Class 2 - English Medium",
+      "Class 3 - English Medium",
+      "Class 4 - English Medium",
+      "Class 5 - English Medium",
+      "Class 5 - Bengali Medium",
+      "Class 6 - Bengali & English Medium",
+      "Class 7 - All Mediums",
+      "Class 8 - All Mediums",
+      "Class 9 - All Mediums",
+      "Class 10 - All Mediums",
+      "Class 11 - Semester 1",
+      "Class 11 - Semester 2",
+      "Class 11 - Semester 3",
+      "Class 11 - Semester 4",
+      "Class 12 - All Mediums",
+    ],
+  },
+  {
+    category: "Special Subject Batches",
+    items: ["Special Mathematics Batch", "Special Science Batch"],
+  },
+  {
+    category: "Spoken English Courses",
+    items: [
+      "Level 1 - Phonic Fun Family",
+      "Level 2 - Basic Spoken English",
+      "Level 3 - Intermediate Spoken English",
+      "Level 4 - Upper-Intermediate Spoken English",
+      "Level 5 - Advanced Spoken English",
+    ],
+  },
 ];
 
 export default function AdmissionEnquiryPage() {
   const router = useRouter();
-  const supabase = useMemo(() => createClient(), []);
   const [form, setForm] = useState<EnquiryForm>(INITIAL_FORM);
+  const [batches, setBatches] = useState<PublicBatchOption[]>([]);
+  const [instituteName, setInstituteName] = useState(DEFAULT_INSTITUTE_NAME);
+  const [instituteLogo, setInstituteLogo] = useState(DEFAULT_INSTITUTE_LOGO);
+  const [institutePhone, setInstitutePhone] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      fetch("/api/admin/batches", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetch("/api/institute", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+    ]).then(([batJson, instJson]) => {
+      if (!active) return;
+      if (Array.isArray(batJson?.batches)) {
+        const activeList = (batJson.batches as Record<string, unknown>[])
+          .filter(
+            (b) =>
+              !["inactive", "archived", "deleted", "suspended"].includes(
+                String(b.status || "Active").toLowerCase()
+              )
+          )
+          .map((b) => ({
+            id: String(b.id || ""),
+            name: String(b.name || "").trim(),
+            course: String(b.course || "Academic Courses").trim() || "Academic Courses",
+            status: String(b.status || "Active"),
+          }))
+          .filter((b) => Boolean(b.name));
+        setBatches(activeList);
+      }
+      if (instJson?.institute?.name) {
+        setInstituteName(String(instJson.institute.name));
+      }
+      if (instJson?.institute?.logo_url) {
+        setInstituteLogo(String(instJson.institute.logo_url));
+      }
+      if (instJson?.institute?.phone) {
+        setInstitutePhone(String(instJson.institute.phone));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const courseGroups = useMemo(() => {
+    if (!batches.length) return FALLBACK_COURSE_GROUPS;
+
+    const categoryOrder = [
+      "School Academic Batches",
+      "Special Subject Batches",
+      "Spoken English Courses",
+    ];
+    const map = new Map<string, string[]>();
+    [...batches].reverse().forEach((b) => {
+      const cat = b.course || "Academic Courses";
+      const list = map.get(cat) || [];
+      if (!list.includes(b.name)) list.push(b.name);
+      map.set(cat, list);
+    });
+
+    const ordered: { category: string; items: string[] }[] = [];
+    for (const cat of categoryOrder) {
+      const items = map.get(cat);
+      if (items?.length) {
+        ordered.push({ category: cat, items });
+        map.delete(cat);
+      }
+    }
+    for (const [category, items] of map.entries()) {
+      ordered.push({ category, items });
+    }
+    return ordered;
+  }, [batches]);
 
   const update = (key: keyof EnquiryForm, value: string) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -74,34 +188,25 @@ export default function AdmissionEnquiryPage() {
       return;
     }
 
-    // Public website enquiries are associated with the institute configured for this deployment.
-    const instituteId = process.env.NEXT_PUBLIC_INSTITUTE_ID;
-    if (!instituteId) {
-      setError("Admission form is not configured yet. Please contact the institute administrator.");
-      return;
-    }
-
     setSubmitting(true);
     try {
-      const { error: insertError } = await supabase.from("enquiries").insert({
-        institute_id: instituteId,
-        student_name: studentName,
-        phone,
-        email: form.email.trim() || null,
-        interested_course: course,
-        message: form.message.trim() || null,
-        source: "Website",
-        status: "New",
-        created_at: new Date().toISOString(),
+      const res = await fetch("/api/admin/enquiries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          student_name: studentName,
+          phone,
+          email: form.email.trim() || null,
+          interested_course: course,
+          notes: form.message.trim() || null,
+          source: "Admission Link",
+          status: "New",
+        }),
       });
 
-      if (insertError) {
-        console.error("Admission enquiry insert failed:", insertError);
-        throw new Error(
-          insertError.code === "42P01"
-            ? "The enquiries table is not available. Please ask the administrator to run the enquiry database setup SQL."
-            : insertError.message
-        );
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || "Unable to submit your enquiry.");
       }
 
       setSuccess(true);
@@ -121,21 +226,31 @@ export default function AdmissionEnquiryPage() {
             <ArrowLeft size={17} /> Back to Home
           </button>
           <div className="brand">
-            <span className="brand-mark"><GraduationCap size={23} /></span>
-            <span>STUDY <b>ARENA</b></span>
+            <span className="brand-mark">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={instituteLogo}
+                alt={`${instituteName} logo`}
+                style={{ width: "100%", height: "100%", objectFit: "contain" }}
+              />
+            </span>
+            <span>{instituteName}</span>
           </div>
-          <a className="top-phone" href="tel:+910000000000">
-            <Phone size={16} /> Contact
+          <a
+            className="top-phone"
+            href={institutePhone ? `tel:${institutePhone}` : "#"}
+          >
+            <Phone size={16} /> {institutePhone || "Contact Office"}
           </a>
         </header>
 
         <section className="hero">
           <div className="hero-copy">
             <span className="eyebrow"><Sparkles size={14} /> ADMISSIONS OPEN</span>
-            <h1>Start your creative journey.</h1>
+            <h1>Apply for admission &amp; batch enquiry.</h1>
             <p>
-              Share a few details and our admission team will contact you with
-              course information, batch availability and the next steps.
+              Select your preferred batch or course and share your contact details.
+              Our admission team will guide you through enrolment and portal access.
             </p>
             <div className="trust-points">
               <span><CheckCircle2 size={16} /> Personal guidance</span>
@@ -148,7 +263,14 @@ export default function AdmissionEnquiryPage() {
             <div className="art-orbit orbit-two" />
             <div className="art-card card-one"><span>01</span><b>Explore</b><small>Find your interest</small></div>
             <div className="art-card card-two"><span>02</span><b>Learn</b><small>Build your skills</small></div>
-            <div className="art-center"><GraduationCap size={54} strokeWidth={1.4} /></div>
+            <div className="art-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={instituteLogo}
+                alt={`${instituteName} crest`}
+                style={{ width: "100%", height: "100%", objectFit: "contain" }}
+              />
+            </div>
             <div className="art-spark spark-a">✦</div>
             <div className="art-spark spark-b">✧</div>
           </div>
@@ -258,8 +380,17 @@ export default function AdmissionEnquiryPage() {
                         onChange={(e) => update("interested_course", e.target.value)}
                         required
                       >
-                        <option value="">Select a course</option>
-                        {COURSES.map((course) => <option key={course} value={course}>{course}</option>)}
+                        <option value="">Select a batch or course</option>
+                        {courseGroups.map((group) => (
+                          <optgroup key={group.category} label={group.category}>
+                            {group.items.map((item) => (
+                              <option key={`${group.category}:${item}`} value={item}>
+                                {item}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ))}
+                        <option value="Other / General Enquiry">Other / General Enquiry</option>
                       </select>
                     </div>
                   </label>
@@ -289,8 +420,8 @@ export default function AdmissionEnquiryPage() {
         </section>
 
         <footer className="footer">
-          <span>© {new Date().getFullYear()} STUDY ARENA</span>
-          <span>Learn · Create · Grow</span>
+          <span>© {new Date().getFullYear()} {instituteName}</span>
+          <span>Admissions &amp; Student Enquiry Portal</span>
         </footer>
       </div>
 
@@ -301,7 +432,7 @@ export default function AdmissionEnquiryPage() {
         .back-link,.top-phone{display:inline-flex;align-items:center;gap:8px;color:#65718a;text-decoration:none;font-size:13px;font-weight:700;background:none;border:0;cursor:pointer}
         .brand{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:800;letter-spacing:.08em;color:#273454}
         .brand b{color:#6554d9}
-        .brand-mark{width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:#ece9ff;color:#6554d9}
+        .brand-mark{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:#ffffff;border:1px solid #e2e8f0;overflow:hidden;box-shadow:0 2px 8px rgba(15,23,42,.06)}
         .hero{display:grid;grid-template-columns:1.1fr .9fr;align-items:center;gap:30px;padding:56px 0 42px}
         .eyebrow,.panel-kicker{display:inline-flex;align-items:center;gap:7px;color:#6a59dc;font-size:10px;font-weight:900;letter-spacing:.16em}
         .hero h1{max-width:650px;margin:17px 0 14px;font-size:clamp(36px,5vw,58px);line-height:1.04;letter-spacing:-.055em;color:#17233c}
@@ -311,7 +442,7 @@ export default function AdmissionEnquiryPage() {
         .hero-art{height:245px;position:relative;display:grid;place-items:center;overflow:hidden}
         .art-orbit{position:absolute;border:1px solid #dedafa;border-radius:50%;transform:rotate(-22deg)}
         .orbit-one{width:290px;height:180px}.orbit-two{width:220px;height:245px;transform:rotate(38deg)}
-        .art-center{width:112px;height:112px;border-radius:32px;display:grid;place-items:center;color:#fff;background:linear-gradient(145deg,#7868ed,#4c83dc);box-shadow:0 20px 50px #7668df55;z-index:2}
+        .art-center{width:116px;height:116px;border-radius:28px;display:grid;place-items:center;background:#ffffff;border:1px solid #e2e8f0;overflow:hidden;padding:6px;box-shadow:0 20px 50px rgba(36,52,90,.16);z-index:2}
         .art-card{position:absolute;z-index:3;display:grid;gap:4px;padding:13px 17px;background:#fff;border:1px solid #e9eaf5;border-radius:15px;box-shadow:0 14px 35px #24345a12;min-width:130px}
         .art-card span{font-size:9px;color:#8275e8;font-weight:900}.art-card b{font-size:13px}.art-card small{font-size:10px;color:#8994a8}
         .card-one{left:3%;top:28px;transform:rotate(-5deg)}.card-two{right:2%;bottom:22px;transform:rotate(5deg)}

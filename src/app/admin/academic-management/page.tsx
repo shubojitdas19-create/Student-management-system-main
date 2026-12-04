@@ -14,11 +14,14 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  ExternalLink,
   Eye,
   EyeOff,
   GraduationCap,
+  Hash,
   ImagePlus,
   KeyRound,
+  Link2,
   Mail,
   Pencil,
   Phone,
@@ -26,13 +29,26 @@ import {
   RefreshCw,
   ShieldBan,
   ShieldCheck,
+  SlidersHorizontal,
   Trash2,
   UserPlus,
   UsersRound,
   X,
 } from "lucide-react";
-import { makeId, readRecords, writeRecords } from "@/lib/store";
-import type { DataRecord } from "@/lib/store";
+import { writeCacheOnly } from "@/lib/store";
+import {
+  BRAND_UPDATED_EVENT,
+  fetchBrandSettings,
+  readBrandSettings,
+  saveBrandSettings,
+} from "@/lib/brand-settings";
+import {
+  DEFAULT_REG_CONFIG,
+  extractRegConfigFromInstitute,
+  formatRegistrationNumber,
+  type RegistrationNumberConfig,
+} from "@/lib/registration-number";
+import { RegistrationNumberConfigFields } from "@/components/admin/RegistrationNumberConfigFields";
 import {
   ActionButton,
   AdaptiveSheet,
@@ -167,86 +183,167 @@ async function compressPhotoToDataUrl(file: File): Promise<string> {
 async function loadAcademicRows(): Promise<{
   rows: StudentRow[];
   batches: BatchOption[];
+  regConfig: RegistrationNumberConfig;
+  academicYear: string;
 }> {
-  const students = readRecords("students");
-  const families = readRecords("families");
-  const batchRecords = readRecords("batches");
+  const [stuRes, famRes, batRes, instRes] = await Promise.all([
+    fetch("/api/admin/students", { cache: "no-store" }),
+    fetch("/api/admin/families", { cache: "no-store" }),
+    fetch("/api/admin/batches", { cache: "no-store" }),
+    fetch("/api/institute", { cache: "no-store" }),
+  ]);
 
-  const batches: BatchOption[] = batchRecords.map((batch) => ({
+  const [stuJson, famJson, batJson, instJson] = await Promise.all([
+    stuRes.json().catch(() => ({ students: [] })),
+    famRes.json().catch(() => ({ families: [] })),
+    batRes.json().catch(() => ({ batches: [] })),
+    instRes.json().catch(() => ({ institute: null })),
+  ]);
+
+  const students = (stuJson.students || []) as Record<string, unknown>[];
+  const families = (famJson.families || []) as Record<string, unknown>[];
+  const batchRecords = (batJson.batches || []) as Record<string, unknown>[];
+  const institute = (instJson?.institute || null) as Record<string, unknown> | null;
+  const regConfig = extractRegConfigFromInstitute(institute);
+  const academicYear = String(institute?.academic_year || "2026-27");
+
+  const mappedFamilies = families.map((f) => ({
+    id: `FAM-${f.id}`,
+    dbId: f.id,
+    name: String(f.family_name || f.guardian_name || f.father_name || "Family"),
+    familyName: String(f.family_name || ""),
+    family_name: String(f.family_name || ""),
+    fatherName: String(f.father_name || ""),
+    father_name: String(f.father_name || ""),
+    motherName: String(f.mother_name || ""),
+    mother_name: String(f.mother_name || ""),
+    guardianName: String(f.guardian_name || ""),
+    guardian_name: String(f.guardian_name || ""),
+    mobile: String(f.phone || ""),
+    phone: String(f.phone || ""),
+    email: String(f.email || ""),
+    createdAt: String(f.created_at || new Date().toISOString()),
+    updatedAt: String(f.updated_at || f.created_at || new Date().toISOString()),
+  }));
+
+  const mappedBatches = batchRecords.map((b) => ({
+    id: `BAT-${b.id}`,
+    dbId: b.id,
+    name: String(b.name || ""),
+    batchName: String(b.name || ""),
+    createdAt: String(b.created_at || new Date().toISOString()),
+    updatedAt: String(b.created_at || new Date().toISOString()),
+  }));
+
+  const mappedStudents = students.map((s) => {
+    const regNo = String(s.admission_no || s.admissionNo || s.admission_number || "").trim();
+    const portalId = regNo || String(s.portal_login_id || s.loginId || "").trim();
+    return {
+      id: `STU-${s.id}`,
+      dbId: s.id,
+      admissionNo: regNo,
+      admission_number: regNo,
+      registrationNo: regNo,
+      name: String(s.full_name || s.name || ""),
+      firstName: String(s.first_name || ""),
+      middleName: String(s.middle_name || ""),
+      lastName: String(s.last_name || ""),
+      familyId: s.family_id ? `FAM-${s.family_id}` : "",
+      batchId: s.batch_id ? `BAT-${s.batch_id}` : "",
+      classBatch: String(s.batch_name || ""),
+      phone: String(s.phone || ""),
+      photoUrl: String(s.photo_url || ""),
+      status: String(s.status || "Active"),
+      loginId: portalId,
+      loginPassword: String(s.portal_password || s.loginPassword || ""),
+      createdAt: String(s.created_at || new Date().toISOString()),
+      updatedAt: String(s.created_at || new Date().toISOString()),
+    };
+  });
+
+  writeCacheOnly("families", mappedFamilies);
+  writeCacheOnly("batches", mappedBatches);
+  writeCacheOnly("students", mappedStudents);
+
+  const batches: BatchOption[] = mappedBatches.map((batch) => ({
     id: String(batch.id),
-    name: String(
-      batch.name || batch.title || batch.courseName || batch.course_name || ""
-    ),
+    name: String(batch.name || ""),
   }));
 
   const rows: StudentRow[] = students.map((student) => {
-    const familyId = String(student.familyId || student.family_id || "");
-    const family = families.find((item) => String(item.id) === familyId);
-    const batchId = String(student.batchId || student.batch_id || "");
+    const familyId = student.family_id ? `FAM-${student.family_id}` : "";
+    const family = families.find((item) => `FAM-${item.id}` === familyId);
+    const batchId = student.batch_id ? `BAT-${student.batch_id}` : "";
     const batch = batches.find((item) => item.id === batchId);
 
-    const firstName = student.firstName || student.first_name || "";
-    const middleName = student.middleName || student.middle_name || "";
-    const lastName = student.lastName || student.last_name || "";
+    const firstName = String(student.first_name || "");
+    const middleName = String(student.middle_name || "");
+    const lastName = String(student.last_name || "");
     const name =
-      student.name ||
+      String(student.full_name || "") ||
       [firstName, middleName, lastName].filter(Boolean).join(" ");
-    const photo = String(
-      student.photoPath || student.photoUrl || student.photo_url || ""
-    );
-    const studentDbId = student.dbId
-      ? Number(student.dbId)
-      : typeof student.id === "number"
-        ? student.id
-        : Number(String(student.id).replace("STU-", "")) || undefined;
+    const photo = String(student.photo_url || "");
+    const studentDbId = Number(student.id) || undefined;
+    const registrationNo = String(
+      student.admission_no || student.admissionNo || student.admission_number || ""
+    ).trim();
+    const resolvedLoginId =
+      registrationNo ||
+      String(
+        student.portal_login_id ||
+          student.loginId ||
+          student.studentLoginId ||
+          student.student_login_id ||
+          ""
+      ).trim();
 
     return {
       id: String(student.id),
       dbId: studentDbId,
-      admissionNo: String(
-        student.admissionNo || student.admission_number || ""
-      ),
+      admissionNo: registrationNo,
       name: String(name || "Unnamed student"),
       phone: String(student.phone || student.studentPhone || ""),
       status: String(student.status || "active").toLowerCase(),
       classBatch: String(
-        student.classBatch ||
+        student.batch_name ||
+          student.classBatch ||
           batch?.name ||
           student.course ||
           student.courseName ||
           ""
       ),
       createdAt: String(
-        student.createdAt || student.created_at || student.admissionDate || ""
+        student.created_at || student.createdAt || student.admissionDate || ""
       ),
       familyId: familyId || null,
       familyName: String(
-        family?.familyName || family?.family_name || student.familyName || ""
+        family?.family_name || family?.familyName || student.rel_family_name || student.familyName || ""
       ),
       fatherName: String(
-        family?.fatherName || family?.father_name || student.fatherName || ""
+        student.father_name || family?.father_name || family?.fatherName || student.fatherName || ""
       ),
       motherName: String(
-        family?.motherName || family?.mother_name || student.motherName || ""
+        student.mother_name || family?.mother_name || family?.motherName || student.motherName || ""
       ),
       guardianName: String(
-        family?.guardianName ||
+        student.guardian_name ||
           family?.guardian_name ||
+          family?.guardianName ||
           student.guardianName ||
           ""
       ),
-      parentPhone: String(family?.phone || student.parentPhone || ""),
-      parentEmail: String(family?.email || student.parentEmail || ""),
+      parentPhone: String(
+        student.guardian_phone || family?.phone || student.parentPhone || ""
+      ),
+      parentEmail: String(
+        student.guardian_email || student.email || family?.email || student.parentEmail || ""
+      ),
       photoPath: photo,
       photoUrl: photo,
-      loginId: String(
-        student.loginId ||
-          student.studentLoginId ||
-          student.student_login_id ||
-          `SA-${student.admissionNo || student.admission_number || ""}`
-      ),
+      loginId: resolvedLoginId,
       loginPassword: String(
-        student.loginPassword ||
+        student.portal_password ||
+          student.loginPassword ||
           student.studentPassword ||
           student.student_password ||
           ""
@@ -259,7 +356,7 @@ async function loadAcademicRows(): Promise<{
 
   rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   batches.sort((a, b) => a.name.localeCompare(b.name));
-  return { rows, batches };
+  return { rows, batches, regConfig, academicYear };
 }
 
 function csvCell(value: unknown) {
@@ -270,6 +367,22 @@ function csvCell(value: unknown) {
 function downloadCsv(rows: StudentRow[]) {
   const columns: (keyof StudentRow)[] = [
     "admissionNo",
+    "loginId",
+    "loginPassword",
+    "name",
+    "phone",
+    "classBatch",
+    "status",
+    "fatherName",
+    "motherName",
+    "guardianName",
+    "parentPhone",
+    "parentEmail",
+  ];
+  const headers = [
+    "registrationNo",
+    "studentId",
+    "loginPassword",
     "name",
     "phone",
     "classBatch",
@@ -282,7 +395,7 @@ function downloadCsv(rows: StudentRow[]) {
   ];
 
   const csv = [
-    columns.join(","),
+    headers.join(","),
     ...rows.map((r) => columns.map((key) => csvCell(r[key])).join(",")),
   ].join("\r\n");
 
@@ -294,7 +407,7 @@ function downloadCsv(rows: StudentRow[]) {
 
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = "study-arena-students.csv";
+  anchor.download = "institute-students.csv";
   anchor.click();
 
   URL.revokeObjectURL(url);
@@ -366,9 +479,17 @@ export default function AcademicManagementPage() {
 
   const [page, setPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
+  const [regConfigOpen, setRegConfigOpen] = useState(false);
+  const [regConfig, setRegConfig] = useState<RegistrationNumberConfig>(DEFAULT_REG_CONFIG);
+  const [regConfigDraft, setRegConfigDraft] = useState<RegistrationNumberConfig>(DEFAULT_REG_CONFIG);
+  const [academicYear, setAcademicYear] = useState("2026-27");
+  const [savingRegConfig, setSavingRegConfig] = useState(false);
+  const [autoRegNo, setAutoRegNo] = useState(true);
   const [editing, setEditing] = useState<StudentRow | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
-  const [showStudentPassword, setShowStudentPassword] = useState(false);
+  const [showStudentPassword, setShowStudentPassword] = useState(true);
+  const [hiddenPasswords, setHiddenPasswords] = useState<Record<string, boolean>>({});
+  const [admissionUrl, setAdmissionUrl] = useState("/admission");
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState("");
@@ -387,6 +508,8 @@ export default function AcademicManagementPage() {
       const result = await loadAcademicRows();
       setRows(result.rows);
       setBatches(result.batches);
+      setRegConfig(result.regConfig);
+      setAcademicYear(result.academicYear);
     } catch (e) {
       const msg =
         e instanceof Error ? e.message : "Unable to load academic records.";
@@ -396,6 +519,22 @@ export default function AcademicManagementPage() {
       setLoading(false);
     }
   }, [toast]);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      setAdmissionUrl(`${window.location.origin}/admission`);
+    }
+  }, []);
+
+  useEffect(() => {
+    const syncRegFromBrand = () => {
+      const brand = readBrandSettings();
+      setRegConfig(extractRegConfigFromInstitute(brand));
+      if (brand.academicYear) setAcademicYear(brand.academicYear);
+    };
+    window.addEventListener(BRAND_UPDATED_EVENT, syncRegFromBrand);
+    return () => window.removeEventListener(BRAND_UPDATED_EVENT, syncRegFromBrand);
+  }, []);
 
   useEffect(() => {
     void refresh();
@@ -503,10 +642,62 @@ export default function AcademicManagementPage() {
     [toast]
   );
 
+  const openRegConfig = () => {
+    setRegConfigDraft(regConfig);
+    setRegConfigOpen(true);
+  };
+
+  const saveRegConfig = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSavingRegConfig(true);
+    try {
+      const existing = readBrandSettings();
+      const synced = await saveBrandSettings({
+        ...existing,
+        regPrefix: regConfigDraft.prefix,
+        regSuffix: regConfigDraft.suffix,
+        regSeparator: regConfigDraft.separator,
+        regYearFormat: regConfigDraft.yearFormat,
+        regDigits: regConfigDraft.digits,
+        regNextNumber: regConfigDraft.nextNumber,
+      });
+      const updatedCfg = extractRegConfigFromInstitute(synced);
+      setRegConfig(updatedCfg);
+      if (modalOpen && !editing && autoRegNo) {
+        setForm((curr) => ({
+          ...curr,
+          admissionNo: formatRegistrationNumber(
+            updatedCfg,
+            updatedCfg.nextNumber,
+            synced.academicYear || academicYear
+          ),
+        }));
+      }
+      setRegConfigOpen(false);
+      toast.success(
+        "Registration No. format saved",
+        `Next ID will be ${formatRegistrationNumber(updatedCfg, updatedCfg.nextNumber, synced.academicYear || academicYear)}.`
+      );
+    } catch (err) {
+      toast.error(
+        "Save failed",
+        err instanceof Error ? err.message : "Unable to save registration number settings."
+      );
+    } finally {
+      setSavingRegConfig(false);
+    }
+  };
+
   const openAdd = () => {
+    const nextReg = formatRegistrationNumber(regConfig, regConfig.nextNumber, academicYear);
     setEditing(null);
-    setForm(emptyForm);
-    setShowStudentPassword(false);
+    setAutoRegNo(true);
+    setForm({
+      ...emptyForm,
+      admissionNo: nextReg,
+      studentPassword: generateStudentPassword(),
+    });
+    setShowStudentPassword(true);
     setPhotoFile(null);
     setPhotoPreview("");
     setPhotoPath("");
@@ -519,7 +710,8 @@ export default function AcademicManagementPage() {
     const parts = row.name.split(" ");
 
     setEditing(row);
-    setShowStudentPassword(false);
+    setAutoRegNo(false);
+    setShowStudentPassword(true);
     setPhotoFile(null);
     setPhotoPreview(row.photoUrl || "");
     setPhotoPath(row.photoPath || "");
@@ -553,24 +745,28 @@ export default function AcademicManagementPage() {
     setError("");
 
     try {
-      const admissionNo = form.admissionNo.trim();
+      const isAutoNew = !editing && autoRegNo;
+      const registrationNo = form.admissionNo.trim();
       const firstName = form.firstName.trim();
-      if (!firstName || !admissionNo) {
-        throw new Error("Student name and admission number are required.");
+      if (!firstName || (!isAutoNew && !registrationNo)) {
+        throw new Error(
+          isAutoNew
+            ? "Student first name is required."
+            : "Student name and Registration Number are required."
+        );
       }
 
-      const students = readRecords("students");
-      const families = readRecords("families");
-      const now = new Date().toISOString();
-      const duplicate = students.some(
-        (student) =>
-          String(student.admissionNo || student.admission_number || "")
-            .trim()
-            .toLowerCase() === admissionNo.toLowerCase() &&
-          String(student.id) !== String(editing?.id || "")
-      );
-      if (duplicate)
-        throw new Error("This admission number is already in use.");
+      if (registrationNo && (!isAutoNew || editing)) {
+        const duplicate = rows.some(
+          (student) =>
+            String(student.admissionNo || "")
+              .trim()
+              .toLowerCase() === registrationNo.toLowerCase() &&
+            String(student.id) !== String(editing?.id || "")
+        );
+        if (duplicate)
+          throw new Error("This Registration Number is already in use.");
+      }
 
       const hasFamily = [
         form.familyName,
@@ -581,53 +777,46 @@ export default function AcademicManagementPage() {
         form.parentEmail,
       ].some((value) => value.trim());
       let familyId: string | null = editing?.familyId || null;
+      let numericFamilyId: number | null = familyId
+        ? Number(String(familyId).replace("FAM-", "")) || null
+        : null;
 
       if (hasFamily) {
         const familyPayload: Record<string, unknown> = {
           familyName:
             form.familyName.trim() ||
             form.guardianName.trim() ||
-            `${firstName} Family`,
-          family_name:
-            form.familyName.trim() ||
-            form.guardianName.trim() ||
+            form.fatherName.trim() ||
             `${firstName} Family`,
           fatherName: form.fatherName.trim(),
-          father_name: form.fatherName.trim(),
           motherName: form.motherName.trim(),
-          mother_name: form.motherName.trim(),
           guardianName: form.guardianName.trim(),
-          guardian_name: form.guardianName.trim(),
           phone: form.parentPhone.trim(),
           email: form.parentEmail.trim(),
-          updatedAt: now,
         };
 
-        if (
-          familyId &&
-          families.some((family) => String(family.id) === String(familyId))
-        ) {
-          writeRecords(
-            "families",
-            families.map((family) =>
-              String(family.id) === String(familyId)
-                ? { ...family, ...familyPayload }
-                : family
-            )
-          );
-        } else {
-          familyId = makeId("families");
-          const newFamily: DataRecord = {
-            id: familyId,
-            createdAt: now,
-            updatedAt: now,
-            ...familyPayload,
-          };
-          writeRecords("families", [newFamily, ...families]);
+        const famRes = await fetch("/api/admin/families", {
+          method: numericFamilyId ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            numericFamilyId
+              ? { id: numericFamilyId, ...familyPayload }
+              : familyPayload
+          ),
+        });
+        const famData = await famRes.json().catch(() => null);
+        if (!famRes.ok) {
+          throw new Error(famData?.error || "Unable to save family details.");
+        }
+        if (famData?.familyId) {
+          numericFamilyId = Number(famData.familyId);
+          familyId = `FAM-${numericFamilyId}`;
+        } else if (famData?.family?.id) {
+          numericFamilyId = Number(famData.family.id);
+          familyId = `FAM-${numericFamilyId}`;
         }
       }
 
-      const studentId = editing?.id || makeId("students");
       const finalPhotoPath = photoFile
         ? await compressPhotoToDataUrl(photoFile)
         : photoPath;
@@ -639,6 +828,9 @@ export default function AcademicManagementPage() {
         .filter(Boolean)
         .join(" ");
       const selectedBatch = batches.find((batch) => batch.id === form.batchId);
+      const selectedBatchDbId = selectedBatch?.id
+        ? Number(String(selectedBatch.id).replace("BAT-", "")) || null
+        : null;
       const normalizedStatus =
         form.status === "inactive" || form.status === "suspended"
           ? "inactive"
@@ -646,106 +838,68 @@ export default function AcademicManagementPage() {
             ? "examinee"
             : "active";
 
-      const existingStudent = students.find(
-        (student) => String(student.id) === String(studentId)
-      );
-      const loginId = `SA-${admissionNo}`;
+      const existingStudent = editing;
       const enteredPassword = form.studentPassword.trim();
-      const currentPassword = String(
-        existingStudent?.loginPassword ||
-          existingStudent?.studentPassword ||
-          existingStudent?.student_password ||
-          ""
-      );
+      const currentPassword = String(existingStudent?.loginPassword || "");
       const loginPassword =
         enteredPassword || currentPassword || generateStudentPassword();
-      const passwordUpdatedAt = enteredPassword
-        ? now
-        : String(
-            existingStudent?.passwordUpdatedAt ||
-              existingStudent?.password_updated_at ||
-              ""
-          );
 
-      const studentPayload: DataRecord = {
-        id: studentId,
-        createdAt: existingStudent?.createdAt || now,
-        updatedAt: now,
-        admissionNo,
-        admission_number: admissionNo,
-        loginId,
-        studentLoginId: loginId,
-        student_login_id: loginId,
-        loginPassword,
-        studentPassword: loginPassword,
-        student_password: loginPassword,
-        passwordUpdatedAt,
-        password_updated_at: passwordUpdatedAt,
-        name: fullStudentName,
-        firstName,
-        first_name: firstName,
-        middleName: form.middleName.trim(),
-        middle_name: form.middleName.trim(),
-        lastName: form.lastName.trim(),
-        last_name: form.lastName.trim(),
-        phone: form.studentPhone.trim(),
-        studentPhone: form.studentPhone.trim(),
-        status: normalizedStatus,
-        batchId: form.batchId || "",
-        batch_id: form.batchId || "",
-        classBatch: selectedBatch?.name || "",
-        course: selectedBatch?.name || "",
-        familyId,
-        family_id: familyId,
-        familyName: form.familyName.trim(),
-        fatherName: form.fatherName.trim(),
-        motherName: form.motherName.trim(),
-        guardianName: form.guardianName.trim(),
-        parentPhone: form.parentPhone.trim(),
-        parentEmail: form.parentEmail.trim(),
-        photoPath: finalPhotoPath || "",
-        photoUrl: finalPhotoPath || "",
-        photo_url: finalPhotoPath || "",
-        admissionDate: existingStudent?.admissionDate || now,
-      };
+      const studentDbId =
+        editing?.dbId ||
+        (typeof editing?.id === "number"
+          ? editing.id
+          : Number(String(editing?.id || "").replace("STU-", "")) ||
+            undefined);
 
-      const updatedStudents = editing
-        ? students.map((student) =>
-            String(student.id) === String(studentId)
-              ? { ...student, ...studentPayload }
-              : student
-          )
-        : [studentPayload, ...students];
-      writeRecords("students", updatedStudents);
+      const apiStatus =
+        normalizedStatus === "inactive"
+          ? "Inactive"
+          : normalizedStatus === "examinee"
+            ? "Examinee"
+            : "Active";
 
-      // Save directly to MySQL database via API
-      try {
-        const studentDbId =
-          editing?.dbId ||
-          (typeof editing?.id === "number"
-            ? editing.id
-            : Number(String(editing?.id || "").replace("STU-", "")) ||
-              undefined);
-        await fetch("/api/admin/students", {
-          method: editing ? "PUT" : "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            id: studentDbId,
-            admission_no: admissionNo,
-            full_name: fullStudentName,
-            phone: form.studentPhone.trim(),
-            batch_name: selectedBatch?.name || "",
-            batch_id: selectedBatch?.id ? Number(selectedBatch.id) : null,
-            guardian_name: form.guardianName.trim() || form.fatherName.trim(),
-            guardian_phone: form.parentPhone.trim(),
-            email: form.parentEmail.trim() || "",
-            photo_url: finalPhotoPath || "",
-            status: normalizedStatus === "active" ? "Active" : "Inactive",
-          }),
-        });
-      } catch (syncErr) {
-        console.warn("Direct MySQL sync error:", syncErr);
+      const stuRes = await fetch("/api/admin/students", {
+        method: editing && studentDbId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: studentDbId,
+          ...(isAutoNew
+            ? { autoGenerateRegNo: true }
+            : {
+                registration_no: registrationNo,
+                admission_no: registrationNo,
+                portal_login_id: registrationNo,
+              }),
+          full_name: fullStudentName,
+          first_name: firstName,
+          middle_name: form.middleName.trim(),
+          last_name: form.lastName.trim(),
+          phone: form.studentPhone.trim(),
+          batch_name: selectedBatch?.name || "",
+          batch_id: selectedBatchDbId,
+          family_id: numericFamilyId,
+          father_name: form.fatherName.trim(),
+          mother_name: form.motherName.trim(),
+          guardian_name: form.guardianName.trim() || form.fatherName.trim(),
+          guardian_phone: form.parentPhone.trim(),
+          guardian_email: form.parentEmail.trim(),
+          email: form.parentEmail.trim() || "",
+          photo_url: finalPhotoPath || "",
+          portal_password: loginPassword,
+          status: apiStatus,
+        }),
+      });
+      const stuData = await stuRes.json().catch(() => null);
+      if (!stuRes.ok) {
+        throw new Error(
+          stuData?.error || "Unable to save student record to database."
+        );
       }
+
+      const assignedId = String(
+        stuData?.loginId || stuData?.registrationNumber || registrationNo
+      );
+      const assignedPassword = String(stuData?.portalPassword || loginPassword);
 
       setModalOpen(false);
       setPhotoFile(null);
@@ -754,10 +908,10 @@ export default function AcademicManagementPage() {
       toast.success(
         editing ? "Student updated" : "Admission completed",
         editing
-          ? `${fullStudentName}'s record has been updated.`
-          : `${fullStudentName} has been added to the student register.`
+          ? `${fullStudentName}'s record updated · ID: ${assignedId}`
+          : `${fullStudentName} admitted · ID: ${assignedId} · Password: ${assignedPassword}`
       );
-      await refresh();
+      await Promise.all([refresh(), fetchBrandSettings()]);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to save student.");
     } finally {
@@ -776,18 +930,16 @@ export default function AcademicManagementPage() {
     if (!ok) return;
 
     try {
-      writeRecords(
-        "students",
-        readRecords("students").filter(
-          (student) => String(student.id) !== String(row.id)
-        )
-      );
       const dbId =
         row.dbId || Number(String(row.id).replace("STU-", "")) || undefined;
       if (dbId) {
-        await fetch(`/api/admin/students?id=${dbId}`, {
+        const res = await fetch(`/api/admin/students?id=${dbId}`, {
           method: "DELETE",
-        }).catch(console.error);
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(data?.error || "Unable to delete student from database.");
+        }
       }
       toast.success("Student deleted", `${fullName(row)} was removed.`);
       await refresh();
@@ -815,26 +967,21 @@ export default function AcademicManagementPage() {
     if (!ok) return;
 
     try {
-      const students = readRecords("students");
-      writeRecords(
-        "students",
-        students.map((student) =>
-          String(student.id) === String(row.id)
-            ? { ...student, status: next, updatedAt: new Date().toISOString() }
-            : student
-        )
-      );
       const dbId =
         row.dbId || Number(String(row.id).replace("STU-", "")) || undefined;
       if (dbId) {
-        await fetch("/api/admin/students", {
+        const res = await fetch("/api/admin/students", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             id: dbId,
             status: next === "active" ? "Active" : "Inactive",
           }),
-        }).catch(console.error);
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(data?.error || "Unable to update student status in database.");
+        }
       }
       toast.success(
         next === "inactive" ? "Student suspended" : "Student reactivated",
@@ -871,6 +1018,9 @@ export default function AcademicManagementPage() {
         headers.findIndex((header) => names.includes(header));
       const nameIndex = index("name", "studentname", "fullname");
       const admissionIndex = index(
+        "registrationno",
+        "registrationnumber",
+        "regno",
         "admissionno",
         "admissionnumber",
         "admissionid"
@@ -883,34 +1033,31 @@ export default function AcademicManagementPage() {
       const parentPhoneIndex = index("parentphone", "guardianphone");
       const parentEmailIndex = index("parentemail", "email");
 
-      if (nameIndex < 0 || admissionIndex < 0) {
-        throw new Error("CSV must include Name and Admission No columns.");
+      if (nameIndex < 0) {
+        throw new Error("CSV must include a Student Name column.");
       }
 
-      const students = readRecords("students");
       const existingNumbers = new Set(
-        students.map((student) =>
-          String(student.admissionNo || student.admission_number || "")
+        rows.map((student) =>
+          String(student.admissionNo || "")
             .trim()
             .toLowerCase()
         )
       );
-      const families = readRecords("families");
-      const now = new Date().toISOString();
-      const importedRows: DataRecord[] = [];
-      const importedFamilies: DataRecord[] = [];
       const failures: string[] = [];
+      let importedCount = 0;
 
       for (let i = 1; i < lines.length; i += 1) {
         const values = parseCsvLine(lines[i]);
         const name = (values[nameIndex] || "").trim();
-        const admissionNo = (values[admissionIndex] || "").trim();
-        if (!name || !admissionNo) {
-          failures.push(`Row ${i + 1}: missing name/admission number`);
+        const admissionNo =
+          admissionIndex >= 0 ? (values[admissionIndex] || "").trim() : "";
+        if (!name) {
+          failures.push(`Row ${i + 1}: missing student name`);
           continue;
         }
-        if (existingNumbers.has(admissionNo.toLowerCase())) {
-          failures.push(`Row ${i + 1}: duplicate admission number`);
+        if (admissionNo && existingNumbers.has(admissionNo.toLowerCase())) {
+          failures.push(`Row ${i + 1}: duplicate registration number`);
           continue;
         }
 
@@ -926,7 +1073,7 @@ export default function AcademicManagementPage() {
           parentPhoneIndex >= 0 ? values[parentPhoneIndex] || "" : "";
         const parentEmail =
           parentEmailIndex >= 0 ? values[parentEmailIndex] || "" : "";
-        let familyId: string | null = null;
+        let numericFamilyId: number | null = null;
 
         if (
           [
@@ -937,63 +1084,77 @@ export default function AcademicManagementPage() {
             parentEmail,
           ].some(Boolean)
         ) {
-          familyId = makeId("families");
-          importedFamilies.push({
-            id: familyId,
-            createdAt: now,
-            updatedAt: now,
-            familyName: guardianName || `${firstName} Family`,
-            family_name: guardianName || `${firstName} Family`,
-            fatherName,
-            father_name: fatherName,
-            motherName,
-            mother_name: motherName,
-            guardianName,
-            guardian_name: guardianName,
-            phone: parentPhone,
-            email: parentEmail,
+          const famRes = await fetch("/api/admin/families", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              familyName: guardianName || fatherName || `${firstName} Family`,
+              fatherName,
+              motherName,
+              guardianName,
+              phone: parentPhone,
+              email: parentEmail,
+            }),
           });
+          const famData = await famRes.json().catch(() => null);
+          if (famRes.ok && famData?.familyId) {
+            numericFamilyId = Number(famData.familyId);
+          }
         }
 
-        const course = courseIndex >= 0 ? values[courseIndex] || "" : "";
-        const phone = phoneIndex >= 0 ? values[phoneIndex] || "" : "";
-        importedRows.push({
-          id: makeId("students"),
-          createdAt: now,
-          updatedAt: now,
-          name,
-          admissionNo,
-          admission_number: admissionNo,
-          firstName,
-          first_name: firstName,
-          middleName,
-          middle_name: middleName,
-          lastName,
-          last_name: lastName,
-          phone,
-          studentPhone: phone,
-          course,
-          classBatch: course,
-          status: "active",
-          familyId,
-          family_id: familyId,
-          fatherName,
-          motherName,
-          guardianName,
-          parentPhone,
-          parentEmail,
-        });
-        existingNumbers.add(admissionNo.toLowerCase());
-      }
+        const course = courseIndex >= 0 ? (values[courseIndex] || "").trim() : "";
+        const phone = phoneIndex >= 0 ? (values[phoneIndex] || "").trim() : "";
+        const matchedBatch = batches.find(
+          (b) => b.name.toLowerCase() === course.toLowerCase()
+        );
+        const batchDbId = matchedBatch?.id
+          ? Number(String(matchedBatch.id).replace("BAT-", "")) || null
+          : null;
 
-      if (importedFamilies.length)
-        writeRecords("families", [...importedFamilies, ...families]);
-      if (importedRows.length)
-        writeRecords("students", [...importedRows, ...students]);
+        const stuRes = await fetch("/api/admin/students", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...(admissionNo
+              ? {
+                  registration_no: admissionNo,
+                  admission_no: admissionNo,
+                  portal_login_id: admissionNo,
+                }
+              : { autoGenerateRegNo: true }),
+            full_name: name,
+            first_name: firstName,
+            middle_name: middleName,
+            last_name: lastName,
+            phone,
+            batch_id: batchDbId,
+            batch_name: matchedBatch?.name || course,
+            family_id: numericFamilyId,
+            father_name: fatherName,
+            mother_name: motherName,
+            guardian_name: guardianName || fatherName,
+            guardian_phone: parentPhone,
+            guardian_email: parentEmail,
+            email: parentEmail,
+            portal_password: generateStudentPassword(),
+            status: "Active",
+          }),
+        });
+        const stuData = await stuRes.json().catch(() => null);
+        if (!stuRes.ok) {
+          failures.push(`Row ${i + 1}: ${stuData?.error || "database error"}`);
+          continue;
+        }
+        importedCount += 1;
+        const createdReg = String(
+          stuData?.registrationNumber || admissionNo || ""
+        ).toLowerCase();
+        if (createdReg) existingNumbers.add(createdReg);
+      }
 
       toast.success(
         "CSV import complete",
-        `${importedRows.length} student(s) imported.${failures.length ? ` ${failures.length} row(s) skipped.` : ""}`
+        `${importedCount} student(s) saved to database.${failures.length ? ` ${failures.length} row(s) skipped.` : ""}`
       );
       if (failures.length) setError(failures.slice(0, 5).join(" · "));
       await refresh();
@@ -1075,7 +1236,7 @@ export default function AcademicManagementPage() {
             : "Register new student admissions together with parent and guardian records."
         }
         actions={
-          <>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
             {isStudents && (
               <ActionButton
                 type="button"
@@ -1083,6 +1244,7 @@ export default function AcademicManagementPage() {
                 disabled={saving}
                 onClick={() => importRef.current?.click()}
                 icon={<ArrowUpFromLine className="h-3.5 w-3.5" />}
+                className="w-full sm:w-auto"
               >
                 Import CSV
               </ActionButton>
@@ -1090,8 +1252,33 @@ export default function AcademicManagementPage() {
             <ActionButton
               type="button"
               variant="secondary"
+              onClick={openRegConfig}
+              icon={<Hash className="h-3.5 w-3.5" />}
+              className="w-full sm:w-auto"
+            >
+              Reg. No. Setup
+            </ActionButton>
+            <ActionButton
+              type="button"
+              variant="secondary"
+              onClick={() => void handleCopy("admissionLink", admissionUrl)}
+              icon={
+                copiedField === "admissionLink" ? (
+                  <Check className="h-3.5 w-3.5 text-[var(--sa-success)]" />
+                ) : (
+                  <Link2 className="h-3.5 w-3.5" />
+                )
+              }
+              className="w-full sm:w-auto"
+            >
+              {copiedField === "admissionLink" ? "Copied link" : "Share link"}
+            </ActionButton>
+            <ActionButton
+              type="button"
+              variant="secondary"
               onClick={() => downloadCsv(filtered)}
               icon={<ArrowDownToLine className="h-3.5 w-3.5" />}
+              className="w-full sm:w-auto"
             >
               Export CSV
             </ActionButton>
@@ -1100,10 +1287,11 @@ export default function AcademicManagementPage() {
               variant="primary"
               onClick={openAdd}
               icon={<Plus className="h-4 w-4" />}
+              className={`${isStudents ? "col-span-2" : ""} w-full sm:col-span-1 sm:w-auto`}
             >
               Add admission
             </ActionButton>
-          </>
+          </div>
         }
       />
 
@@ -1135,6 +1323,55 @@ export default function AcademicManagementPage() {
       {/* 3. EDGE-TO-EDGE 4-KPI STRIP */}
       <KpiStrip items={kpiItems} columns={4} />
 
+      {/* 3B. PUBLIC SHAREABLE ADMISSION / ENQUIRY LINK BAR */}
+      <section className="flex flex-col gap-3 border-b border-[var(--sa-border)] bg-[var(--sa-canvas)] px-4 py-3 md:flex-row md:items-center md:justify-between md:px-5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-accent)]">
+            <Link2 className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[12.5px] font-semibold text-[var(--sa-text)]">
+              Public Student Admission &amp; Enquiry Link
+            </div>
+            <div className="text-[11.5px] text-[var(--sa-text-muted)]">
+              Share this link with students so they can submit admission enquiries directly.
+            </div>
+          </div>
+        </div>
+
+        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center md:w-auto">
+          <code className="sa-num w-full truncate rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] px-3 py-2 text-[12px] font-medium text-[var(--sa-text-secondary)] sm:w-auto sm:max-w-[260px] sm:py-1.5 lg:max-w-none">
+            {admissionUrl}
+          </code>
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
+            <ActionButton
+              type="button"
+              variant="secondary"
+              onClick={() => void handleCopy("admissionLink", admissionUrl)}
+              icon={
+                copiedField === "admissionLink" ? (
+                  <Check className="h-3.5 w-3.5 text-[var(--sa-success)]" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )
+              }
+              className="w-full sm:w-auto"
+            >
+              {copiedField === "admissionLink" ? "Copied" : "Copy link"}
+            </ActionButton>
+            <a
+              href="/admission"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] px-3 text-[12.5px] font-medium text-[var(--sa-text)] no-underline transition-colors hover:bg-[var(--sa-surface-hover)] sm:min-h-[34px] sm:w-auto"
+            >
+              <ExternalLink className="h-3.5 w-3.5 text-[var(--sa-text-muted)]" />
+              <span>Open form</span>
+            </a>
+          </div>
+        </div>
+      </section>
+
       {/* 4. FLUSH FILTER & CATEGORY BAR */}
       <FilterBar
         search={query}
@@ -1142,7 +1379,7 @@ export default function AcademicManagementPage() {
           setQuery(val);
           setPage(1);
         }}
-        searchPlaceholder="Search name, admission no., batch, or phone..."
+        searchPlaceholder="Search name, registration no., batch, or phone..."
         filters={
           isStudents ? (
             <SegmentedTabs<"active" | "suspended" | "examinee">
@@ -1167,7 +1404,7 @@ export default function AcademicManagementPage() {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
-              className="h-[40px] rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] px-3 text-[13px] font-medium text-[var(--sa-text)] outline-none transition-colors focus:border-[var(--sa-accent)] md:h-[36px]"
+              className="h-[40px] w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] px-3 text-[13px] font-medium text-[var(--sa-text)] outline-none transition-colors focus:border-[var(--sa-accent)] sm:w-auto md:h-[36px]"
             >
               <option value="all">All statuses</option>
               <option value="active">Active</option>
@@ -1297,7 +1534,8 @@ export default function AcademicManagementPage() {
                 <thead>
                   <tr className="border-b border-[var(--sa-border)] bg-[var(--sa-surface-subtle)]/60 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--sa-text-muted)]">
                     <th className="px-5 py-3">Student</th>
-                    <th className="px-4 py-3">Admission No.</th>
+                    <th className="px-4 py-3">Registration No.</th>
+                    <th className="px-4 py-3">Student ID &amp; Password</th>
                     <th className="px-4 py-3">Class / Batch</th>
                     <th className="px-4 py-3">Parent / Guardian</th>
                     <th className="px-4 py-3">Contact</th>
@@ -1354,16 +1592,106 @@ export default function AcademicManagementPage() {
                         </div>
                       </td>
 
-                      {/* Admission No + Login ID */}
+                      {/* Registration No */}
                       <td className="px-4 py-3">
-                        <div className="sa-num text-[13px] font-medium text-[var(--sa-text)]">
+                        <div className="sa-num text-[13px] font-semibold text-[var(--sa-text)]">
                           {row.admissionNo || "—"}
                         </div>
-                        {row.loginId && (
-                          <div className="sa-num mt-0.5 text-[11px] text-[var(--sa-text-muted)]">
-                            {row.loginId}
+                      </td>
+
+                      {/* Student Login ID (= Registration No.) & Password (Admin visible) */}
+                      <td className="px-4 py-3">
+                        <div className="flex flex-col gap-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[11px] font-medium text-[var(--sa-text-muted)]">
+                              ID:
+                            </span>
+                            <code className="sa-num rounded bg-[var(--sa-surface-subtle)] px-1.5 py-0.5 text-[12px] font-semibold text-[var(--sa-text)]">
+                              {row.loginId || row.admissionNo || "—"}
+                            </code>
+                            {(row.loginId || row.admissionNo) && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleCopy(
+                                    `row-id-${row.id}`,
+                                    row.loginId || row.admissionNo
+                                  )
+                                }
+                                title="Copy student ID"
+                                aria-label={`Copy ID for ${fullName(row)}`}
+                                className="inline-flex h-6 w-6 items-center justify-center rounded border-0 bg-transparent text-[var(--sa-text-muted)] hover:bg-[var(--sa-surface-subtle)] hover:text-[var(--sa-text)]"
+                              >
+                                {copiedField === `row-id-${row.id}` ? (
+                                  <Check className="h-3 w-3 text-[var(--sa-success)]" />
+                                ) : (
+                                  <Copy className="h-3 w-3" />
+                                )}
+                              </button>
+                            )}
                           </div>
-                        )}
+
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[11px] font-medium text-[var(--sa-text-muted)]">
+                              Pass:
+                            </span>
+                            <code className="sa-num rounded bg-[var(--sa-surface-subtle)] px-1.5 py-0.5 text-[12px] font-medium text-[var(--sa-text-secondary)]">
+                              {row.loginPassword
+                                ? hiddenPasswords[row.id]
+                                  ? "••••••••"
+                                  : row.loginPassword
+                                : "Not set"}
+                            </code>
+                            {row.loginPassword && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setHiddenPasswords((prev) => ({
+                                      ...prev,
+                                      [row.id]: !prev[row.id],
+                                    }))
+                                  }
+                                  title={
+                                    hiddenPasswords[row.id]
+                                      ? "Show password"
+                                      : "Hide password"
+                                  }
+                                  aria-label={
+                                    hiddenPasswords[row.id]
+                                      ? `Show password for ${fullName(row)}`
+                                      : `Hide password for ${fullName(row)}`
+                                  }
+                                  className="inline-flex h-6 w-6 items-center justify-center rounded border-0 bg-transparent text-[var(--sa-text-muted)] hover:bg-[var(--sa-surface-subtle)] hover:text-[var(--sa-text)]"
+                                >
+                                  {hiddenPasswords[row.id] ? (
+                                    <Eye className="h-3 w-3" />
+                                  ) : (
+                                    <EyeOff className="h-3 w-3" />
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleCopy(
+                                      `row-pass-${row.id}`,
+                                      row.loginPassword
+                                    )
+                                  }
+                                  title="Copy student password"
+                                  aria-label={`Copy password for ${fullName(row)}`}
+                                  className="inline-flex h-6 w-6 items-center justify-center rounded border-0 bg-transparent text-[var(--sa-text-muted)] hover:bg-[var(--sa-surface-subtle)] hover:text-[var(--sa-text)]"
+                                >
+                                  {copiedField === `row-pass-${row.id}` ? (
+                                    <Check className="h-3 w-3 text-[var(--sa-success)]" />
+                                  ) : (
+                                    <Copy className="h-3 w-3" />
+                                  )}
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
                       </td>
 
                       {/* Class / Batch */}
@@ -1499,7 +1827,7 @@ export default function AcademicManagementPage() {
                           {fullName(row)}
                         </h3>
                         <div className="sa-num mt-0.5 text-[12px] text-[var(--sa-text-muted)]">
-                          {row.admissionNo || "No admission no."}
+                          Reg. No: {row.admissionNo || "Not set"}
                         </div>
                       </div>
                     </div>
@@ -1524,6 +1852,91 @@ export default function AcademicManagementPage() {
                           row.fatherName ||
                           row.motherName ||
                           "Not provided"}
+                      </div>
+                    </div>
+                    <div className="col-span-2 flex flex-col gap-2 rounded-md border border-[var(--sa-border)] bg-[var(--sa-surface)] px-3 py-2 text-[12px]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 truncate">
+                          <span className="text-[var(--sa-text-muted)]">ID: </span>
+                          <code className="sa-num font-semibold text-[var(--sa-text)]">
+                            {row.loginId || row.admissionNo || "—"}
+                          </code>
+                        </span>
+                        {(row.loginId || row.admissionNo) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleCopy(
+                                `mob-id-${row.id}`,
+                                row.loginId || row.admissionNo
+                              )
+                            }
+                            aria-label={`Copy ID for ${fullName(row)}`}
+                            className="inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded border border-[var(--sa-border)] bg-[var(--sa-canvas)] px-2 text-[11px] font-medium text-[var(--sa-text-secondary)]"
+                          >
+                            {copiedField === `mob-id-${row.id}` ? (
+                              <Check className="h-3 w-3 text-[var(--sa-success)]" />
+                            ) : (
+                              <Copy className="h-3 w-3" />
+                            )}
+                            <span>Copy ID</span>
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 truncate">
+                          <span className="text-[var(--sa-text-muted)]">Pass: </span>
+                          <code className="sa-num font-medium text-[var(--sa-text)]">
+                            {row.loginPassword
+                              ? hiddenPasswords[row.id]
+                                ? "••••••••"
+                                : row.loginPassword
+                              : "Not set"}
+                          </code>
+                        </span>
+                        {row.loginPassword && (
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setHiddenPasswords((prev) => ({
+                                  ...prev,
+                                  [row.id]: !prev[row.id],
+                                }))
+                              }
+                              aria-label={
+                                hiddenPasswords[row.id]
+                                  ? `Show password for ${fullName(row)}`
+                                  : `Hide password for ${fullName(row)}`
+                              }
+                              className="inline-flex h-[30px] w-[30px] items-center justify-center rounded border border-[var(--sa-border)] bg-[var(--sa-canvas)] text-[var(--sa-text-secondary)]"
+                            >
+                              {hiddenPasswords[row.id] ? (
+                                <Eye className="h-3.5 w-3.5" />
+                              ) : (
+                                <EyeOff className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleCopy(
+                                  `mob-pass-${row.id}`,
+                                  row.loginPassword
+                                )
+                              }
+                              aria-label={`Copy password for ${fullName(row)}`}
+                              className="inline-flex min-h-[30px] items-center gap-1 rounded border border-[var(--sa-border)] bg-[var(--sa-canvas)] px-2 text-[11px] font-medium text-[var(--sa-accent)]"
+                            >
+                              {copiedField === `mob-pass-${row.id}` ? (
+                                <Check className="h-3 w-3 text-[var(--sa-success)]" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
+                              <span>Copy</span>
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
                     <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-[var(--sa-text-secondary)]">
@@ -1639,11 +2052,12 @@ export default function AcademicManagementPage() {
         title={editing ? "Edit student record" : "New student admission"}
         subtitle="Student profile, portal credentials, and family contacts saved together."
         footer={
-          <div className="flex items-center justify-end gap-2">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
             <ActionButton
               type="button"
               variant="secondary"
               onClick={() => setModalOpen(false)}
+              className="w-full sm:w-auto"
             >
               Cancel
             </ActionButton>
@@ -1653,6 +2067,7 @@ export default function AcademicManagementPage() {
               variant="primary"
               loading={saving}
               icon={<CheckCircle2 className="h-4 w-4" />}
+              className="w-full sm:w-auto"
             >
               {editing ? "Save changes" : "Complete admission"}
             </ActionButton>
@@ -1757,25 +2172,67 @@ export default function AcademicManagementPage() {
 
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <div>
-                <label className={LABEL_CLASS}>Admission number *</label>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label className="text-[12px] font-medium text-[var(--sa-text-secondary)]">
+                    Registration number *
+                  </label>
+                  <div className="flex items-center gap-2">
+                    {!editing && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextAuto = !autoRegNo;
+                          setAutoRegNo(nextAuto);
+                          if (nextAuto) {
+                            setForm((curr) => ({
+                              ...curr,
+                              admissionNo: formatRegistrationNumber(
+                                regConfig,
+                                regConfig.nextNumber,
+                                academicYear
+                              ),
+                            }));
+                          }
+                        }}
+                        className="border-0 bg-transparent p-0 text-[11px] font-semibold text-[var(--sa-accent)] hover:underline"
+                      >
+                        {autoRegNo ? "Edit manually" : "Use auto-number"}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={openRegConfig}
+                      className="inline-flex items-center gap-1 border-0 bg-transparent p-0 text-[11px] font-medium text-[var(--sa-text-muted)] hover:text-[var(--sa-text)]"
+                    >
+                      <SlidersHorizontal className="h-3 w-3" />
+                      <span>Format</span>
+                    </button>
+                  </div>
+                </div>
                 <input
-                  required
+                  required={!(!editing && autoRegNo)}
+                  readOnly={!editing && autoRegNo}
                   value={form.admissionNo}
                   onChange={(e) =>
                     setForm({ ...form, admissionNo: e.target.value })
                   }
-                  placeholder="e.g. SA-2026-001"
-                  className={`${INPUT_CLASS} sa-num`}
+                  placeholder="e.g. SIE-2026-0001"
+                  className={`${!editing && autoRegNo ? READONLY_INPUT_CLASS : INPUT_CLASS} sa-num`}
                 />
+                {!editing && autoRegNo && (
+                  <p className="mt-1 text-[11px] text-[var(--sa-text-muted)]">
+                    Auto-allotted on save from your prefix/suffix sequence.
+                  </p>
+                )}
               </div>
 
               <div>
                 <label className={LABEL_CLASS}>
-                  Student Login ID (auto-generated)
+                  Student Login ID (same as Registration No.)
                 </label>
                 <div className="flex items-center gap-1.5">
                   <input
-                    value={`SA-${form.admissionNo.trim() || "AdmissionNumber"}`}
+                    value={form.admissionNo.trim() || "Auto-assigned"}
                     readOnly
                     className={`${READONLY_INPUT_CLASS} sa-num flex-1`}
                   />
@@ -1783,10 +2240,7 @@ export default function AcademicManagementPage() {
                     <button
                       type="button"
                       onClick={() =>
-                        void handleCopy(
-                          "loginId",
-                          `SA-${form.admissionNo.trim()}`
-                        )
+                        void handleCopy("loginId", form.admissionNo.trim())
                       }
                       aria-label="Copy login ID"
                       className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-text-secondary)] hover:bg-[var(--sa-surface-hover)] md:h-[38px] md:w-[38px]"
@@ -1909,11 +2363,23 @@ export default function AcademicManagementPage() {
                   placeholder={
                     editing
                       ? "Leave blank to keep current password"
-                      : "Leave blank to generate automatically"
+                      : "Auto-generated password"
                   }
                   autoComplete="new-password"
                   className={`${INPUT_CLASS} sa-num flex-1`}
                 />
+                <button
+                  type="button"
+                  aria-label="Generate random password"
+                  title="Generate new password"
+                  onClick={() => {
+                    setForm({ ...form, studentPassword: generateStudentPassword() });
+                    setShowStudentPassword(true);
+                  }}
+                  className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] text-[var(--sa-text-secondary)] hover:bg-[var(--sa-surface-hover)] md:h-[38px] md:w-[38px]"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                </button>
                 <button
                   type="button"
                   aria-label={
@@ -2049,6 +2515,47 @@ export default function AcademicManagementPage() {
               </div>
             </div>
           </section>
+        </form>
+      </AdaptiveSheet>
+
+      {/* 8. REGISTRATION NUMBER FORMAT SETUP SHEET */}
+      <AdaptiveSheet
+        open={regConfigOpen}
+        onClose={() => !savingRegConfig && setRegConfigOpen(false)}
+        width="lg"
+        title="Registration Number Setup"
+        subtitle="Configure prefix, suffix, separator, and sequence rules. Allotted Registration Numbers double as Student Login IDs."
+        footer={
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <ActionButton
+              type="button"
+              variant="secondary"
+              disabled={savingRegConfig}
+              onClick={() => setRegConfigOpen(false)}
+              className="w-full sm:w-auto"
+            >
+              Cancel
+            </ActionButton>
+            <ActionButton
+              type="submit"
+              form="sa-reg-config-form"
+              variant="primary"
+              loading={savingRegConfig}
+              icon={<CheckCircle2 className="h-4 w-4" />}
+              className="w-full sm:w-auto"
+            >
+              {savingRegConfig ? "Saving..." : "Save Format"}
+            </ActionButton>
+          </div>
+        }
+      >
+        <form id="sa-reg-config-form" onSubmit={saveRegConfig} className="space-y-4">
+          <RegistrationNumberConfigFields
+            value={regConfigDraft}
+            onChange={setRegConfigDraft}
+            academicYear={academicYear}
+            idPrefix="acad-reg"
+          />
         </form>
       </AdaptiveSheet>
     </AdminWorkspace>

@@ -14,6 +14,7 @@ import {
   removeRecord,
 } from "@/lib/store";
 import type { DataRecord } from "@/lib/store";
+import { DEFAULT_INSTITUTE_NAME } from "@/lib/brand-settings";
 import styles from "./courses-learning.module.css";
 
 type Section = "courses" | "materials" | "homework" | "library";
@@ -497,7 +498,7 @@ export default function CoursesLearningPage() {
       <header className={styles.hero}>
         <div className={styles.heroText}>
           <div className={styles.breadcrumb}>
-            STUDY ARENA / ACADEMIC OPERATIONS / LEARNING
+            {DEFAULT_INSTITUTE_NAME.toUpperCase()} / ACADEMIC OPERATIONS / LEARNING
           </div>
           <h1>Courses & Learning <em>Management</em></h1>
           <p>

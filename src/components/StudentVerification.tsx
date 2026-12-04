@@ -4,6 +4,11 @@
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { getValidSupabaseUser } from "@/lib/supabase/valid-user";
+import {
+  DEFAULT_INSTITUTE_NAME,
+  fetchBrandSettings,
+  resolveBrandIdentity,
+} from "@/lib/brand-settings";
 import styles from "./admin/student-verification.module.css";
 
 type VerificationState =
@@ -93,6 +98,14 @@ export default function StudentVerification({
   const [student, setStudent] = useState<RecordData | null>(null);
   const [family, setFamily] = useState<RecordData | null>(null);
   const [batch, setBatch] = useState<RecordData | null>(null);
+  const [instituteName, setInstituteName] = useState(DEFAULT_INSTITUTE_NAME);
+
+  useEffect(() => {
+    void fetchBrandSettings().then((remote) => {
+      const resolved = resolveBrandIdentity(remote);
+      if (resolved.instituteName) setInstituteName(resolved.instituteName);
+    });
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -186,7 +199,7 @@ export default function StudentVerification({
   const studentDetails: [string, any][] = student
     ? [
         ["Student ID", student.id],
-        ["Admission Number", student.admission_number],
+        ["Registration Number", student.admission_number],
         ["Full Name", fullName],
         ["Date of Birth", formatDate(student.date_of_birth || student.dob)],
         ["Gender", student.gender],
@@ -232,7 +245,7 @@ export default function StudentVerification({
     <main className={styles.page}>
       <div className={styles.card}>
         <header className={styles.brand}>
-          <span>STUDY ARENA</span>
+          <span>{instituteName}</span>
           <small>STUDENT RECORD VERIFICATION</small>
         </header>
 
@@ -324,7 +337,7 @@ export default function StudentVerification({
                 <h1>{fullName || "Student"}</h1>
 
                 <p>
-                  Admission No.{" "}
+                  Registration No.{" "}
                   {student.admission_number || "—"}
                 </p>
 

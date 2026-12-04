@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "predev": "node scripts/clear-cache.js",
+    "prebuild": "node scripts/clear-cache.js",
     "build": "next build",
     "dev": "next dev",
     "start": "next start",

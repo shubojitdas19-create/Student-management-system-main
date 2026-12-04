@@ -36,12 +36,6 @@ export default function Login() {
     }
   }, [router]);
 
-  const fillDemoAdmin = () => {
-    setEmail("admin@apexacademy.edu");
-    setPassword("admin123");
-    setError("");
-  };
-
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError("");
@@ -72,6 +66,7 @@ export default function Login() {
         localStorage.setItem(
           "studentflow:session",
           JSON.stringify({
+            id: data.user.id,
             email: data.user.email,
             name: data.user.full_name,
             role: data.user.role,
@@ -94,7 +89,7 @@ export default function Login() {
       portal="admin"
       identifierLabel="Work Email"
       identifierType="email"
-      identifierPlaceholder="admin@apexacademy.edu"
+      identifierPlaceholder="admin@institute.com"
       identifierAutoComplete="email"
       identifierValue={email}
       onIdentifierChange={setEmail}
@@ -106,12 +101,6 @@ export default function Login() {
       submitLabel="Sign In to Console"
       loadingLabel="Signing in..."
       onSubmit={submit}
-      demo={{
-        label: "Demo Admin Access",
-        identifier: "admin@apexacademy.edu",
-        password: "admin123",
-        onFill: fillDemoAdmin,
-      }}
       footer={
         <>
           Don&apos;t have an institute account?{" "}
