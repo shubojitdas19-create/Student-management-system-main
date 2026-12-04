@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { dbQuery } from "@/lib/mysql";
 import { ensureMysqlSchema } from "@/lib/mysql-schema";
-import { getInstituteIdOrDefault } from "@/lib/mysql-session";
+import { getInstituteIdOrDefault, requireAdminApiSession } from "@/lib/mysql-session";
 import { generateStudentPortalPassword } from "@/lib/portal-credentials";
 import {
   allocateRegistrationNumber,
@@ -40,6 +40,8 @@ function parseNumericId(val: unknown, prefix: string): number | null {
 export async function POST(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const instituteId = await getInstituteIdOrDefault();
     const body = (await request.json().catch(() => null)) as {
       table?: string;

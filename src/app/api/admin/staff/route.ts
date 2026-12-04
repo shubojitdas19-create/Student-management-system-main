@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { dbQuery } from "@/lib/mysql";
 import { ensureMysqlSchema } from "@/lib/mysql-schema";
+import { requireAdminApiSession } from "@/lib/mysql-session";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 interface StaffRow extends RowDataPacket {
@@ -25,6 +26,8 @@ interface StaffRow extends RowDataPacket {
 export async function GET() {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const [staffRows, attRows, leaveRows, payrollRows] = await Promise.all([
       dbQuery<StaffRow[]>(
         "SELECT * FROM staff WHERE institute_id = 1 ORDER BY id DESC"
@@ -117,6 +120,8 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const body = await request.json();
     const kind = String(body.kind || "staff");
 
@@ -242,6 +247,8 @@ export async function POST(request: Request) {
 export async function PUT(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const body = await request.json();
     const kind = String(body.kind || "staff");
     const id = Number(body.id);
@@ -326,6 +333,8 @@ export async function PUT(request: Request) {
 export async function DELETE(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const { searchParams } = new URL(request.url);
     const kind = searchParams.get("kind") || "staff";
     const id = Number(searchParams.get("id"));

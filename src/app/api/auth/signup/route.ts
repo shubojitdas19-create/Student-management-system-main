@@ -1,7 +1,14 @@
 import { NextResponse } from "next/server";
-import { dbQuery } from "@/lib/mysql";
-import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { cookies } from "next/headers";
+import { dbQuery } from "@/lib/mysql";
+import { ensureMysqlSchema } from "@/lib/mysql-schema";
+import {
+  AUTH_COOKIE_NAME,
+  SESSION_DURATION_SECONDS,
+  signSessionToken,
+} from "@/lib/auth-crypto";
+import { hashPassword } from "@/lib/password";
+import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 interface UserRow extends RowDataPacket {
   id: number;
@@ -9,6 +16,17 @@ interface UserRow extends RowDataPacket {
 
 export async function POST(request: Request) {
   try {
+    if (process.env.ALLOW_PUBLIC_SIGNUP !== "true") {
+      return NextResponse.json(
+        {
+          error:
+            "Self-service administrator registration is disabled. Please ask your institute administrator to create your account.",
+        },
+        { status: 403 }
+      );
+    }
+
+    await ensureMysqlSchema();
     const body = await request.json();
     const { name, email, password, institute_name } = body;
 
@@ -24,14 +42,13 @@ export async function POST(request: Request) {
       );
     }
 
-    if (cleanPassword.length < 4) {
+    if (cleanPassword.length < 6) {
       return NextResponse.json(
-        { error: "Password must be at least 4 characters." },
+        { error: "Password must be at least 6 characters." },
         { status: 400 }
       );
     }
 
-    // Check if user already exists
     const existing = await dbQuery<UserRow[]>(
       "SELECT id FROM users WHERE LOWER(email) = ? LIMIT 1",
       [trimmedEmail]
@@ -44,13 +61,12 @@ export async function POST(request: Request) {
       );
     }
 
-    // Insert new administrator
+    const hashedPassword = hashPassword(cleanPassword);
     const insertResult = await dbQuery<ResultSetHeader>(
       "INSERT INTO users (institute_id, email, password_hash, full_name, role, status) VALUES (1, ?, ?, ?, 'admin', 'active')",
-      [trimmedEmail, cleanPassword, trimmedName]
+      [trimmedEmail, hashedPassword, trimmedName]
     );
 
-    // If an institute name was provided, update institute branding
     if (trimmedInstitute) {
       await dbQuery<ResultSetHeader>(
         "UPDATE institutes SET name = ? WHERE id = 1",
@@ -66,17 +82,17 @@ export async function POST(request: Request) {
       institute_id: 1,
     };
 
-    // Set auth cookie
     const isHttps =
       request.url.startsWith("https://") ||
       request.headers.get("x-forwarded-proto") === "https";
+    const signedToken = await signSessionToken(newUser);
     const cookieStore = await cookies();
-    cookieStore.set("auth_session", JSON.stringify(newUser), {
-      httpOnly: false,
+    cookieStore.set(AUTH_COOKIE_NAME, signedToken, {
+      httpOnly: true,
       secure: isHttps,
-      sameSite: isHttps ? "none" : "lax",
+      sameSite: "lax",
       path: "/",
-      maxAge: 60 * 60 * 24 * 7, // 7 days
+      maxAge: SESSION_DURATION_SECONDS,
     });
 
     return NextResponse.json({

@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { dbQuery } from "@/lib/mysql";
 import { ensureMysqlSchema } from "@/lib/mysql-schema";
+import { requireAdminApiSession } from "@/lib/mysql-session";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 export async function GET() {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const notifications = await dbQuery<RowDataPacket[]>(
       "SELECT * FROM notifications WHERE institute_id = 1 ORDER BY id DESC"
     );
@@ -36,6 +39,8 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const body = await request.json();
     const title = String(body.title || "").trim();
     if (!title) {
@@ -67,6 +72,8 @@ export async function POST(request: Request) {
 export async function PUT(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const body = await request.json();
     if (body.action === "mark_all_read") {
       await dbQuery<ResultSetHeader>(
@@ -95,6 +102,8 @@ export async function PUT(request: Request) {
 export async function DELETE(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const { searchParams } = new URL(request.url);
     const id = Number(searchParams.get("id"));
     if (!id) {

@@ -263,7 +263,7 @@ function Dashboard() {
         if (!res.ok) return;
         const json = await res.json();
         if (cancelled) return;
-        const name = String(json?.user?.name || "").trim();
+        const name = String(json?.user?.full_name || json?.user?.name || "").trim();
         const emailPrefix = String(json?.user?.email || "")
           .split("@")[0]
           .replace(/[._-]+/g, " ")

@@ -9,9 +9,9 @@ export async function GET() {
     await ensureMysqlSchema();
     const user = await getAuthenticatedMysqlUser();
     if (!user) {
-      return NextResponse.json({ user: null }, { status: 401 });
+      return NextResponse.json({ authenticated: false, user: null });
     }
-    return NextResponse.json({ user });
+    return NextResponse.json({ authenticated: true, user });
   } catch (error) {
     console.error("Error loading current user:", error);
     return NextResponse.json(

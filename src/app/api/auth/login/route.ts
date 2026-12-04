@@ -1,8 +1,14 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { dbQuery } from "@/lib/mysql";
 import { ensureMysqlSchema } from "@/lib/mysql-schema";
-import type { RowDataPacket } from "mysql2/promise";
-import { cookies } from "next/headers";
+import {
+  AUTH_COOKIE_NAME,
+  SESSION_DURATION_SECONDS,
+  signSessionToken,
+} from "@/lib/auth-crypto";
+import { hashPassword, verifyPassword } from "@/lib/password";
+import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 interface UserRow extends RowDataPacket {
   id: number;
@@ -81,7 +87,11 @@ export async function POST(request: Request) {
 
       if (studentRows.length > 0) {
         const s = studentRows[0];
-        if (!s.portal_password || s.portal_password !== cleanPassword) {
+        const passCheck = verifyPassword(
+          cleanPassword,
+          String(s.portal_password || "")
+        );
+        if (!passCheck.valid) {
           return NextResponse.json(
             { error: "Incorrect student password. Please try again." },
             { status: 401 }
@@ -117,7 +127,11 @@ export async function POST(request: Request) {
 
       if (staffRows.length > 0) {
         const st = staffRows[0];
-        if (!st.portal_password || st.portal_password !== cleanPassword) {
+        const passCheck = verifyPassword(
+          cleanPassword,
+          String(st.portal_password || "")
+        );
+        if (!passCheck.valid) {
           return NextResponse.json(
             { error: "Incorrect staff password. Please try again." },
             { status: 401 }
@@ -140,7 +154,7 @@ export async function POST(request: Request) {
       }
     }
 
-    // Fallback or standard admin/user login via MySQL users table
+    // Standard admin / console user login via MySQL users table
     if (!authenticatedUser) {
       const users = await dbQuery<UserRow[]>(
         "SELECT id, institute_id, email, password_hash, full_name, role, status FROM users WHERE (LOWER(email) = ? OR LOWER(full_name) = ?) LIMIT 1",
@@ -155,7 +169,17 @@ export async function POST(request: Request) {
             { status: 403 }
           );
         }
-        if (user.password_hash === cleanPassword) {
+        const passCheck = verifyPassword(
+          cleanPassword,
+          String(user.password_hash || "")
+        );
+        if (passCheck.valid) {
+          if (passCheck.needsRehash) {
+            await dbQuery<ResultSetHeader>(
+              "UPDATE users SET password_hash = ? WHERE id = ?",
+              [hashPassword(cleanPassword), user.id]
+            );
+          }
           authenticatedUser = {
             id: user.id,
             email: user.email,
@@ -180,13 +204,14 @@ export async function POST(request: Request) {
     const isHttps =
       request.url.startsWith("https://") ||
       request.headers.get("x-forwarded-proto") === "https";
+    const signedToken = await signSessionToken(authenticatedUser);
     const cookieStore = await cookies();
-    cookieStore.set("auth_session", JSON.stringify(authenticatedUser), {
-      httpOnly: false,
+    cookieStore.set(AUTH_COOKIE_NAME, signedToken, {
+      httpOnly: true,
       secure: isHttps,
-      sameSite: isHttps ? "none" : "lax",
+      sameSite: "lax",
       path: "/",
-      maxAge: 60 * 60 * 24 * 30,
+      maxAge: SESSION_DURATION_SECONDS,
     });
 
     const redirectTo =

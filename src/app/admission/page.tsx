@@ -94,7 +94,7 @@ export default function AdmissionEnquiryPage() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      fetch("/api/admin/batches", { cache: "no-store" })
+      fetch("/api/public/admission", { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
       fetch("/api/institute", { cache: "no-store" })
@@ -190,7 +190,7 @@ export default function AdmissionEnquiryPage() {
 
     setSubmitting(true);
     try {
-      const res = await fetch("/api/admin/enquiries", {
+      const res = await fetch("/api/public/admission", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -199,8 +199,6 @@ export default function AdmissionEnquiryPage() {
           email: form.email.trim() || null,
           interested_course: course,
           notes: form.message.trim() || null,
-          source: "Admission Link",
-          status: "New",
         }),
       });
 
@@ -426,13 +424,14 @@ export default function AdmissionEnquiryPage() {
       </div>
 
       <style jsx>{`
-        .admission-page{min-height:100vh;background:#f5f7fc;color:#17233c;padding:0 24px;font-family:Arial,Helvetica,sans-serif}
+        .admission-page{min-height:100vh;overflow-x:hidden;background:#f5f7fc;color:#17233c;padding:0 24px;font-family:Arial,Helvetica,sans-serif}
         .admission-shell{max-width:1180px;margin:0 auto}
-        .topbar{height:82px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e7ebf3}
-        .back-link,.top-phone{display:inline-flex;align-items:center;gap:8px;color:#65718a;text-decoration:none;font-size:13px;font-weight:700;background:none;border:0;cursor:pointer}
-        .brand{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:800;letter-spacing:.08em;color:#273454}
+        .topbar{min-height:82px;display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:1px solid #e7ebf3}
+        .back-link,.top-phone{display:inline-flex;align-items:center;gap:8px;min-height:40px;white-space:nowrap;color:#65718a;text-decoration:none;font-size:13px;font-weight:700;background:none;border:0;cursor:pointer}
+        .brand{display:flex;align-items:center;gap:10px;min-width:0;font-size:16px;font-weight:800;letter-spacing:.08em;color:#273454}
+        .brand>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
         .brand b{color:#6554d9}
-        .brand-mark{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:#ffffff;border:1px solid #e2e8f0;overflow:hidden;box-shadow:0 2px 8px rgba(15,23,42,.06)}
+        .brand-mark{width:42px;height:42px;flex-shrink:0;display:grid;place-items:center;border-radius:12px;background:#ffffff;border:1px solid #e2e8f0;overflow:hidden;box-shadow:0 2px 8px rgba(15,23,42,.06)}
         .hero{display:grid;grid-template-columns:1.1fr .9fr;align-items:center;gap:30px;padding:56px 0 42px}
         .eyebrow,.panel-kicker{display:inline-flex;align-items:center;gap:7px;color:#6a59dc;font-size:10px;font-weight:900;letter-spacing:.16em}
         .hero h1{max-width:650px;margin:17px 0 14px;font-size:clamp(36px,5vw,58px);line-height:1.04;letter-spacing:-.055em;color:#17233c}
@@ -480,7 +479,7 @@ export default function AdmissionEnquiryPage() {
         .success-state .panel-kicker{justify-content:center}.success-state h2{font-size:29px}.success-state>p{margin-bottom:25px}
         .footer{height:58px;border-top:1px solid #e7ebf3;display:flex;justify-content:space-between;align-items:center;color:#9aa4b6;font-size:10px;font-weight:700;letter-spacing:.06em}
         @media(max-width:800px){.hero{grid-template-columns:1fr;padding:40px 0 25px}.hero-art{height:210px}.content-grid{grid-template-columns:1fr}.info-panel{padding:25px}.form-panel{padding:25px}}
-        @media(max-width:520px){.admission-page{padding:0 15px}.topbar{height:68px}.brand{font-size:13px}.brand-mark{width:33px;height:33px}.back-link,.top-phone{font-size:11px}.hero h1{font-size:39px}.hero-art{height:185px}.content-grid{gap:14px}.form-panel{padding:21px 17px}.info-panel{padding:23px 19px}.form-row{grid-template-columns:1fr}.form-heading{align-items:flex-start;flex-direction:column}.footer{font-size:9px}}
+        @media(max-width:640px){.admission-page{padding:0 15px}.topbar{padding:12px 0;flex-wrap:wrap;gap:6px 12px}.brand{order:-1;flex:1 1 100%;font-size:14px;letter-spacing:.04em}.brand-mark{width:34px;height:34px}.back-link,.top-phone{font-size:12px;min-height:44px}.hero h1{font-size:36px}.hero-art{height:185px}.content-grid{gap:14px}.form-panel{padding:21px 17px}.info-panel{padding:23px 19px}.form-row{grid-template-columns:1fr}.form-heading{align-items:flex-start;flex-direction:column}.footer{font-size:9px}}
       `}</style>
     </main>
   );

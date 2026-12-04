@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { dbQuery } from "@/lib/mysql";
 import { ensureMysqlSchema } from "@/lib/mysql-schema";
+import { requireAdminApiSession } from "@/lib/mysql-session";
 import {
   DEFAULT_INSTITUTE_LOGO,
   DEFAULT_INSTITUTE_NAME,
@@ -84,6 +85,8 @@ export async function GET() {
 export async function PUT(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession({ adminOnly: true });
+    if ("response" in auth) return auth.response;
     const body = await request.json();
     const fieldMap: [string, unknown][] = [
       ["name", body.name],

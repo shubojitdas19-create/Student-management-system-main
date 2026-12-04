@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { dbQuery } from "@/lib/mysql";
 import { ensureMysqlSchema } from "@/lib/mysql-schema";
+import { requireAdminApiSession } from "@/lib/mysql-session";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 function parseNumericId(val: unknown, prefix: string): number | null {
@@ -12,6 +13,8 @@ function parseNumericId(val: unknown, prefix: string): number | null {
 export async function GET(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const { searchParams } = new URL(request.url);
     const paperId = searchParams.get("paperId");
 
@@ -94,6 +97,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const body = await request.json();
     const kind = String(body.kind || "exam");
 
@@ -233,6 +238,8 @@ export async function POST(request: Request) {
 export async function PUT(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const body = await request.json();
     const id = Number(body.id);
     if (!id) {
@@ -267,6 +274,8 @@ export async function PUT(request: Request) {
 export async function DELETE(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const { searchParams } = new URL(request.url);
     const kind = searchParams.get("kind") || "exam";
     const id = Number(searchParams.get("id"));

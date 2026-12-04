@@ -1,9 +1,6 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
-import { getValidSupabaseUser } from "@/lib/supabase/valid-user";
 import {
   DEFAULT_INSTITUTE_NAME,
   fetchBrandSettings,
@@ -19,14 +16,9 @@ type VerificationState =
   | "ready"
   | "error";
 
-type RecordData = Record<string, any>;
+type RecordData = Record<string, unknown>;
 
-function getRelation(value: any): RecordData | null {
-  if (Array.isArray(value)) return value[0] || null;
-  return value || null;
-}
-
-function display(value: any): string {
+function display(value: unknown): string {
   if (value === null || value === undefined || value === "") {
     return "—";
   }
@@ -38,10 +30,10 @@ function display(value: any): string {
   return String(value);
 }
 
-function formatDate(value: any): string {
+function formatDate(value: unknown): string {
   if (!value) return "—";
 
-  const date = new Date(value);
+  const date = new Date(String(value));
 
   if (Number.isNaN(date.getTime())) {
     return String(value);
@@ -59,7 +51,7 @@ function DetailSection({
   details,
 }: {
   title: string;
-  details: [string, any][];
+  details: [string, unknown][];
 }) {
   const visible = details.filter(
     ([, value]) =>
@@ -91,9 +83,7 @@ export default function StudentVerification({
 }: {
   studentId: string;
 }) {
-  const [state, setState] =
-    useState<VerificationState>("loading");
-
+  const [state, setState] = useState<VerificationState>("loading");
   const [message, setMessage] = useState("");
   const [student, setStudent] = useState<RecordData | null>(null);
   const [family, setFamily] = useState<RecordData | null>(null);
@@ -113,64 +103,42 @@ export default function StudentVerification({
     async function verifyStudent() {
       try {
         setState("loading");
-
-        const supabase = createClient();
-
-        const user = await getValidSupabaseUser(supabase);
-
-        if (!user) {
-          if (alive) setState("login");
-          return;
-        }
-
-        const { data: profile, error: profileError } =
-          await supabase
-            .from("profiles")
-            .select("institute_id")
-            .eq("id", user.id)
-            .maybeSingle();
-
-        if (profileError) {
-          throw new Error(profileError.message);
-        }
-
-        if (!profile?.institute_id) {
-          if (alive) setState("denied");
-          return;
-        }
-
-        const { data, error } = await supabase
-          .from("students")
-          .select("*, families(*), batches(*)")
-          .eq("id", studentId)
-          .eq("institute_id", profile.institute_id)
-          .maybeSingle();
-
-        if (error) {
-          throw new Error(error.message);
-        }
-
-        if (!data) {
-          if (alive) setState("not-found");
-          return;
-        }
+        const res = await fetch(
+          `/api/verify/student/${encodeURIComponent(studentId)}`,
+          { cache: "no-store" }
+        );
 
         if (!alive) return;
 
-        setStudent(data);
-        setFamily(getRelation(data.families));
-        setBatch(getRelation(data.batches));
+        if (res.status === 401) {
+          setState("login");
+          return;
+        }
+        if (res.status === 403) {
+          setState("denied");
+          return;
+        }
+        if (res.status === 404) {
+          setState("not-found");
+          return;
+        }
 
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.student) {
+          throw new Error(data?.error || "Unable to verify this student record.");
+        }
+
+        setStudent(data.student as RecordData);
+        setFamily((data.family as RecordData) || null);
+        setBatch((data.batch as RecordData) || null);
         setState("ready");
       } catch (error) {
         if (!alive) return;
-
         setMessage(
           error instanceof Error
             ? error.message
             : "Unable to verify this student record."
         );
-
         setState("error");
       }
     }
@@ -187,51 +155,44 @@ export default function StudentVerification({
   }, [studentId]);
 
   const fullName = student
-    ? [
-        student.first_name,
-        student.middle_name,
-        student.last_name,
-      ]
-        .filter(Boolean)
-        .join(" ")
+    ? String(
+        student.full_name ||
+          [student.first_name, student.middle_name, student.last_name]
+            .filter(Boolean)
+            .join(" ") ||
+          "Student"
+      )
     : "";
 
-  const studentDetails: [string, any][] = student
+  const studentDetails: [string, unknown][] = student
     ? [
         ["Student ID", student.id],
         ["Registration Number", student.admission_number],
         ["Full Name", fullName],
-        ["Date of Birth", formatDate(student.date_of_birth || student.dob)],
+        ["Date of Birth", formatDate(student.dob)],
         ["Gender", student.gender],
         ["Phone Number", student.phone],
         ["Email Address", student.email],
         ["Address", student.address],
-        ["City", student.city],
-        ["State", student.state],
-        ["PIN Code", student.pin_code || student.postal_code],
         ["Admission Date", formatDate(student.admission_date)],
-        ["Academic Session", student.academic_session || student.session],
         ["Student Status", student.status],
-        ["Class / Grade", student.division || student.grade || student.class_grade],
         ["Batch", batch?.name],
       ]
     : [];
 
-  const familyDetails: [string, any][] = family
+  const familyDetails: [string, unknown][] = family
     ? [
         ["Father Name", family.father_name],
-        ["Father Contact", family.father_phone || family.phone],
-        ["Father Email", family.father_email || family.email],
+        ["Father Contact", family.father_phone],
+        ["Father Email", family.father_email],
         ["Mother Name", family.mother_name],
-        ["Mother Contact", family.mother_phone],
         ["Guardian Name", family.guardian_name],
         ["Guardian Contact", family.guardian_phone],
         ["Parent Address", family.address],
-        ["Occupation", family.occupation],
       ]
     : [];
 
-  const batchDetails: [string, any][] = batch
+  const batchDetails: [string, unknown][] = batch
     ? [
         ["Batch Name", batch.name],
         ["Batch Code", batch.code],
@@ -253,7 +214,7 @@ export default function StudentVerification({
           <div className={styles.state}>
             <div className={styles.loader} />
             <h1>Verifying Student</h1>
-            <p>Loading the student's official institute record...</p>
+            <p>Loading the student&apos;s official institute record...</p>
           </div>
         )}
 
@@ -318,12 +279,10 @@ export default function StudentVerification({
 
             <div className={styles.profileHeader}>
               <div className={styles.avatar}>
-                {student.photo_url || student.profile_photo_url ? (
+                {student.photo_url ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
                   <img
-                    src={
-                      student.photo_url ||
-                      student.profile_photo_url
-                    }
+                    src={String(student.photo_url)}
                     alt={fullName}
                   />
                 ) : (
@@ -338,7 +297,7 @@ export default function StudentVerification({
 
                 <p>
                   Registration No.{" "}
-                  {student.admission_number || "—"}
+                  {display(student.admission_number)}
                 </p>
 
                 <span className={styles.status}>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { dbQuery } from "@/lib/mysql";
 import { ensureMysqlSchema } from "@/lib/mysql-schema";
+import { requireAdminApiSession } from "@/lib/mysql-session";
 import { generateStudentPortalPassword } from "@/lib/portal-credentials";
 import {
   allocateRegistrationNumber,
@@ -57,6 +58,8 @@ function normalizeStudentStatus(value: unknown): string {
 export async function GET(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const { searchParams } = new URL(request.url);
     const batchId = parseNumericId(searchParams.get("batch_id"), "BAT-");
     const status = searchParams.get("status");
@@ -109,6 +112,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const body = await request.json();
 
     const requestedRegNo = String(
@@ -218,6 +223,8 @@ export async function POST(request: Request) {
 export async function PUT(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const body = await request.json();
 
     const numericId = parseNumericId(body.id, "STU-");
@@ -323,6 +330,8 @@ export async function PUT(request: Request) {
 export async function DELETE(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const { searchParams } = new URL(request.url);
     const id = parseNumericId(searchParams.get("id"), "STU-");
 

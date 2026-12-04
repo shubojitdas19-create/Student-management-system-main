@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { dbQuery } from "@/lib/mysql";
 import { ensureMysqlSchema } from "@/lib/mysql-schema";
+import { requireAdminApiSession } from "@/lib/mysql-session";
 import type { RowDataPacket, ResultSetHeader } from "mysql2/promise";
 
 interface NoticeRow extends RowDataPacket {
@@ -35,6 +36,8 @@ interface EventDbRow extends RowDataPacket {
 export async function GET() {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const [noticeRows, eventRows] = await Promise.all([
       dbQuery<NoticeRow[]>(
         "SELECT * FROM notices WHERE institute_id = 1 ORDER BY id DESC"
@@ -71,6 +74,8 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const body = await request.json();
 
     if (body.type === "event") {
@@ -154,6 +159,8 @@ export async function POST(request: Request) {
 export async function PUT(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const body = await request.json();
     const id = Number(body.id);
     if (!id) {
@@ -234,6 +241,8 @@ export async function PUT(request: Request) {
 export async function DELETE(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const { searchParams } = new URL(request.url);
     const type = searchParams.get("type") || "notice";
     const id = Number(searchParams.get("id"));

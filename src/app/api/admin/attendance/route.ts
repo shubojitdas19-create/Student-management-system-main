@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { dbQuery } from "@/lib/mysql";
 import { ensureMysqlSchema } from "@/lib/mysql-schema";
+import { requireAdminApiSession } from "@/lib/mysql-session";
 import type { RowDataPacket, ResultSetHeader } from "mysql2/promise";
 
 interface AttendanceRecord extends RowDataPacket {
@@ -27,6 +28,8 @@ function parseNumericId(val: unknown, prefix: string): number | null {
 export async function GET(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const { searchParams } = new URL(request.url);
     const all = searchParams.get("all");
     const date = searchParams.get("date") || new Date().toISOString().slice(0, 10);
@@ -105,6 +108,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const body = await request.json();
     const { date, batch_id, batchId } = body;
     const list = body.attendances || body.entries || body.records;
@@ -157,6 +162,8 @@ export async function POST(request: Request) {
 export async function DELETE(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const { searchParams } = new URL(request.url);
     const id = parseNumericId(searchParams.get("id"), "ATT-");
     if (!id) {

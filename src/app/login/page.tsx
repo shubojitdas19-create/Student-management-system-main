@@ -13,27 +13,52 @@ export default function Login() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  // Stay inside the portal if already logged in until explicitly signed out
+  // Verify against server cookie session before auto-redirecting so expired cookies never loop
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem("studentflow:session");
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as { email?: string; role?: string };
-      if (!parsed?.email && !parsed?.role) return;
-
-      if (parsed.role === "student") {
-        router.replace("/student/dashboard");
-        return;
-      }
-      const lastPath = window.localStorage.getItem("studentflow:lastAdminPath");
-      const target =
-        lastPath && lastPath.startsWith("/admin") && !lastPath.startsWith("//")
-          ? lastPath
-          : "/admin";
-      router.replace(target);
-    } catch {
-      // ignore invalid session
-    }
+    let active = true;
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then(async (res) => {
+        if (!active) return;
+        const data = await res.json().catch(() => null);
+        const user = (res.ok ? data?.user : null) as {
+          role?: string;
+          staff_id?: number;
+        } | null;
+        if (!user) {
+          try {
+            window.localStorage.removeItem("studentflow:session");
+          } catch {
+            // ignore
+          }
+          return;
+        }
+        if (user.role === "student") {
+          router.replace("/student/dashboard");
+          return;
+        }
+        if (user.staff_id) {
+          router.replace("/staff/dashboard");
+          return;
+        }
+        const nextParam = new URLSearchParams(window.location.search).get("next");
+        const safeNext =
+          nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
+            ? nextParam
+            : null;
+        const lastPath = window.localStorage.getItem("studentflow:lastAdminPath");
+        const target =
+          safeNext ||
+          (lastPath && lastPath.startsWith("/admin") && !lastPath.startsWith("//")
+            ? lastPath
+            : "/admin");
+        router.replace(target);
+      })
+      .catch(() => {
+        // stay on login page
+      });
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -61,7 +86,6 @@ export default function Login() {
         return;
       }
 
-      // Save session in localStorage for local components
       if (typeof window !== "undefined") {
         localStorage.setItem(
           "studentflow:session",
@@ -75,10 +99,19 @@ export default function Login() {
         );
       }
 
-      router.push(data.redirectTo || "/admin");
+      const nextParam =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("next")
+          : null;
+      const safeNext =
+        nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
+          ? nextParam
+          : null;
+
+      router.push(safeNext || data.redirectTo || "/admin");
       router.refresh();
     } catch {
-      setError("Something went wrong. Please check your database connection.");
+      setError("Unable to reach authentication service. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -87,9 +120,10 @@ export default function Login() {
   return (
     <PremiumAuthShell
       portal="admin"
+      showPortalSwitcher={false}
       identifierLabel="Work Email"
       identifierType="email"
-      identifierPlaceholder="admin@institute.com"
+      identifierPlaceholder="Enter your administrator email"
       identifierAutoComplete="email"
       identifierValue={email}
       onIdentifierChange={setEmail}
@@ -103,12 +137,12 @@ export default function Login() {
       onSubmit={submit}
       footer={
         <>
-          Don&apos;t have an institute account?{" "}
+          Prospective student or parent?{" "}
           <Link
-            href="/signup"
+            href="/admission"
             className="font-semibold text-[var(--sa-accent)] no-underline hover:underline"
           >
-            Create one
+            Submit an admission enquiry
           </Link>
         </>
       }

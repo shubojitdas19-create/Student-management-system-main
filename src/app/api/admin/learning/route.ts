@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { dbQuery } from "@/lib/mysql";
 import { ensureMysqlSchema } from "@/lib/mysql-schema";
+import { requireAdminApiSession } from "@/lib/mysql-session";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 interface LearningRow extends RowDataPacket {
@@ -20,6 +21,8 @@ interface LearningRow extends RowDataPacket {
 export async function GET(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const { searchParams } = new URL(request.url);
     const fileId = searchParams.get("fileId");
     const section = searchParams.get("section");
@@ -94,6 +97,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const body = await request.json();
     const section = String(body.section || "courses").trim();
     const title = String(body.title || "").trim();
@@ -145,6 +150,8 @@ export async function POST(request: Request) {
 export async function PUT(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const body = await request.json();
     const id = Number(body.id);
     if (!id) {
@@ -194,6 +201,8 @@ export async function PUT(request: Request) {
 export async function DELETE(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const { searchParams } = new URL(request.url);
     const id = Number(searchParams.get("id"));
     if (!id) {

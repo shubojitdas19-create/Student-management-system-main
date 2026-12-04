@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { dbQuery } from "@/lib/mysql";
 import { ensureMysqlSchema } from "@/lib/mysql-schema";
 import { getAuthenticatedMysqlUser } from "@/lib/mysql-session";
+import { hashPassword } from "@/lib/password";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 export const dynamic = "force-dynamic";
@@ -115,10 +116,11 @@ export async function POST(request: Request) {
       );
     }
 
+    const hashedPassword = hashPassword(password);
     const res = await dbQuery<ResultSetHeader>(
       `INSERT INTO users (institute_id, email, password_hash, full_name, role, status)
        VALUES (?, ?, ?, ?, ?, 'active')`,
-      [auth.user.institute_id || 1, email, password, fullName, role]
+      [auth.user.institute_id || 1, email, hashedPassword, fullName, role]
     );
 
     return NextResponse.json(

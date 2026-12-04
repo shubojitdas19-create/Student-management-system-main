@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { dbQuery } from "@/lib/mysql";
 import { ensureMysqlSchema } from "@/lib/mysql-schema";
+import { requireAdminApiSession } from "@/lib/mysql-session";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 interface FamilyRow extends RowDataPacket {
@@ -24,6 +25,8 @@ interface FamilyRow extends RowDataPacket {
 export async function GET() {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const families = await dbQuery<FamilyRow[]>(
       "SELECT * FROM families WHERE institute_id = 1 ORDER BY id DESC"
     );
@@ -40,6 +43,8 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const body = await request.json();
     const familyName = String(
       body.family_name || body.familyName || body.guardian_name || body.guardianName || body.father_name || body.fatherName || ""
@@ -94,6 +99,8 @@ export async function POST(request: Request) {
 export async function PUT(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const body = await request.json();
     const numericId = Number(String(body.id || "").replace("FAM-", "")) || 0;
     if (!numericId) {
@@ -148,6 +155,8 @@ export async function PUT(request: Request) {
 export async function DELETE(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession();
+    if ("response" in auth) return auth.response;
     const { searchParams } = new URL(request.url);
     const id = Number(String(searchParams.get("id") || "").replace("FAM-", "")) || 0;
     if (!id) {

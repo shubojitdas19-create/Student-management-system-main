@@ -1,13 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   ArrowLeft,
   Building2,
   CalendarDays,
+  Eye,
+  EyeOff,
   Globe,
   GraduationCap,
   ImageIcon,
+  KeyRound,
+  LockKeyhole,
   Mail,
   MapPin,
   Phone,
@@ -30,6 +34,7 @@ import {
   AdminWorkspace,
   PageToolbar,
   StatusIndicator,
+  useAdminToast,
 } from "@/components/admin/ui";
 
 type ProfileRecord = Record<string, unknown>;
@@ -71,11 +76,19 @@ function KeyValueCell({
 }
 
 export default function SystemProfilePage() {
+  const toast = useAdminToast();
   const [user, setUser] = useState<ProfileRecord | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [institute, setInstitute] = useState<ProfileRecord>({});
   const [settings, setSettings] = useState<ProfileRecord>({});
   const [brand, setBrand] = useState<BrandSettings>({});
+
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPasswords, setShowPasswords] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
 
   const loadLocalData = useCallback(() => {
     try {
@@ -195,6 +208,47 @@ export default function SystemProfilePage() {
     textOf(institute.academicYear) ||
     textOf(settings.academicYear) ||
     "Academic year not set";
+
+  const handlePasswordChange = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPasswordError("");
+
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      setPasswordError("Please fill in all password fields.");
+      return;
+    }
+    if (newPassword.length < 6) {
+      setPasswordError("New password must be at least 6 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError("New password and confirmation do not match.");
+      return;
+    }
+
+    setChangingPassword(true);
+    try {
+      const res = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || "Unable to update password.");
+      }
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      toast.success("Password updated", "Your administrator password has been changed.");
+    } catch (err) {
+      setPasswordError(
+        err instanceof Error ? err.message : "Unable to update password."
+      );
+    } finally {
+      setChangingPassword(false);
+    }
+  };
 
   return (
     <AdminWorkspace>
@@ -498,6 +552,116 @@ export default function SystemProfilePage() {
           </div>
         </section>
       </div>
+
+      {/* Account Security · Change Password */}
+      <section className="border-t border-[var(--sa-border)] bg-[var(--sa-surface)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--sa-border)] px-4 py-3.5 md:px-5">
+          <div className="flex items-center gap-2.5">
+            <KeyRound className="h-4 w-4 text-[var(--sa-accent)]" />
+            <div>
+              <h3 className="text-[14.5px] font-semibold text-[var(--sa-text)]">
+                Account Security
+              </h3>
+              <p className="text-[12px] text-[var(--sa-text-muted)]">
+                Update your administrator sign-in password
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowPasswords((prev) => !prev)}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-3 text-[12px] font-medium text-[var(--sa-text-secondary)] transition-colors hover:text-[var(--sa-text)]"
+          >
+            {showPasswords ? (
+              <>
+                <EyeOff className="h-3.5 w-3.5" />
+                <span>Hide passwords</span>
+              </>
+            ) : (
+              <>
+                <Eye className="h-3.5 w-3.5" />
+                <span>Show passwords</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        <form onSubmit={handlePasswordChange} className="p-4 md:p-5">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div>
+              <label
+                htmlFor="sa-current-password"
+                className="mb-1.5 block text-[12px] font-medium text-[var(--sa-text-secondary)]"
+              >
+                Current Password
+              </label>
+              <input
+                id="sa-current-password"
+                type={showPasswords ? "text" : "password"}
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="Enter current password"
+                autoComplete="current-password"
+                className="h-[44px] w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-3 text-[13.5px] text-[var(--sa-text)] outline-none transition-all focus:border-[var(--sa-accent)] focus:bg-[var(--sa-surface)] focus:ring-2 focus:ring-[var(--sa-accent-ring)] md:h-[38px]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="sa-new-password"
+                className="mb-1.5 block text-[12px] font-medium text-[var(--sa-text-secondary)]"
+              >
+                New Password
+              </label>
+              <input
+                id="sa-new-password"
+                type={showPasswords ? "text" : "password"}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Minimum 6 characters"
+                autoComplete="new-password"
+                className="h-[44px] w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-3 text-[13.5px] text-[var(--sa-text)] outline-none transition-all focus:border-[var(--sa-accent)] focus:bg-[var(--sa-surface)] focus:ring-2 focus:ring-[var(--sa-accent-ring)] md:h-[38px]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="sa-confirm-password"
+                className="mb-1.5 block text-[12px] font-medium text-[var(--sa-text-secondary)]"
+              >
+                Confirm New Password
+              </label>
+              <input
+                id="sa-confirm-password"
+                type={showPasswords ? "text" : "password"}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Re-enter new password"
+                autoComplete="new-password"
+                className="h-[44px] w-full rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-3 text-[13.5px] text-[var(--sa-text)] outline-none transition-all focus:border-[var(--sa-accent)] focus:bg-[var(--sa-surface)] focus:ring-2 focus:ring-[var(--sa-accent-ring)] md:h-[38px]"
+              />
+            </div>
+          </div>
+
+          {passwordError && (
+            <p className="mt-3 rounded-lg border border-[var(--sa-danger)]/30 bg-[var(--sa-danger-soft)] px-3 py-2 text-[12.5px] font-medium text-[var(--sa-danger)]">
+              {passwordError}
+            </p>
+          )}
+
+          <div className="mt-4 flex justify-end">
+            <ActionButton
+              type="submit"
+              variant="primary"
+              loading={changingPassword}
+              icon={<LockKeyhole className="h-3.5 w-3.5" />}
+            >
+              Update Password
+            </ActionButton>
+          </div>
+        </form>
+      </section>
     </AdminWorkspace>
   );
 }

@@ -280,6 +280,11 @@ export default function AdminShell({
   const [count, setCount] = useState(0);
   const [refreshingCount, setRefreshingCount] = useState(false);
   const [brandSettings, setBrandSettings] = useState<BrandSettings>({});
+  const [currentUser, setCurrentUser] = useState<{
+    full_name?: string;
+    email?: string;
+    role?: string;
+  } | null>(null);
 
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
@@ -375,11 +380,34 @@ export default function AdminShell({
     window.addEventListener(BRAND_UPDATED_EVENT, syncBrand);
     window.addEventListener("storage", syncBrand);
 
+    // Verify authenticated session with backend; redirect if expired/invalid
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then(async (res) => {
+        const data = await res.json().catch(() => null);
+        if (res.status === 401 || res.status === 403 || (res.ok && !data?.user)) {
+          try {
+            window.localStorage.removeItem("studentflow:session");
+            window.localStorage.removeItem("studentflow:lastAdminPath");
+          } catch {
+            // ignore
+          }
+          await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
+          router.replace("/login");
+          return;
+        }
+        if (res.ok && data?.user) {
+          setCurrentUser(data.user);
+        }
+      })
+      .catch(() => {
+        // ignore transient network errors
+      });
+
     return () => {
       window.removeEventListener(BRAND_UPDATED_EVENT, syncBrand);
       window.removeEventListener("storage", syncBrand);
     };
-  }, []);
+  }, [router]);
 
   // Active page title & parent breadcrumb resolution (100% preserved)
   const { activeGroup, activeTitle } = useMemo(() => {
@@ -473,10 +501,16 @@ export default function AdminShell({
     [router]
   );
 
-  // Existing Logout Handler (clears Supabase session, localStorage session, and auth cookies)
+  // Logout Handler (clears httpOnly auth cookie, Supabase session, and localStorage session)
   const handleLogout = useCallback(async () => {
     setProfileOpen(false);
     setDrawerOpen(false);
+
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch (err) {
+      console.warn("Server logout skipped:", err);
+    }
 
     try {
       const supabase = createClient();
@@ -491,10 +525,6 @@ export default function AdminShell({
     try {
       window.localStorage.removeItem("studentflow:session");
       window.localStorage.removeItem("studentflow:lastAdminPath");
-      document.cookie = "auth_session=; path=/; max-age=0; SameSite=Lax";
-      document.cookie = "auth_session=; path=/; max-age=0; SameSite=None; Secure";
-      document.cookie = "sa_last_admin_path=; path=/; max-age=0; SameSite=Lax";
-      document.cookie = "sa_last_admin_path=; path=/; max-age=0; SameSite=None; Secure";
     } catch {
       // ignore
     }
@@ -545,6 +575,9 @@ export default function AdminShell({
     resolveBrandIdentity(brandSettings);
   const principalName = brandSettings.principalName || resolvedPrincipal || "Administrator";
   const instituteInitial = instituteName.slice(0, 1).toUpperCase() || "S";
+  const displayUserName = currentUser?.full_name || "Admin";
+  const displayUserInitial = displayUserName.slice(0, 1).toUpperCase() || "A";
+  const displayUserSub = currentUser?.email || principalName;
 
   const mobileTabs = useMemo(
     () => [
@@ -1125,10 +1158,10 @@ export default function AdminShell({
                 className="flex h-[34px] items-center gap-2 rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface)] pl-1.5 pr-2.5 text-left transition-colors hover:bg-[var(--sa-surface-hover)] active:scale-[0.98]"
               >
                 <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[var(--sa-accent-soft)] text-[11.5px] font-bold text-[var(--sa-accent)]">
-                  A
+                  {displayUserInitial}
                 </span>
-                <span className="hidden max-w-[96px] truncate text-[12.5px] font-medium text-[var(--sa-text)] xl:inline">
-                  Admin
+                <span className="hidden max-w-[110px] truncate text-[12.5px] font-medium text-[var(--sa-text)] xl:inline">
+                  {displayUserName}
                 </span>
                 <ChevronDown
                   className={`h-3.5 w-3.5 text-[var(--sa-text-muted)] transition-transform duration-150 ${
@@ -1149,10 +1182,10 @@ export default function AdminShell({
                   >
                     <div className="border-b border-[var(--sa-border)] px-2.5 py-2">
                       <div className="truncate text-[12.5px] font-semibold text-[var(--sa-text)]">
-                        {instituteName}
+                        {displayUserName}
                       </div>
                       <div className="truncate text-[11.5px] text-[var(--sa-text-muted)]">
-                        {principalName}
+                        {displayUserSub}
                       </div>
                     </div>
                     <div className="pt-1">

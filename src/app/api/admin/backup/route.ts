@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { dbQuery } from "@/lib/mysql";
 import { ensureMysqlSchema } from "@/lib/mysql-schema";
+import { requireAdminApiSession } from "@/lib/mysql-session";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 const BACKUP_TABLES = [
@@ -35,6 +36,8 @@ const BACKUP_TABLES = [
 export async function GET() {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession({ adminOnly: true });
+    if ("response" in auth) return auth.response;
     const rows = await dbQuery<RowDataPacket[]>(
       "SELECT id, name, size_bytes, payload_json, created_at FROM system_backups WHERE institute_id = 1 ORDER BY id DESC"
     );
@@ -60,6 +63,8 @@ export async function GET() {
 export async function POST() {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession({ adminOnly: true });
+    if ("response" in auth) return auth.response;
     const tablesData: Record<string, unknown[]> = {};
     for (const table of BACKUP_TABLES) {
       const col = table === "institutes" ? "id" : "institute_id";
@@ -110,6 +115,8 @@ export async function POST() {
 export async function PUT(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession({ adminOnly: true });
+    if ("response" in auth) return auth.response;
     const body = await request.json();
     const rawPayload = body.payload;
     if (typeof rawPayload !== "string" || !rawPayload.trim()) {
@@ -201,6 +208,8 @@ export async function PUT(request: Request) {
 export async function DELETE(request: Request) {
   try {
     await ensureMysqlSchema();
+    const auth = await requireAdminApiSession({ adminOnly: true });
+    if ("response" in auth) return auth.response;
     const { searchParams } = new URL(request.url);
     const id = Number(searchParams.get("id"));
     if (!id) {

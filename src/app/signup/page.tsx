@@ -1,180 +1,96 @@
-
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { ArrowLeft, ArrowRight, LockKeyhole, ShieldCheck } from "lucide-react";
+import "@/app/admin/admin-tokens.css";
+import {
+  fetchBrandSettings,
+  readBrandSettings,
+  resolveBrandIdentity,
+  type BrandSettings,
+} from "@/lib/brand-settings";
 
 export default function Signup() {
-  const router = useRouter();
+  const [brand, setBrand] = useState<BrandSettings>({});
 
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [instituteName, setInstituteName] = useState("");
-
-  const [done, setDone] = useState(false);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
-
-  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setError("");
-
-    const normalizedEmail = email.trim().toLowerCase();
-
-    if (!name.trim() || !normalizedEmail || !password) {
-      setError("Please fill all required fields.");
-      return;
-    }
-
-    if (password.length < 4) {
-      setError("Password must be at least 4 characters.");
-      return;
-    }
-
-    setLoading(true);
-
-    try {
-      const res = await fetch("/api/auth/signup", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: name.trim(),
-          email: normalizedEmail,
-          password,
-          institute_name: instituteName.trim(),
-        }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok || data.error) {
-        setError(data.error || "Could not create your account.");
-        return;
+  useEffect(() => {
+    setBrand(readBrandSettings());
+    void fetchBrandSettings().then((remote) => {
+      if (remote && (remote.instituteName || remote.logoDataUrl)) {
+        setBrand(remote);
       }
+    });
+  }, []);
 
-      setDone(true);
-
-      if (typeof window !== "undefined" && data.user) {
-        localStorage.setItem(
-          "studentflow:session",
-          JSON.stringify({
-            email: data.user.email,
-            name: data.user.full_name,
-            role: data.user.role,
-            timestamp: Date.now(),
-          })
-        );
-      }
-
-      window.setTimeout(() => {
-        router.push("/admin");
-      }, 700);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Could not create your account."
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { instituteName, logoUrl } = resolveBrandIdentity(brand);
 
   return (
-    <main className="auth-page">
-      <section className="auth-card">
-        <div className="auth-brand">
-          <span className="auth-brand-mark">S</span>
-          <div>
-            <strong>STUDY ARENA</strong>
-            <small>Student Management</small>
+    <main
+      data-sa-ui="v2"
+      className="flex min-h-[100dvh] w-full flex-col items-center justify-center bg-[var(--sa-canvas)] px-4 py-8 text-[var(--sa-text)]"
+    >
+      <div className="w-full max-w-[440px] rounded-2xl border border-[var(--sa-border)] bg-[var(--sa-surface)] p-6 shadow-[var(--sa-shadow-md)] sm:p-8">
+        <div className="mb-6 flex items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--sa-border)] bg-white p-1">
+            {logoUrl ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={logoUrl}
+                alt={instituteName}
+                className="h-full w-full object-contain"
+              />
+            ) : (
+              <ShieldCheck className="h-5 w-5 text-[var(--sa-accent)]" />
+            )}
+          </div>
+          <div className="min-w-0">
+            <div className="truncate text-[15px] font-bold text-[var(--sa-text)]">
+              {instituteName}
+            </div>
+            <div className="text-[12px] text-[var(--sa-text-muted)]">
+              Institute Administration Portal
+            </div>
           </div>
         </div>
 
-        <p className="auth-kicker">GET STARTED</p>
-        <h1>Create account</h1>
+        <div className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--sa-accent-soft)] text-[var(--sa-accent)]">
+          <LockKeyhole className="h-5 w-5" />
+        </div>
 
-        <p className="auth-subtitle">
-          Set up your administration workspace.
+        <h1 className="text-[22px] font-bold tracking-tight text-[var(--sa-text)]">
+          Invite-Only Access
+        </h1>
+        <p className="mt-2 text-[14px] leading-relaxed text-[var(--sa-text-secondary)]">
+          Administrator and staff accounts for {instituteName} are provisioned
+          directly by the institute administrator inside System Administration.
         </p>
 
-        <form onSubmit={submit}>
-          <label>
-            Administrator name
-            <input
-              name="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Your name"
-              autoComplete="name"
-              required
-            />
-          </label>
-
-          <label>
-            Email
-            <input
-              type="email"
-              name="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@example.com"
-              autoComplete="email"
-              required
-            />
-          </label>
-
-          <label>
-            Institute name
-            <input
-              name="instituteName"
-              value={instituteName}
-              onChange={(e) => setInstituteName(e.target.value)}
-              placeholder="Your institute name"
-              autoComplete="organization"
-            />
-          </label>
-
-          <label>
-            Password
-            <input
-              type="password"
-              name="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Create a password"
-              autoComplete="new-password"
-              minLength={6}
-              required
-            />
-          </label>
-
-          {error && (
-            <div className="auth-error" role="alert">
-              {error}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            className={`auth-button ${done ? "done" : ""}`}
-            disabled={loading || done}
+        <div className="mt-6 flex flex-col gap-2.5">
+          <Link
+            href="/login"
+            className="sa-btn-primary inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--sa-accent)] px-4 text-[14px] font-semibold text-white no-underline transition-colors hover:bg-[var(--sa-accent-hover)]"
           >
-            {loading
-              ? "Creating account..."
-              : done
-                ? "Account created ✓"
-                : "Create Account"}
-          </button>
-        </form>
+            <span>Go to Admin Sign In</span>
+            <ArrowRight className="h-4 w-4" />
+          </Link>
 
-        <p className="auth-footer">
-          Already have an account?{" "}
-          <Link href="/login">Sign in</Link>
-        </p>
-      </section>
+          <Link
+            href="/admission"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] px-4 text-[13.5px] font-medium text-[var(--sa-text)] no-underline transition-colors hover:bg-[var(--sa-surface-hover)]"
+          >
+            <span>Open Admission Enquiry Form</span>
+          </Link>
+
+          <Link
+            href="/"
+            className="mt-1 inline-flex min-h-[40px] items-center justify-center gap-1.5 text-[13px] font-medium text-[var(--sa-text-muted)] no-underline hover:text-[var(--sa-text)]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Back to home</span>
+          </Link>
+        </div>
+      </div>
     </main>
   );
 }

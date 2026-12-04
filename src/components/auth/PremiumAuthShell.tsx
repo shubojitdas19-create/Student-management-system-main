@@ -204,6 +204,7 @@ export function PremiumAuthShell({
   onSubmit,
   demo,
   footer,
+  showPortalSwitcher = true,
 }: {
   portal: AuthPortalRole;
   identifierLabel: string;
@@ -222,6 +223,7 @@ export function PremiumAuthShell({
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
   demo?: DemoCredentials;
   footer?: React.ReactNode;
+  showPortalSwitcher?: boolean;
 }) {
   const meta = PORTAL_META[portal];
   const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -523,37 +525,39 @@ export function PremiumAuthShell({
               transition={{ duration: 0.26, ease: AUTH_EASE }}
               className="mx-auto w-full max-w-[408px]"
             >
-              {/* Animated Portal Switcher (Admin | Staff | Student) */}
-              <nav
-                aria-label="Select portal"
-                className="mb-6 grid grid-cols-3 gap-1 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] p-1"
-              >
-                {PORTAL_LIST.map((roleKey) => {
-                  const item = PORTAL_META[roleKey];
-                  const active = roleKey === portal;
-                  return (
-                    <Link
-                      key={roleKey}
-                      href={item.href}
-                      aria-current={active ? "page" : undefined}
-                      className={`relative flex min-h-[40px] items-center justify-center whitespace-nowrap rounded-lg text-[13px] font-semibold no-underline transition-colors duration-150 lg:min-h-[34px] ${
-                        active
-                          ? "text-[var(--sa-text)]"
-                          : "text-[var(--sa-text-muted)] hover:text-[var(--sa-text)]"
-                      }`}
-                    >
-                      {active && (
-                        <motion.span
-                          layoutId="sa-auth-portal-tab"
-                          transition={AUTH_SPRING}
-                          className="absolute inset-0 rounded-lg bg-[var(--sa-surface-elevated)] shadow-[var(--sa-shadow-sm)]"
-                        />
-                      )}
-                      <span className="relative z-10">{item.tabLabel}</span>
-                    </Link>
-                  );
-                })}
-              </nav>
+              {/* Animated Portal Switcher (shown only when multi-portal switching is enabled) */}
+              {showPortalSwitcher && (
+                <nav
+                  aria-label="Select portal"
+                  className="mb-6 grid grid-cols-3 gap-1 rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)] p-1"
+                >
+                  {PORTAL_LIST.map((roleKey) => {
+                    const item = PORTAL_META[roleKey];
+                    const active = roleKey === portal;
+                    return (
+                      <Link
+                        key={roleKey}
+                        href={item.href}
+                        aria-current={active ? "page" : undefined}
+                        className={`relative flex min-h-[40px] items-center justify-center whitespace-nowrap rounded-lg text-[13px] font-semibold no-underline transition-colors duration-150 lg:min-h-[34px] ${
+                          active
+                            ? "text-[var(--sa-text)]"
+                            : "text-[var(--sa-text-muted)] hover:text-[var(--sa-text)]"
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="sa-auth-portal-tab"
+                            transition={AUTH_SPRING}
+                            className="absolute inset-0 rounded-lg bg-[var(--sa-surface-elevated)] shadow-[var(--sa-shadow-sm)]"
+                          />
+                        )}
+                        <span className="relative z-10">{item.tabLabel}</span>
+                      </Link>
+                    );
+                  })}
+                </nav>
+              )}
 
               {/* Heading */}
               <div className="mb-6">
@@ -683,7 +687,9 @@ export function PremiumAuthShell({
                         className="mt-2 rounded-lg border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)]/70 px-3 py-2 text-[12px] leading-relaxed text-[var(--sa-text-secondary)]"
                       >
                         {portal === "admin"
-                          ? "Use your registered administrator email and password, or click Auto-fill above to explore the demo institute."
+                          ? demo
+                            ? "Use your registered administrator email and password, or click Auto-fill above."
+                            : "Sign in with your institute administrator email and password. Contact your system administrator if you need access or a password reset."
                           : "Portal credentials are issued by your institute administrator. Contact the admin office to reset your password."}
                       </motion.p>
                     )}

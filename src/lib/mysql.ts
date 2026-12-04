@@ -10,11 +10,17 @@ const globalForMysql = globalThis as typeof globalThis & {
 
 export function getDbPool(): Pool {
   if (!globalForMysql.__studentflowMysqlPool) {
-    const host = process.env.DB_HOST || "66.116.227.244";
+    const host = process.env.DB_HOST;
     const port = Number(process.env.DB_PORT || 3306);
-    const user = process.env.DB_USER || "cfacijgr_dbuser";
-    const password = process.env.DB_PASSWORD || "Jstar@890#";
-    const database = process.env.DB_NAME || "cfacijgr_studentflow";
+    const user = process.env.DB_USER;
+    const password = process.env.DB_PASSWORD;
+    const database = process.env.DB_NAME;
+
+    if (!host || !user || !password || !database) {
+      throw new Error(
+        "Database environment variables (DB_HOST, DB_USER, DB_PASSWORD, DB_NAME) are not configured."
+      );
+    }
 
     globalForMysql.__studentflowMysqlPool = mysql.createPool({
       host,
