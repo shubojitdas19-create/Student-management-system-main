@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
 import { SA_EASE, SA_SPRING_SHEET } from "./AdminMotion";
@@ -81,19 +81,27 @@ export function AdminFeedbackProvider({ children }: { children: React.ReactNode 
     };
   }, []);
 
-  const toast: ToastApi = {
-    show: showToast,
-    success: (title, description) => showToast("success", title, description),
-    error: (title, description) => showToast("error", title, description),
-    warning: (title, description) => showToast("warning", title, description),
-    info: (title, description) => showToast("info", title, description),
-  };
+  const toast: ToastApi = useMemo(
+    () => ({
+      show: showToast,
+      success: (title, description) => showToast("success", title, description),
+      error: (title, description) => showToast("error", title, description),
+      warning: (title, description) => showToast("warning", title, description),
+      info: (title, description) => showToast("info", title, description),
+    }),
+    [showToast]
+  );
 
   const confirm = useCallback((options: ConfirmOptions) => {
     return new Promise<boolean>((resolve) => {
       setConfirmState({ options, resolve });
     });
   }, []);
+
+  const contextValue = useMemo(
+    () => ({ toast, confirm }),
+    [toast, confirm]
+  );
 
   const resolveConfirm = useCallback(
     (accepted: boolean) => {
@@ -115,7 +123,7 @@ export function AdminFeedbackProvider({ children }: { children: React.ReactNode 
   }, [confirmState, resolveConfirm]);
 
   return (
-    <FeedbackContext.Provider value={{ toast, confirm }}>
+    <FeedbackContext.Provider value={contextValue}>
       {children}
 
       {/* Animated Toast Stack */}

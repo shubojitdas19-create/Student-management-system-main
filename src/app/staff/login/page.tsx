@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import Link from "next/link";
 import { getStaffDirectory, loginStaff } from "@/lib/staff-portal";
 import { PremiumAuthShell } from "@/components/auth/PremiumAuthShell";
+import { useMainWebsiteUrl } from "@/lib/site-url";
 
 export default function StaffLoginPage() {
+  const contactUrl = useMainWebsiteUrl("/contact");
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -82,16 +83,18 @@ export default function StaffLoginPage() {
       submitLabel="Sign In to Staff Portal"
       loadingLabel="Signing in..."
       onSubmit={handleLogin}
+      showPortalSwitcher={false}
       footer={
-        <>
-          Institute administrator?{" "}
-          <Link
-            href="/login"
+        <span>
+          Need help with your Staff ID? Contact your{" "}
+          <a
+            href={contactUrl}
             className="font-semibold text-[var(--sa-accent)] no-underline hover:underline"
           >
-            Open Admin Login
-          </Link>
-        </>
+            institute administrator
+          </a>
+          .
+        </span>
       }
     />
   );

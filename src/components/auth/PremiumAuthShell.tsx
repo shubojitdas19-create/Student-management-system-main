@@ -205,6 +205,7 @@ export function PremiumAuthShell({
   demo,
   footer,
   showPortalSwitcher = true,
+  onForgotPassword,
 }: {
   portal: AuthPortalRole;
   identifierLabel: string;
@@ -224,6 +225,7 @@ export function PremiumAuthShell({
   demo?: DemoCredentials;
   footer?: React.ReactNode;
   showPortalSwitcher?: boolean;
+  onForgotPassword?: () => void;
 }) {
   const meta = PORTAL_META[portal];
   const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -640,13 +642,23 @@ export function PremiumAuthShell({
                     >
                       Password
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => setHelpOpen((prev) => !prev)}
-                      className="border-0 bg-transparent p-0 text-[12px] font-medium text-[var(--sa-text-muted)] transition-colors hover:text-[var(--sa-accent)]"
-                    >
-                      Need help?
-                    </button>
+                    {onForgotPassword ? (
+                      <button
+                        type="button"
+                        onClick={onForgotPassword}
+                        className="cursor-pointer border-0 bg-transparent p-0 text-[12px] font-semibold text-[var(--sa-accent)] transition-colors hover:underline"
+                      >
+                        Forgot password?
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setHelpOpen((prev) => !prev)}
+                        className="border-0 bg-transparent p-0 text-[12px] font-medium text-[var(--sa-text-muted)] transition-colors hover:text-[var(--sa-accent)]"
+                      >
+                        Need help?
+                      </button>
+                    )}
                   </div>
                   <div className="group relative flex h-[48px] items-center rounded-xl border border-[var(--sa-border)] bg-[var(--sa-surface-subtle)]/55 transition-all duration-150 focus-within:border-[var(--sa-accent)] focus-within:bg-[var(--sa-surface)] focus-within:ring-2 focus-within:ring-[var(--sa-accent-ring)] lg:h-[44px]">
                     <span className="pointer-events-none flex w-11 shrink-0 items-center justify-center text-[var(--sa-text-muted)] transition-colors group-focus-within:text-[var(--sa-accent)]">

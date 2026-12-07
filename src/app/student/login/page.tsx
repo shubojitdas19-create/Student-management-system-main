@@ -2,13 +2,14 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { readRecords } from "@/lib/store";
 import { STUDENT_SESSION_KEY, type StudentRecord } from "@/lib/student-portal";
 import { PremiumAuthShell } from "@/components/auth/PremiumAuthShell";
+import { useMainWebsiteUrl } from "@/lib/site-url";
 
 export default function StudentLoginPage() {
   const router = useRouter();
+  const contactUrl = useMainWebsiteUrl("/contact");
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -101,16 +102,18 @@ export default function StudentLoginPage() {
       submitLabel="Sign In to Student Portal"
       loadingLabel="Signing in..."
       onSubmit={submit}
+      showPortalSwitcher={false}
       footer={
-        <>
-          Institute administrator?{" "}
-          <Link
-            href="/login"
+        <span>
+          Need your Student ID or password? Contact your{" "}
+          <a
+            href={contactUrl}
             className="font-semibold text-[var(--sa-accent)] no-underline hover:underline"
           >
-            Open Admin Login
-          </Link>
-        </>
+            institute desk
+          </a>
+          .
+        </span>
       }
     />
   );
